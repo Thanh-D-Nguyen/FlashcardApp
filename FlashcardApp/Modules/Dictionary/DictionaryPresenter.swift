@@ -51,6 +51,7 @@ protocol DictionaryPresenterInterface: AnyObject {
     func showScanner()
     func showVoice()
     func showHandwriting()
+    func showKanjiGroups()
 }
 
 final class DictionaryPresenter: DictionaryPresenterInterface {
@@ -210,6 +211,7 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     func showScanner() { wireframe.showScanner() }
     func showVoice() { wireframe.showVoice() }
     func showHandwriting() { wireframe.showHandwriting() }
+    func showKanjiGroups() { wireframe.showKanjiGroups() }
 
     static func message(for error: Error) -> String {
         if let known = error as? LocalizedError, let text = known.errorDescription { return text }

@@ -278,6 +278,7 @@ private final class DummyDictionaryWireframe: DictionaryWireframeInterface {
     func showScanner() {}
     func showVoice() {}
     func showHandwriting() {}
+    func showKanjiGroups() {}
 }
 
 private final class LevelEntryDetailViewSpy: LevelEntryDetailViewInterface {

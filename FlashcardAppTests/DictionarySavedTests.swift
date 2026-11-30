@@ -280,6 +280,7 @@ final class FakeDictionaryAPI: BJTDictionaryAPIInterface {
     func kanjiWords(kanjiID: String) -> Single<[BJTKanjiWordDTO]> { .just([]) }
     func kanjiForWord(lexemeID: String) -> Single<[BJTKanjiReferenceDTO]> { .just([]) }
     func strokeSVG(kanjiID: String) -> Single<String> { .error(LearnerAPIError.notFound) }
+    func kanjiGroups() -> Single<[BJTKanjiGroupDTO]> { .just([]) }
 }
 
 private final class FakeSavedInteractor: DictionarySavedInteractorInterface {

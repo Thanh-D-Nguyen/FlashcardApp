@@ -98,4 +98,5 @@ private final class FakeSearchPresenter: DictionaryPresenterInterface {
     func showScanner() {}
     func showVoice() {}
     func showHandwriting() {}
+    func showKanjiGroups() {}
 }

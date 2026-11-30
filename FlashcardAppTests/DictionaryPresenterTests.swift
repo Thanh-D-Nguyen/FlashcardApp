@@ -285,4 +285,5 @@ private final class SearchWireframeStub: DictionaryWireframeInterface {
     func showScanner() {}
     func showVoice() {}
     func showHandwriting() {}
+    func showKanjiGroups() {}
 }

@@ -15,6 +15,8 @@ protocol BJTDictionaryAPIInterface: AnyObject {
     func kanjiForWord(lexemeID: String) -> Single<[BJTKanjiReferenceDTO]>
     /// The stroke-order drawing as SVG text (KanjiVG), size- and type-checked.
     func strokeSVG(kanjiID: String) -> Single<String>
+    /// Theme groups of the illustrated kanji grid, with card-ready members.
+    func kanjiGroups() -> Single<[BJTKanjiGroupDTO]>
 }
 
 final class BJTDictionaryAPI: BJTDictionaryAPIInterface {
@@ -46,6 +48,8 @@ final class BJTDictionaryAPI: BJTDictionaryAPIInterface {
     func kanjiWords(kanjiID: String) -> Single<[BJTKanjiWordDTO]> { json(["kanji", "words"], id: kanjiID) }
 
     func kanjiForWord(lexemeID: String) -> Single<[BJTKanjiReferenceDTO]> { json(["kanji", "by-word"], id: lexemeID) }
+
+    func kanjiGroups() -> Single<[BJTKanjiGroupDTO]> { fetch(["content", "kanji", "groups"]) }
 
     func strokeSVG(kanjiID: String) -> Single<String> {
         guard UUID(uuidString: kanjiID) != nil else { return .error(LearnerAPIError.invalidRequest(nil)) }

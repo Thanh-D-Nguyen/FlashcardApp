@@ -219,3 +219,57 @@ struct BJTKanjiWordDTO: Decodable, Equatable {
     let reading: String?
     let meaningVi: String?
 }
+
+/// `GET /content/kanji/groups`: one theme group of the illustrated kanji grid, with its card-ready members.
+struct BJTKanjiGroupDTO: Decodable, Equatable {
+    let id: String
+    let slug: String
+    let titleVi: String
+    let titleJa: String?
+    let dayIndex: Int
+    let members: [BJTKanjiCardDTO]
+
+    init(id: String, slug: String, titleVi: String, titleJa: String? = nil, dayIndex: Int, members: [BJTKanjiCardDTO] = []) {
+        self.id = id
+        self.slug = slug
+        self.titleVi = titleVi
+        self.titleJa = titleJa
+        self.dayIndex = dayIndex
+        self.members = members
+    }
+}
+
+/// One card of `GET /content/kanji/groups`. Everything the backend marks `omitempty` is optional here;
+/// `illustrationUrl` is resolved server-side from `illustrationAssetId` and absent when the kanji
+/// has no illustration yet — the card then renders its radical placeholder.
+struct BJTKanjiCardDTO: Decodable, Equatable {
+    let id: String
+    let character: String
+    let position: Int
+    let cardReading: String?
+    let glossVi: String?
+    let meaningVi: String?
+    let onyomi: String?
+    let kunyomi: String?
+    let illustrationAssetId: String?
+    let illustrationUrl: String?
+    let level: Int?
+    let radical: String?
+
+    init(id: String, character: String, position: Int, cardReading: String? = nil, glossVi: String? = nil,
+         meaningVi: String? = nil, onyomi: String? = nil, kunyomi: String? = nil,
+         illustrationAssetId: String? = nil, illustrationUrl: String? = nil, level: Int? = nil, radical: String? = nil) {
+        self.id = id
+        self.character = character
+        self.position = position
+        self.cardReading = cardReading
+        self.glossVi = glossVi
+        self.meaningVi = meaningVi
+        self.onyomi = onyomi
+        self.kunyomi = kunyomi
+        self.illustrationAssetId = illustrationAssetId
+        self.illustrationUrl = illustrationUrl
+        self.level = level
+        self.radical = radical
+    }
+}

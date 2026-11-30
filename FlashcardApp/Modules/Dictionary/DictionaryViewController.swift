@@ -108,7 +108,10 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         let handwriting = UIBarButtonItem(image: UIImage(systemName: "pencil.and.scribble"), style: .plain, target: self, action: #selector(openHandwriting))
         handwriting.accessibilityLabel = NSLocalizedString("Handwriting search", comment: "")
         handwriting.accessibilityIdentifier = "dictionary_handwriting"
-        navigationItem.rightBarButtonItems = [saved, scan, handwriting]
+        let kanjiGroups = UIBarButtonItem(image: UIImage(systemName: "square.grid.2x2"), style: .plain, target: self, action: #selector(openKanjiGroups))
+        kanjiGroups.accessibilityLabel = NSLocalizedString("Kanji by theme", comment: "")
+        kanjiGroups.accessibilityIdentifier = "dictionary_kanji_groups"
+        navigationItem.rightBarButtonItems = [saved, scan, handwriting, kanjiGroups]
         tableView.backgroundView = stateView
     }
 
@@ -131,6 +134,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     @objc private func openSaved() { presenter.showSaved() }
     @objc private func openScanner() { presenter.showScanner() }
     @objc private func openHandwriting() { presenter.showHandwriting() }
+    @objc private func openKanjiGroups() { presenter.showKanjiGroups() }
 
     // MARK: Search field
 
@@ -438,6 +442,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-DictionaryOpenScanner") { DispatchQueue.main.async { [weak self] in self?.presenter.showScanner() } }
         if arguments.contains("-DictionaryOpenHandwriting") { DispatchQueue.main.async { [weak self] in self?.presenter.showHandwriting() } }
+        if arguments.contains("-DictionaryOpenKanjiGroups") { DispatchQueue.main.async { [weak self] in self?.presenter.showKanjiGroups() } }
         if arguments.contains("-DictionaryOpenVoice") { DispatchQueue.main.async { [weak self] in self?.presenter.showVoice() } }
         if let index = arguments.firstIndex(of: "-DictionaryScope"), index + 1 < arguments.count, let scope = Int(arguments[index + 1]) {
             search.searchBar.selectedScopeButtonIndex = scope

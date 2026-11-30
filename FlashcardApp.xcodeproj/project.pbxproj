@@ -29,6 +29,13 @@
 		142AC2DEE74F228CFE2E4564 /* TodayLifeHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 362D14002E5CD688453CAFD5 /* TodayLifeHubView.swift */; };
 		1609CDF7E569294049ABED7E /* HandwritingRecognitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DDD13D5665DC202F6B1F44C /* HandwritingRecognitionTests.swift */; };
 		192180B1872BCC4EBD338B49 /* DictionarySavedPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B9DF2CF6B3B1AB6BB9D2151 /* DictionarySavedPresenter.swift */; };
+		E66000000000000000000C01 /* KanjiBrowseInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B01 /* KanjiBrowseInteractor.swift */; };
+		E66000000000000000000C02 /* KanjiBrowsePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B02 /* KanjiBrowsePresenter.swift */; };
+		E66000000000000000000C03 /* KanjiBrowseViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B03 /* KanjiBrowseViewController.swift */; };
+		E66000000000000000000C04 /* KanjiBrowseWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B04 /* KanjiBrowseWireframe.swift */; };
+		E66000000000000000000C05 /* KanjiCardCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B05 /* KanjiCardCell.swift */; };
+		E66000000000000000000C06 /* KanjiCardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B06 /* KanjiCardItem.swift */; };
+		E66000000000000000000C07 /* KanjiBrowseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66000000000000000000B07 /* KanjiBrowseTests.swift */; };
 		1921C438F07F7800FFD8DE5E /* CardImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77505D2C4E81F00AFF4828B7 /* CardImageStore.swift */; };
 		198E01551E1631C719BC9626 /* DeskManagementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F523D82C0F0EA33D4FC0A0 /* DeskManagementTests.swift */; };
 		1B750BB6A699B4A43DF7CF21 /* BJTBookmarkAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC59CC90B62197ED149CFCA /* BJTBookmarkAPITests.swift */; };
@@ -791,6 +798,13 @@
 		995295DA00DA8922BE3BAAF5 /* DeckDraft.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeckDraft.swift; sourceTree = "<group>"; };
 		99B8794581F1886148A87C14 /* BJTLearnerDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BJTLearnerDTO.swift; sourceTree = "<group>"; };
 		9B9DF2CF6B3B1AB6BB9D2151 /* DictionarySavedPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionarySavedPresenter.swift; sourceTree = "<group>"; };
+		E66000000000000000000B01 /* KanjiBrowseInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiBrowseInteractor.swift; sourceTree = "<group>"; };
+		E66000000000000000000B02 /* KanjiBrowsePresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiBrowsePresenter.swift; sourceTree = "<group>"; };
+		E66000000000000000000B03 /* KanjiBrowseViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiBrowseViewController.swift; sourceTree = "<group>"; };
+		E66000000000000000000B04 /* KanjiBrowseWireframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiBrowseWireframe.swift; sourceTree = "<group>"; };
+		E66000000000000000000B05 /* KanjiCardCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiCardCell.swift; sourceTree = "<group>"; };
+		E66000000000000000000B06 /* KanjiCardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiCardItem.swift; sourceTree = "<group>"; };
+		E66000000000000000000B07 /* KanjiBrowseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiBrowseTests.swift; sourceTree = "<group>"; };
 		9E1F0508FF7BE5F69BA21141 /* LifeLessonTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LifeLessonTests.swift; sourceTree = "<group>"; };
 		9F9CAB3FBED0EBD7CB069327 /* SettingPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingPresenterTests.swift; sourceTree = "<group>"; };
 		A05AA026429709497F2365CD /* DictionaryVoiceInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryVoiceInteractor.swift; sourceTree = "<group>"; };
@@ -1093,6 +1107,26 @@
 			path = Loto;
 			sourceTree = "<group>";
 		};
+		E66000000000000000000A01 /* KanjiBrowse */ = {
+			isa = PBXGroup;
+			children = (
+				E66000000000000000000B01 /* KanjiBrowseInteractor.swift */,
+				E66000000000000000000B02 /* KanjiBrowsePresenter.swift */,
+				E66000000000000000000B03 /* KanjiBrowseViewController.swift */,
+				E66000000000000000000B04 /* KanjiBrowseWireframe.swift */,
+				E66000000000000000000A02 /* Views */,
+			);
+			path = KanjiBrowse;
+			sourceTree = "<group>";
+		};
+		E66000000000000000000A02 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				E66000000000000000000B05 /* KanjiCardCell.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
 		7EAC3D1C84E2249C541A023E /* DictionarySaved */ = {
 			isa = PBXGroup;
 			children = (
@@ -1189,6 +1223,7 @@
 			isa = PBXGroup;
 			children = (
 				4FFA59B81BB08C36B46B31F5 /* HomePresenterTests.swift */,
+				E66000000000000000000B07 /* KanjiBrowseTests.swift */,
 				5389EAFBDDB7409DB2764920 /* LevelEntryDetailPresenterTests.swift */,
 				6A11C0DE00000000000000C2 /* LocalizationTests.swift */,
 				D2346A32827E8018BA6C793F /* LevelAPITests.swift */,
@@ -1313,6 +1348,7 @@
 			isa = PBXGroup;
 			children = (
 				9251EBFE29A1EAA5006C1D1C /* SocialUserEntity.swift */,
+				E66000000000000000000B06 /* KanjiCardItem.swift */,
 				929C4DBC29A733A2007651E9 /* CardEntity.swift */,
 				929C4DD929A7646F007651E9 /* DeskEntity.swift */,
 				995295DA00DA8922BE3BAAF5 /* DeckDraft.swift */,
@@ -1452,6 +1488,7 @@
 			children = (
 				924052D829AB397400B47E09 /* CreateDesk */,
 				9251ED3C29A21323006C1D1C /* Dictionary */,
+				E66000000000000000000A01 /* KanjiBrowse */,
 				9251ED3B29A212FC006C1D1C /* Card */,
 				9251ED0F29A2001E006C1D1C /* Setting */,
 				9251EC2F29A1EAA5006C1D1C /* Home */,
@@ -2127,6 +2164,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				AADE00000000000000000001 /* AdsService.swift in Sources */,
+				E66000000000000000000C01 /* KanjiBrowseInteractor.swift in Sources */,
+				E66000000000000000000C02 /* KanjiBrowsePresenter.swift in Sources */,
+				E66000000000000000000C03 /* KanjiBrowseViewController.swift in Sources */,
+				E66000000000000000000C04 /* KanjiBrowseWireframe.swift in Sources */,
+				E66000000000000000000C05 /* KanjiCardCell.swift in Sources */,
+				E66000000000000000000C06 /* KanjiCardItem.swift in Sources */,
 				078D61420F3EA187695F28EA /* TextRecognitionService.swift in Sources */,
 				B68AFF6A9F19EB8159544F27 /* SpeechRecognitionService.swift in Sources */,
 				30A03726AC6E235943D669E9 /* HandwritingRecognitionService.swift in Sources */,
@@ -2454,6 +2497,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5F6F88F8E49DFDCCEA57D0FA /* TextRecognitionTests.swift in Sources */,
+				E66000000000000000000C07 /* KanjiBrowseTests.swift in Sources */,
 				96849AF941A2ADF245F0300F /* TextHighlightTests.swift in Sources */,
 				6B219F6F017CEAC3E09C7667 /* PitchPatternTests.swift in Sources */,
 				3713E767047D36CF308EAE5F /* MagazineTestSupport.swift in Sources */,

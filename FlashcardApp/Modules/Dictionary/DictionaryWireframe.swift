@@ -14,6 +14,7 @@ protocol DictionaryWireframeInterface: AnyObject {
     func showScanner()
     func showVoice()
     func showHandwriting()
+    func showKanjiGroups()
 }
 
 final class DictionaryWireframe: BaseWireframe<DictionaryViewController> {
@@ -69,6 +70,10 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
         // Full screen, not a sheet: a downward stroke on the pad would otherwise be taken by the sheet's own drag gesture.
         container.modalPresentationStyle = .fullScreen
         viewController.present(container, animated: true)
+    }
+
+    func showKanjiGroups() {
+        navigationController?.pushWireframe(KanjiBrowseWireframe(lookUp: lookUpHandler))
     }
 
     /// Runs a search for a text the learner picked inside an entry (the entry screens call it after popping back).
