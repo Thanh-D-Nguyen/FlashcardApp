@@ -45,24 +45,23 @@ final class RSyncCursor: Object {
 
 extension Realm {
     /// Enqueues or coalesces a deck upsert mutation for `ownerKey`. Call inside an active Realm write transaction.
+    /// A new local edit replaces any previous outbox row with a fresh `mutationId` while keeping one coalesced row per deck,
+    /// so a strict `clientMutationId`-deduplicating server never mistakes a new edit for a retry of an earlier payload.
     func enqueueDeckUpsert(ownerKey: String, entityId: String, now: Date = Date()) {
         guard !ownerKey.isEmpty, !entityId.isEmpty else { return }
-        if let existing = objects(RSyncOutbox.self)
+        let existing = objects(RSyncOutbox.self)
             .filter("ownerKey == %@ AND kind == %@ AND entityId == %@", ownerKey, SyncOutboxKind.deckUpsert.rawValue, entityId)
-            .first {
-            // Re-arm coalesced entry so a new edit immediately retries even if an earlier attempt backed off or failed.
-            existing.nextRetryAt = now
-            existing.attempts = 0
-            existing.lastError = nil
-            existing.isPermanentFailure = false
-            return
+        var preservedCreatedAt = now
+        if let first = existing.first {
+            preservedCreatedAt = first.createdAt
+            delete(existing)
         }
         let item = RSyncOutbox()
         item.mutationId = UUID().uuidString
         item.ownerKey = ownerKey
         item.kind = SyncOutboxKind.deckUpsert.rawValue
         item.entityId = entityId
-        item.createdAt = now
+        item.createdAt = preservedCreatedAt
         item.attempts = 0
         item.nextRetryAt = now
         add(item)

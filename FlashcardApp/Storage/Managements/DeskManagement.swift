@@ -115,6 +115,20 @@ class DeskManagement: DeskRepositoryInterface {
         let timestamp = now()
         try realm.write {
             if isResurrectingOwnTombstone, let managed = existingAtPK {
+                let incomingIds = Set(desk.cards.map(\.id))
+                let oldCards = Array(managed.cards)
+                var keptTombstones: [RCard] = []
+                var hardDeleteCards: [RCard] = []
+                for old in oldCards where !old.isInvalidated && !incomingIds.contains(old.id) {
+                    if !owner.isEmpty && (managed.serverDeckId != nil || old.serverDeckCardId != nil) {
+                        old.deletedAt = timestamp
+                        old.updatedAt = timestamp
+                        keptTombstones.append(old)
+                    } else {
+                        hardDeleteCards.append(old)
+                    }
+                }
+
                 managed.name = desk.name
                 managed.desc = desk.description
                 managed.imageNamed = desk.imageNamed
@@ -124,12 +138,38 @@ class DeskManagement: DeskRepositoryInterface {
                 managed.updatedAt = timestamp
                 managed.syncStateRaw = DeckSyncState.pending.rawValue
                 managed.visibility = managed.visibility.isEmpty ? "private" : managed.visibility
+
+                var activeCards: [RCard] = []
                 for card in desk.cards {
-                    let rCard = makeNewCard(card, owner: owner, timestamp: timestamp, avoidCollision: false)
-                    realm.add(rCard, update: .modified)
-                    if !managed.cards.contains(where: { $0.id == rCard.id }) {
-                        managed.cards.append(rCard)
+                    if let existingCard = realm.object(ofType: RCard.self, forPrimaryKey: card.id), existingCard.ownerKey == owner {
+                        let imageChanged = existingCard.imageUrl != card.imageUrl
+                        existingCard.frontText = card.frontText
+                        existingCard.frontExtraText = card.frontExtraText
+                        existingCard.backText = card.backText
+                        existingCard.backExtraText = card.backExtraText
+                        existingCard.imageUrl = card.imageUrl
+                        existingCard.videoUrl = card.videoUrl
+                        if imageChanged { existingCard.uploadedImageAssetId = nil }
+                        if existingCard.clientCardKey.isEmpty {
+                            existingCard.clientCardKey = Self.systemCardKey(for: existingCard.id)
+                        }
+                        existingCard.updatedAt = timestamp
+                        existingCard.deletedAt = nil
+                        activeCards.append(existingCard)
+                    } else {
+                        let rCard = makeNewCard(card, owner: owner, timestamp: timestamp, avoidCollision: true)
+                        realm.add(rCard)
+                        activeCards.append(rCard)
                     }
+                }
+                managed.cards.removeAll()
+                managed.cards.append(objectsIn: activeCards)
+                managed.cards.append(objectsIn: keptTombstones)
+                if !hardDeleteCards.isEmpty {
+                    let orphaned = hardDeleteCards.filter { !$0.isInvalidated && $0.assignee.isEmpty }
+                    realm.deleteExamples(forCards: orphaned.map(\.id))
+                    realm.deleteReviewHistory(forCards: orphaned.map(\.id))
+                    realm.delete(orphaned)
                 }
                 if !owner.isEmpty { realm.enqueueDeckUpsert(ownerKey: owner, entityId: managed.id, now: timestamp) }
                 return

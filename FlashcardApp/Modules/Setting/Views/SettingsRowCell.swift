@@ -74,7 +74,7 @@ final class SettingsRowCell: UITableViewCell {
     }
 
     /// Opens something: optional trailing value and a disclosure chevron (or none for an action).
-    func configureNavigation(title: String, iconName: String, value: String, disclosure: Bool, destructive: Bool = false) {
+    func configureNavigation(title: String, iconName: String, value: String, disclosure: Bool, destructive: Bool = false, actionable: Bool = false) {
         setContent(title: title, subtitle: nil, value: value, iconName: iconName, destructive: destructive)
         accessoryView = nil
         accessoryType = disclosure ? .disclosureIndicator : .none
@@ -82,7 +82,7 @@ final class SettingsRowCell: UITableViewCell {
         // A reused cell may have been a toggle/choice container; this row is one "title, value, button" element.
         isAccessibilityElement = true
         accessibilityElements = nil
-        accessibilityTraits = disclosure || destructive ? .button : []
+        accessibilityTraits = disclosure || destructive || actionable ? .button : []
     }
 
     func configureToggle(title: String, subtitle: String?, iconName: String, isOn: Bool, isEnabled: Bool) {

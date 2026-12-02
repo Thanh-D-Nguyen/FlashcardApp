@@ -101,13 +101,15 @@ struct NavigationConfig {
     let iconName: String
     let subText: String
     let disclosure: Bool
+    let actionable: Bool
 
-    init(id: String, title: String, iconName: String, subText: String = "", disclosure: Bool = true) {
+    init(id: String, title: String, iconName: String, subText: String = "", disclosure: Bool = true, actionable: Bool = false) {
         self.id = id
         self.title = title
         self.iconName = iconName
         self.subText = subText
         self.disclosure = disclosure
+        self.actionable = actionable
     }
 }
 
@@ -139,6 +141,7 @@ final class SettingPresenter: SettingPresenterInterface {
     private let wireframe: SettingWireframeInterface
     private let disposeBag = DisposeBag()
     private var refreshRequest: Disposable?
+    private var isFlushingBeforeLogout = false
     private var isLoggingOut = false
     private var isDeletingAccount = false
     private var reminderChangeID = 0
@@ -176,6 +179,7 @@ extension SettingPresenter {
 
     func viewDidLoad() {
         observeAuthState()
+        observeSyncState()
         adPrivacyObserver = NotificationCenter.default.addObserver(forName: AdsService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.reloadSections()
         }
@@ -351,15 +355,18 @@ extension SettingPresenter {
     }
 
     func requestLogout() {
-        guard !isLoggingOut, !isDeletingAccount else { return }
+        guard !isFlushingBeforeLogout, !isLoggingOut, !isDeletingAccount else { return }
         let userId = interactor.getCurrentUser()?.id
         let pending = userId.map { sync.pendingSyncCount(for: $0) } ?? 0
         if pending > 0, let userId {
             // Best-effort quick push (3s timeout) before warning the learner about unsynced offline changes.
+            isFlushingBeforeLogout = true
             sync.flushBeforeLogout(timeout: 3)
                 .observe(on: MainScheduler.instance)
                 .subscribe(onSuccess: { [weak self] remaining in
-                    guard let self, !self.isLoggingOut, !self.isDeletingAccount else { return }
+                    guard let self else { return }
+                    self.isFlushingBeforeLogout = false
+                    guard !self.isLoggingOut, !self.isDeletingAccount else { return }
                     if remaining > 0 {
                         self.wireframe.showUnsyncedLogoutConfirmation(pendingCount: remaining) { [weak self] in
                             self?.performLogout(userId: userId, preserveUnsynced: true)
@@ -452,6 +459,8 @@ extension SettingPresenter {
             wireframe.showContactSupport()
         case "about":
             wireframe.showAbout()
+        case "sync_now":
+            sync.syncNow()
         case "data_export":
             wireframe.showDataExport()
         default:
@@ -469,6 +478,51 @@ private extension SettingPresenter {
             .observe(on: MainScheduler.instance)
             .subscribe(onNext: { [weak self] in self?.reloadSections() })
             .disposed(by: disposeBag)
+    }
+
+    func observeSyncState() {
+        sync.statusRelay
+            .distinctUntilChanged()
+            .skip(1)
+            .observe(on: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] _ in self?.reloadSections() })
+            .disposed(by: disposeBag)
+    }
+
+    func syncStatusText(for userId: String?) -> String {
+        let locale = AppLanguage.current.locale
+        switch sync.statusRelay.value {
+        case .idle:
+            if let userId, !userId.isEmpty {
+                let pending = sync.pendingSyncCount(for: userId)
+                if pending > 0 {
+                    let countText = pending.formatted(.number.locale(locale))
+                    return String(format: NSLocalizedString("Waiting to sync: %@", comment: "Settings sync status with formatted pending item count"), countText)
+                }
+            }
+            return NSLocalizedString("Tap to sync now", comment: "Settings sync status when idle")
+        case .syncing:
+            return NSLocalizedString("Syncing…", comment: "Settings sync status while syncing")
+        case .synced(let date):
+            let style = Calendar.autoupdatingCurrent.isDateInToday(date)
+                ? Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)
+                : Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
+            return String(format: NSLocalizedString("Synced %@", comment: "Settings sync status with timestamp"), date.formatted(style))
+        case .pendingOffline(let count):
+            guard count > 0 else {
+                return NSLocalizedString("Tap to sync now", comment: "Settings sync status when idle")
+            }
+            let countText = count.formatted(.number.locale(locale))
+            return String(format: NSLocalizedString("Waiting to sync: %@", comment: "Settings sync status with formatted pending item count"), countText)
+        case .deferred:
+            return NSLocalizedString("Saved on this device", comment: "Settings sync status when server does not yet advertise sync capabilities")
+        case .failed(let message):
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return NSLocalizedString("Some changes could not be synced.", comment: "")
+            }
+            return String(format: NSLocalizedString("Sync failed: %@", comment: "Settings sync status when sync failed with reason"), trimmed)
+        }
     }
 
     func currentAppearance() -> AppearanceOption {
@@ -624,14 +678,24 @@ private extension SettingPresenter {
         )
 
         var sections = [accountSection, preferencesSection, generalSection, aboutSection]
-        if user != nil {
+        if let user {
             sections.insert(SettingSection(
                 title: NSLocalizedString("Your data", comment: "Settings section about the account's data"),
-                items: [.navigation(NavigationConfig(
-                    id: "data_export",
-                    title: NSLocalizedString("Get a copy of your data", comment: "Settings row: request/download a data export"),
-                    iconName: "square.and.arrow.down"
-                ))]
+                items: [
+                    .navigation(NavigationConfig(
+                        id: "sync_now",
+                        title: NSLocalizedString("Cloud sync", comment: "Settings row: sync status and manual sync action"),
+                        iconName: "arrow.triangle.2.circlepath",
+                        subText: syncStatusText(for: user.id),
+                        disclosure: false,
+                        actionable: true
+                    )),
+                    .navigation(NavigationConfig(
+                        id: "data_export",
+                        title: NSLocalizedString("Get a copy of your data", comment: "Settings row: request/download a data export"),
+                        iconName: "square.and.arrow.down"
+                    ))
+                ]
             ), at: 3)
         }
 

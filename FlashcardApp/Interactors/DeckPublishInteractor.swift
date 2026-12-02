@@ -120,7 +120,12 @@ final class DeckPublishInteractor: DeckPublishInteractorInterface {
 
     var isSignedIn: Bool { auth.bearerToken != nil }
 
-    func accountDeckId(forDevice deckId: String) -> String? { links.accountDeckId(forDevice: deckId) }
+    func accountDeckId(forDevice deckId: String) -> String? {
+        if let serverId = repository.deskFromId(deckId)?.serverDeckId, !serverId.isEmpty {
+            return serverId
+        }
+        return links.accountDeckId(forDevice: deckId)
+    }
 
     func pictureCount(ofDeck deckId: String) -> Int {
         repository.desk(withId: deckId)?.cards.filter { !$0.imageUrl.isEmpty }.count ?? 0
@@ -135,7 +140,7 @@ final class DeckPublishInteractor: DeckPublishInteractorInterface {
 
     func publish(deckId: String) -> Observable<DeckPublishUpdate> {
         guard let desk = repository.desk(withId: deckId) else { return .error(DeckPublishError.notFound) }
-        guard links.accountDeckId(forDevice: deckId) == nil else { return .error(DeckPublishError.alreadySaved) }
+        guard accountDeckId(forDevice: deckId) == nil else { return .error(DeckPublishError.alreadySaved) }
         let cards = desk.cards.filter { !$0.frontText.trimmed.isEmpty && !$0.backText.trimmed.isEmpty }
         guard !cards.isEmpty else { return .error(DeckPublishError.noCards) }
         guard cards.count <= DeckDraft.maximumCards else { return .error(DeckPublishError.tooManyCards(DeckDraft.maximumCards)) }

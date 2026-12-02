@@ -134,7 +134,7 @@ extension SettingViewController: UITableViewDataSource {
         case .navigation(let config):
             let cell = rowCell(tableView, indexPath)
             cell.configureNavigation(title: config.title, iconName: config.iconName, value: config.subText,
-                                     disclosure: config.disclosure)
+                                     disclosure: config.disclosure, actionable: config.actionable)
             cell.accessibilityIdentifier = "setting_\(config.id)"
             return cell
 

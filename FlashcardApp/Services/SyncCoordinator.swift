@@ -168,9 +168,19 @@ final class SyncCoordinator: SyncCoordinating {
         startNetworkMonitor()
 
         if let userId = currentUserId(), !userId.isEmpty {
-            recordSignedInUser(userId)
-            updateIdleStatus(for: userId)
-            triggerSync(force: false)
+            switch guestMergeDecision(for: userId) {
+            case .autoMerge:
+                try? mergeGuestData(into: userId)
+                updateIdleStatus(for: userId)
+                triggerSync(force: false)
+            case .noGuestData:
+                recordSignedInUser(userId)
+                updateIdleStatus(for: userId)
+                triggerSync(force: false)
+            case .askUser:
+                // Leave `lastKnownSignedInUserId` intact until the learner answers the merge prompt.
+                updateIdleStatus(for: userId)
+            }
         }
     }
 
@@ -183,10 +193,10 @@ final class SyncCoordinator: SyncCoordinating {
             })
     }
 
-    /// Called when the app enters the foreground. Throttled to at most once every 60 seconds unless pending items exist.
+    /// Called when the app enters the foreground. Throttled to at most once every 60 seconds unless retryable pending items exist.
     func handleForeground() {
         guard let userId = currentUserId(), !userId.isEmpty, bearerToken() != nil else { return }
-        let hasPending = pendingSyncCount(for: userId) > 0
+        let hasPending = retryablePendingCount(for: userId) > 0
         if !hasPending, let last = lastAutomaticPullAt, now().timeIntervalSince(last) < foregroundThrottleInterval {
             return
         }
@@ -347,7 +357,7 @@ final class SyncCoordinator: SyncCoordinating {
             if isOfflineError(error), pending > 0 {
                 statusRelay.accept(.pendingOffline(pending))
             } else if isOfflineError(error) {
-                statusRelay.accept(.pendingOffline(0))
+                updateIdleStatus(for: userId)
             } else {
                 let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 statusRelay.accept(.failed(message))
@@ -443,6 +453,17 @@ final class SyncCoordinator: SyncCoordinating {
                 report.attemptsPushed = pushedAttempts
                 guard self.isSessionValid(userId: userId, token: token) else { return .error(LearnerAPIError.staleSession) }
                 return self.pullAllDeckChanges(userId: userId, token: token)
+            }
+            .flatMap { [weak self] deckPull -> Single<(decks: Int, cardTextChanged: Bool)> in
+                guard let self else { return .just((0, false)) }
+                guard self.isSessionValid(userId: userId, token: token) else { return .error(LearnerAPIError.staleSession) }
+                guard deckPull.decks > 0 else { return .just(deckPull) }
+                // Pulling decks may have restored `serverDeckCardId` mappings for offline system-card attempts; push them now.
+                return self.pushPendingAttempts(userId: userId, token: token, capabilities: capabilities)
+                    .map { extraAttempts in
+                        report.attemptsPushed += extraAttempts
+                        return deckPull
+                    }
             }
             .flatMap { [weak self] deckPull -> Single<SyncCycleReport> in
                 guard let self else { return .just(report) }
@@ -633,11 +654,9 @@ final class SyncCoordinator: SyncCoordinating {
             if noNewerLocalEdit {
                 deck.syncStateRaw = DeckSyncState.synced.rawValue
                 if let outbox { realm.delete(outbox) }
-            } else if let outbox {
-                // Learner edited the deck while the PUT was in flight: re-arm for another push.
-                outbox.attempts = 0
-                outbox.nextRetryAt = now()
-                outbox.lastError = nil
+            } else {
+                // Learner edited the deck while the PUT was in flight: enqueue with a fresh mutationId for the next push.
+                realm.enqueueDeckUpsert(ownerKey: userId, entityId: deck.id, now: now())
             }
         }
     }
@@ -1118,26 +1137,46 @@ final class SyncCoordinator: SyncCoordinating {
         guard !userId.isEmpty, let realm = realmProvider() else { return }
         let timestamp = now()
         var mergedAnyAttempts = false
+        var claimedAnyDecks = false
+        var remappedCardIds: [String: String] = [:]
 
         try realm.write {
             // 1. Decks & Cards
             let guestDecks = Array(realm.objects(RDesk.self).filter("ownerKey == '' AND deletedAt == nil"))
+            claimedAnyDecks = !guestDecks.isEmpty
             for deck in guestDecks {
                 // If userId already owns a system deck with the same clientDeckKey, merge cards into it instead of duplicating.
                 if !deck.clientDeckKey.isEmpty,
                    let existingUserDeck = realm.objects(RDesk.self)
                     .filter("ownerKey == %@ AND clientDeckKey == %@ AND deletedAt == nil", userId, deck.clientDeckKey).first {
-                    let existingCardIds = Set(existingUserDeck.cards.map(\.id))
-                    let existingCardKeys = Set(existingUserDeck.cards.map(\.clientCardKey).filter { !$0.isEmpty })
-                    for card in Array(deck.cards) where card.deletedAt == nil {
-                        let duplicate = existingCardIds.contains(card.id)
-                            || (!card.clientCardKey.isEmpty && existingCardKeys.contains(card.clientCardKey))
-                        if !duplicate {
+                    var existingByCardId: [String: RCard] = [:]
+                    var existingByClientKey: [String: RCard] = [:]
+                    for existingCard in existingUserDeck.cards where existingCard.deletedAt == nil {
+                        existingByCardId[existingCard.id] = existingCard
+                        if !existingCard.clientCardKey.isEmpty {
+                            existingByClientKey[existingCard.clientCardKey] = existingCard
+                        }
+                    }
+                    for card in Array(deck.cards) {
+                        if card.deletedAt != nil {
+                            realm.delete(card)
+                            continue
+                        }
+                        let matched = existingByCardId[card.id]
+                            ?? (!card.clientCardKey.isEmpty ? existingByClientKey[card.clientCardKey] : nil)
+                        if let surviving = matched {
+                            if card.id != surviving.id {
+                                remappedCardIds[card.id] = surviving.id
+                            }
+                            realm.delete(card)
+                        } else {
                             card.ownerKey = userId
                             card.updatedAt = timestamp
                             existingUserDeck.cards.append(card)
-                        } else {
-                            realm.delete(card)
+                            existingByCardId[card.id] = card
+                            if !card.clientCardKey.isEmpty {
+                                existingByClientKey[card.clientCardKey] = card
+                            }
                         }
                     }
                     existingUserDeck.updatedAt = timestamp
@@ -1161,12 +1200,13 @@ final class SyncCoordinator: SyncCoordinating {
             let guestAttempts = Array(realm.objects(RReviewAttempt.self).filter("ownerKey == ''"))
             for attempt in guestAttempts {
                 let targetRecordId = "\(userId)|\(attempt.attemptId)"
+                let resolvedCardId = remappedCardIds[attempt.cardId] ?? attempt.cardId
                 if realm.object(ofType: RReviewAttempt.self, forPrimaryKey: targetRecordId) == nil {
                     let copy = RReviewAttempt()
                     copy.recordId = targetRecordId
                     copy.attemptId = attempt.attemptId
                     copy.ownerKey = userId
-                    copy.cardId = attempt.cardId
+                    copy.cardId = resolvedCardId
                     copy.contentVersion = attempt.contentVersion
                     copy.result = attempt.result
                     copy.hints.append(objectsIn: Array(attempt.hints))
@@ -1185,10 +1225,12 @@ final class SyncCoordinator: SyncCoordinating {
             // 3. Card Examples
             let guestExamples = Array(realm.objects(RCardExample.self).filter("ownerKey == ''"))
             for example in guestExamples {
+                let resolvedCardId = remappedCardIds[example.cardId] ?? example.cardId
                 if example.kind == RCardExample.Kind.custom.rawValue {
+                    example.cardId = resolvedCardId
                     example.ownerKey = userId
                 } else {
-                    let targetId = "\(userId)|\(example.cardId)|\(example.serverExampleId)"
+                    let targetId = "\(userId)|\(resolvedCardId)|\(example.serverExampleId)"
                     if let existing = realm.object(ofType: RCardExample.self, forPrimaryKey: targetId) {
                         if example.updatedAt > existing.updatedAt {
                             existing.kind = example.kind
@@ -1200,7 +1242,7 @@ final class SyncCoordinator: SyncCoordinating {
                     } else {
                         let copy = RCardExample()
                         copy.id = targetId
-                        copy.cardId = example.cardId
+                        copy.cardId = resolvedCardId
                         copy.ownerKey = userId
                         copy.kind = example.kind
                         copy.serverExampleId = example.serverExampleId
@@ -1247,7 +1289,7 @@ final class SyncCoordinator: SyncCoordinating {
             }
         }
 
-        if mergedAnyAttempts {
+        if mergedAnyAttempts || (claimedAnyDecks && !realm.objects(RReviewAttempt.self).filter("ownerKey == %@", userId).isEmpty) {
             try reviewHistory.rebuildSchedules(ownerKey: userId)
         }
 
@@ -1263,11 +1305,20 @@ final class SyncCoordinator: SyncCoordinating {
 
     func pendingSyncCount(for userId: String) -> Int {
         guard !userId.isEmpty, let realm = realmProvider() else { return 0 }
-        let pendingOutbox = realm.objects(RSyncOutbox.self)
+        let unsyncedOutbox = realm.objects(RSyncOutbox.self)
+            .filter("ownerKey == %@", userId).count
+        let unsyncedAttempts = realm.objects(RReviewAttempt.self)
+            .filter("ownerKey == %@ AND isSyncedToServer == false", userId).count
+        return unsyncedOutbox + unsyncedAttempts
+    }
+
+    private func retryablePendingCount(for userId: String) -> Int {
+        guard !userId.isEmpty, let realm = realmProvider() else { return 0 }
+        let retryableOutbox = realm.objects(RSyncOutbox.self)
             .filter("ownerKey == %@ AND isPermanentFailure == false", userId).count
         let unsyncedAttempts = realm.objects(RReviewAttempt.self)
             .filter("ownerKey == %@ AND isSyncedToServer == false", userId).count
-        return pendingOutbox + unsyncedAttempts
+        return retryableOutbox + unsyncedAttempts
     }
 
     /// Best-effort quick push before logout, bounded by `timeout`. Emits the number of pending items still remaining.
@@ -1316,6 +1367,14 @@ final class SyncCoordinator: SyncCoordinating {
                 let syncedAttempts = realm.objects(RReviewAttempt.self)
                     .filter("ownerKey == %@ AND isSyncedToServer == true", userId)
                 if !syncedAttempts.isEmpty { realm.delete(syncedAttempts) }
+
+                // Reset derived FSRS states and pull watermarks for `userId` so re-login pulls all previously synced
+                // decks and attempts from the beginning and merges them cleanly with the preserved offline mutations.
+                let derivedStates = realm.objects(RReviewState.self).filter("ownerKey == %@", userId)
+                if !derivedStates.isEmpty { realm.delete(derivedStates) }
+                if let cursor = realm.object(ofType: RSyncCursor.self, forPrimaryKey: userId) {
+                    realm.delete(cursor)
+                }
             }
         }
         mediaMaintenance()

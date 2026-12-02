@@ -124,6 +124,9 @@ final class CardLibraryServerInteractor: CardLibraryServerInteractorInterface {
 
     func saveToDevice(_ detail: ServerDeckDetail) throws -> DeckImportOutcome {
         if repository.desk(withId: detail.deck.id) != nil { return .alreadyPresent(deckId: detail.deck.id) }
+        if let managed = repository as? DeskManagement, let existing = managed.desk(withServerDeckId: detail.deck.id) {
+            return .alreadyPresent(deckId: existing.id)
+        }
         if let linkedDeviceId = links.deviceDeckId(forAccount: detail.deck.id), repository.desk(withId: linkedDeviceId) != nil {
             return .alreadyPresent(deckId: linkedDeviceId)
         }
