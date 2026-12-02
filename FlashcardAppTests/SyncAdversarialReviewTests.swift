@@ -917,6 +917,198 @@ final class SyncAdversarialReviewTests: XCTestCase {
             "Resurrected card must keep its serverDeckCardId"
         )
     }
+
+    // MARK: 9. Backend Integration Regressions (Carbon Cross-Repo Audit)
+
+    func test_09_uppercaseLocalUUIDsDoNotDuplicateCardsAgainstLowercaseGoServerSnapshotsAndAttempts() throws {
+        // Real DeskEntity() and CardEntity() use uppercase UUID().uuidString, while Go backend canonicalizes
+        // all UUIDs to lowercase in DeckSyncSnapshot and PullAttemptsResponse.
+        final class LowercasingGoWireStub: BJTSyncAPIInterface {
+            let inner = FakeSyncServer()
+            func syncCapabilities() -> Single<BJTReviewSyncCapabilitiesDTO> { inner.syncCapabilities() }
+            func upsertDeck(deckId: String, payload: BJTSyncDeckUpsertRequest) -> Single<BJTSyncDeckSnapshotDTO> {
+                let loweredCards = payload.cards.map { c in
+                    BJTSyncCardUpsertInput(
+                        deckCardId: c.deckCardId.lowercased(), clientCardKey: c.clientCardKey,
+                        frontText: c.frontText, backText: c.backText, reading: c.reading, note: c.note,
+                        position: c.position, primaryImageAssetId: c.primaryImageAssetId?.lowercased(),
+                        updatedAt: c.updatedAt, deletedAt: c.deletedAt
+                    )
+                }
+                let loweredPayload = BJTSyncDeckUpsertRequest(
+                    clientMutationId: payload.clientMutationId, clientDeckKey: payload.clientDeckKey,
+                    titleVi: payload.titleVi, descriptionVi: payload.descriptionVi,
+                    direction: payload.direction, visibility: payload.visibility,
+                    updatedAt: payload.updatedAt, deletedAt: payload.deletedAt,
+                    baseServerUpdatedAt: payload.baseServerUpdatedAt, cards: loweredCards
+                )
+                return inner.upsertDeck(deckId: deckId.lowercased(), payload: loweredPayload)
+            }
+            func pullDeckChanges(cursor: String, limit: Int) -> Single<BJTSyncDeckChangesResponseDTO> {
+                inner.pullDeckChanges(cursor: cursor, limit: limit)
+            }
+            func pushReviewAttempts(_ items: [BJTSyncReviewAttemptInput]) -> Single<[BJTSyncReviewAttemptResultDTO]> {
+                let lowered = items.map { i in
+                    BJTSyncReviewAttemptInput(
+                        clientMutationId: i.clientMutationId, deckCardId: i.deckCardId.lowercased(),
+                        result: i.result, hints: i.hints, contentVersion: i.contentVersion,
+                        elapsedMs: i.elapsedMs, answeredAt: i.answeredAt
+                    )
+                }
+                return inner.pushReviewAttempts(lowered)
+            }
+            func pullReviewAttempts(afterSeq: Int64, limit: Int) -> Single<BJTSyncReviewAttemptsPullResponseDTO> {
+                inner.pullReviewAttempts(afterSeq: afterSeq, limit: limit)
+            }
+        }
+
+        let goStub = LowercasingGoWireStub()
+        let repo = DeskManagement(ownerKey: { self.userA }, now: { self.currentNow })
+
+        // Default DeskEntity() & CardEntity() initializers generate UPPERCASE UUIDs!
+        let deck = DeskEntity()
+        deck.name = "Uppercase Custom Deck"
+        let c1 = CardEntity(); c1.frontText = "確認"; c1.frontExtraText = "かくにん"; c1.backText = "xác nhận"
+        let c2 = CardEntity(); c2.frontText = "調整"; c2.frontExtraText = "ちょうせい"; c2.backText = "điều chỉnh"
+        XCTAssertEqual(deck.id, deck.id.uppercased())
+        XCTAssertEqual(c1.id, c1.id.uppercased())
+        deck.cards = [c1, c2]
+        try repo.add(deck)
+
+        // Seed a server-originated review attempt on c1 (lowercase deckCardId, e.g. from Device 2 / Web)
+        let coordinator = makeCoordinator(api: goStub)
+        _ = try runSync(coordinator)
+
+        let syncedDeck = try XCTUnwrap(repo.desk(withId: deck.id))
+        XCTAssertEqual(syncedDeck.cards.count, 2,
+                       "Uppercase local CardEntity UUIDs must NOT duplicate into 4 cards when Go returns lowercase deckCardId!")
+
+        // Now Device 2 pushes an attempt with lowercase deckCardId -> Device 1 pulls it and must map it to uppercase c1.id!
+        let ver1 = StudyCard(entity: c1).contentVersion
+        _ = goStub.pushReviewAttempts([
+            BJTSyncReviewAttemptInput(
+                clientMutationId: "dev2-run/0", deckCardId: c1.id.lowercased(),
+                result: "remembered", hints: [], contentVersion: ver1, elapsedMs: 900,
+                answeredAt: BJTSyncDate.format(currentNow.addingTimeInterval(30))
+            )
+        ]).subscribe()
+
+        _ = try runSync(coordinator, force: true)
+        let schedules = RealmReviewHistoryStore().schedules(ownerKey: userA)
+        XCTAssertEqual(schedules.map(\.cardID), [c1.id],
+                       "Pulled lowercase deckCardId attempt must map back to uppercase local RCard.id so Today schedule updates!")
+    }
+
+    func test_10_clearingDescriptionReadingAndNoteEncodesExplicitJSONNullOnWire() throws {
+        let req = BJTSyncDeckUpsertRequest(
+            clientMutationId: "mut-null-check",
+            clientDeckKey: nil,
+            titleVi: "Cleared Fields",
+            descriptionVi: nil,
+            direction: "jp_to_vn",
+            visibility: "private",
+            updatedAt: "2026-12-02T09:30:00.000Z",
+            deletedAt: nil,
+            baseServerUpdatedAt: nil,
+            cards: [
+                BJTSyncCardUpsertInput(
+                    deckCardId: "550e8400-e29b-41d4-a716-446655440000",
+                    clientCardKey: nil,
+                    frontText: "確認",
+                    backText: "xác nhận",
+                    reading: nil,
+                    note: nil,
+                    position: 0,
+                    primaryImageAssetId: nil,
+                    updatedAt: "2026-12-02T09:30:00.000Z",
+                    deletedAt: nil
+                )
+            ]
+        )
+        let data = try JSONEncoder().encode(req)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertTrue(root.keys.contains("descriptionVi") && root["descriptionVi"] is NSNull,
+                      "descriptionVi=nil must encode as explicit JSON null so Go OptionalString clears deleted deck descriptions")
+        XCTAssertFalse(root.keys.contains("titleJa"), "titleJa must stay omitted so Web Japanese titles are preserved")
+        XCTAssertFalse(root.keys.contains("descriptionJa"), "descriptionJa must stay omitted so Web Japanese descriptions are preserved")
+
+        let cards = try XCTUnwrap(root["cards"] as? [[String: Any]])
+        let card0 = try XCTUnwrap(cards.first)
+        XCTAssertTrue(card0.keys.contains("reading") && card0["reading"] is NSNull,
+                      "reading=nil must encode as explicit JSON null so Go OptionalString clears deleted card readings")
+        XCTAssertTrue(card0.keys.contains("note") && card0["note"] is NSNull,
+                      "note=nil must encode as explicit JSON null so Go OptionalString clears deleted card notes")
+    }
+
+    func test_11_mirroredAttemptsWithEmptyContentVersionAndPermanentRefusalsAreHandledCleanly() throws {
+        let repo = DeskManagement(ownerKey: { self.userA }, now: { self.currentNow })
+        let deck = DeskEntity()
+        deck.id = "99999999-aaaa-4aaa-8aaa-000000000001"
+        deck.name = "Web Mirror & Refusal Deck"
+        let card = CardEntity()
+        card.id = "99999999-cccc-4ccc-8ccc-000000000001"
+        card.frontText = "納期"
+        card.frontExtraText = "のうき"
+        card.backText = "thời hạn giao hàng"
+        deck.cards = [card]
+        try repo.add(deck)
+
+        let coordinator = makeCoordinator()
+        _ = try runSync(coordinator)
+
+        // 1. Simulate legacy/Web mirrored row on server where contentVersion == ""
+        strictServer.inner.attempts.append(.init(
+            serverSeq: 99,
+            clientMutationId: "web/mirrored-1",
+            deckId: deck.id,
+            deckCardId: card.id,
+            clientDeckKey: nil,
+            clientCardKey: nil,
+            result: "remembered",
+            hints: [],
+            contentVersion: "",
+            elapsedMs: 1200,
+            answeredAt: currentNow.addingTimeInterval(20)
+        ))
+
+        let pullReport = try runSync(coordinator, force: true)
+        XCTAssertEqual(pullReport.attemptsPulled, 1)
+        let schedules = RealmReviewHistoryStore().schedules(ownerKey: userA)
+        XCTAssertEqual(schedules.count, 1, "Mirrored Web attempt with empty contentVersion must derive local StudyCard.contentVersion instead of being dropped!")
+        XCTAssertEqual(schedules.first?.state.contentVersion, StudyCard(entity: card).contentVersion)
+
+        // 2. Simulate an attempt permanently refused by server (ok: false, status: "invalid") -> must not trap pendingSyncCount > 0!
+        final class PermanentAttemptRefusalServer: BJTSyncAPIInterface {
+            let inner: StrictAdversarialSyncServer
+            init(inner: StrictAdversarialSyncServer) { self.inner = inner }
+            func syncCapabilities() -> Single<BJTReviewSyncCapabilitiesDTO> { inner.syncCapabilities() }
+            func upsertDeck(deckId: String, payload: BJTSyncDeckUpsertRequest) -> Single<BJTSyncDeckSnapshotDTO> {
+                inner.upsertDeck(deckId: deckId, payload: payload)
+            }
+            func pullDeckChanges(cursor: String, limit: Int) -> Single<BJTSyncDeckChangesResponseDTO> {
+                inner.pullDeckChanges(cursor: cursor, limit: limit)
+            }
+            func pushReviewAttempts(_ items: [BJTSyncReviewAttemptInput]) -> Single<[BJTSyncReviewAttemptResultDTO]> {
+                .just(items.map {
+                    BJTSyncReviewAttemptResultDTO(clientMutationId: $0.clientMutationId, ok: false,
+                                                  status: "invalid", serverSeq: nil, error: "invalid attempt result")
+                })
+            }
+            func pullReviewAttempts(afterSeq: Int64, limit: Int) -> Single<BJTSyncReviewAttemptsPullResponseDTO> {
+                inner.pullReviewAttempts(afterSeq: afterSeq, limit: limit)
+            }
+        }
+
+        try RealmReviewHistoryStore().save(
+            ReviewAttempt(id: "perm-refused/0", cardID: card.id, result: .remembered, hints: [],
+                          contentVersion: StudyCard(entity: card).contentVersion, answeredAt: currentNow.addingTimeInterval(40)),
+            ownerKey: userA
+        )
+        let refusalCoord = makeCoordinator(api: PermanentAttemptRefusalServer(inner: strictServer))
+        _ = try runSync(refusalCoord, force: true)
+        XCTAssertEqual(refusalCoord.pendingSyncCount(for: userA), 0,
+                       "Permanently refused attempt (status='invalid') must be marked settled so foreground throttle and Settings status are not stuck forever!")
+    }
 }
 
 private final class AdversarialSettingWireframeSpy: SettingWireframeInterface {

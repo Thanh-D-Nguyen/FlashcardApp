@@ -79,7 +79,7 @@ class DeskManagement: DeskRepositoryInterface {
         let owner = currentOwnerKey
         if let direct = deskFromId(serverDeckId) { return direct.toEntity() }
         return realm.objects(RDesk.self)
-            .filter("ownerKey == %@ AND serverDeckId == %@ AND deletedAt == nil", owner, serverDeckId)
+            .filter("ownerKey == %@ AND deletedAt == nil AND (serverDeckId ==[c] %@ OR id ==[c] %@)", owner, serverDeckId, serverDeckId)
             .first?.toEntity()
     }
 

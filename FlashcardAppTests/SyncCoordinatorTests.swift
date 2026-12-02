@@ -783,3 +783,161 @@ final class BJTSyncAPIContractTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.lastRequest?.url?.query?.contains("afterSeq=10") == true)
     }
 }
+
+// MARK: - Opt-in Live End-to-End Integration Test Against Local Go + PostgreSQL 17
+
+/// Runs end-to-end against a live local Go backend + PostgreSQL 17 throwaway instance when
+/// `/private/tmp/kiokoto-live-sync-p1.json` is present; skipped during ordinary offline unit runs.
+final class LiveBackendSyncP1Tests: XCTestCase {
+    private struct LiveSetup: Decodable {
+        let base: String
+        let token: String
+        let userId: String
+    }
+
+    private func awaitSingle<T>(_ single: Single<T>, timeout: TimeInterval = 15) throws -> T {
+        var result: Result<T, Error>?
+        let exp = expectation(description: "live-api")
+        _ = single.subscribe(onSuccess: { result = .success($0); exp.fulfill() },
+                             onFailure: { result = .failure($0); exp.fulfill() })
+        wait(for: [exp], timeout: timeout)
+        return try XCTUnwrap(result).get()
+    }
+
+    func test_liveFiveFlowsPushEditTombstoneIdempotentBatchAndColdRestore() throws {
+        let raw = try? Data(contentsOf: URL(fileURLWithPath: "/private/tmp/kiokoto-live-sync-p1.json"))
+        guard let setup = raw.flatMap({ try? JSONDecoder().decode(LiveSetup.self, from: $0) }) else {
+            throw XCTSkip("opt-in: no live P1 sync backend set up at /private/tmp/kiokoto-live-sync-p1.json")
+        }
+
+        let api = BJTLearnerAPI(baseURL: { setup.base }, token: { setup.token })
+        let d1Realm = try Realm(configuration: Realm.Configuration(
+            inMemoryIdentifier: "live-d1-\(UUID().uuidString)", objectTypes: RealmService.storedTypes))
+        let d2Realm = try Realm(configuration: Realm.Configuration(
+            inMemoryIdentifier: "live-d2-\(UUID().uuidString)", objectTypes: RealmService.storedTypes))
+        let s1 = "live-s1-\(UUID().uuidString)"
+        let s2 = "live-s2-\(UUID().uuidString)"
+        defer {
+            UserDefaults(suiteName: s1)?.removePersistentDomain(forName: s1)
+            UserDefaults(suiteName: s2)?.removePersistentDomain(forName: s2)
+            RealmService.shared.realm = nil
+        }
+
+        // Flow 1: Capabilities
+        let caps = try awaitSingle(api.syncCapabilities())
+        XCTAssertTrue(caps.supportsFullSync)
+        XCTAssertEqual(caps.syncVersion, 2)
+
+        var clock = Date().addingTimeInterval(-120)
+        func makeCoord(_ realm: Realm, _ suite: String) -> SyncCoordinator {
+            SyncCoordinator(
+                api: api,
+                realmProvider: { realm },
+                reviewHistory: RealmReviewHistoryStore(),
+                currentUserId: { setup.userId },
+                bearerToken: { setup.token },
+                authChanges: .empty(),
+                onUnauthorized: {},
+                todayPreferences: UserDefaultsTodayPreferences(defaults: UserDefaults(suiteName: suite)!),
+                legacyLinks: DeckAccountLinks(defaults: UserDefaults(suiteName: suite)!, accountId: { setup.userId }),
+                mediaMaintenance: {},
+                now: { clock }
+            )
+        }
+
+        // Device 1: Create custom deck with UPPERCASE UUIDs + initial description & note, then sync!
+        RealmService.shared.realm = d1Realm
+        let repo1 = DeskManagement(ownerKey: { setup.userId }, now: { clock })
+        let customDeck = DeskEntity() // Uppercase UUID!
+        customDeck.name = "Live E2E Deck"
+        customDeck.description = "Initial description to clear"
+        let c1 = CardEntity() // Uppercase UUID!
+        c1.frontText = "確認"; c1.frontExtraText = "かくにん"; c1.backText = "xác nhận"; c1.backExtraText = "note to clear"
+        let c2 = CardEntity() // Uppercase UUID!
+        c2.frontText = "削除"; c2.frontExtraText = "さくじょ"; c2.backText = "xóa bỏ"; c2.backExtraText = ""
+        customDeck.cards = [c1, c2]
+        try repo1.add(customDeck)
+
+        let coord1 = makeCoord(d1Realm, s1)
+        let cycle1 = try awaitSingle(coord1.runSync(force: true))
+        XCTAssertEqual(cycle1.decksPushed, 1)
+        XCTAssertEqual(repo1.desk(withId: customDeck.id)?.cards.count, 2, "Uppercase UUID cards must NOT duplicate after real Go sync")
+
+        // Edit deck on Device 1: clear description, clear c1 note, update c1 backText, tombstone c2!
+        clock = clock.addingTimeInterval(15)
+        let edited = try XCTUnwrap(repo1.desk(withId: customDeck.id))
+        edited.description = ""
+        edited.cards[0].backText = "xác nhận (live v2)"
+        edited.cards[0].backExtraText = ""
+        edited.cards = [edited.cards[0]]
+        try repo1.update(edited)
+
+        // Record 3 attempts across flip/quiz/type on c1!
+        let history1 = RealmReviewHistoryStore()
+        let v1 = StudyCard(entity: edited.cards[0]).contentVersion
+        let runId = UUID().uuidString
+        try history1.save(ReviewAttempt(id: "\(runId)/0", cardID: c1.id, result: .remembered, hints: [], contentVersion: v1, answeredAt: clock.addingTimeInterval(1)), ownerKey: setup.userId)
+        try history1.save(ReviewAttempt(id: "\(runId)/1", cardID: c1.id, result: .correct, hints: [], contentVersion: v1, answeredAt: clock.addingTimeInterval(2)), ownerKey: setup.userId)
+        try history1.save(ReviewAttempt(id: "\(runId)/2", cardID: c1.id, result: .typedCorrect, hints: [.reading], contentVersion: v1, answeredAt: clock.addingTimeInterval(3)), ownerKey: setup.userId)
+
+        let cycle2 = try awaitSingle(coord1.runSync(force: true))
+        XCTAssertEqual(cycle2.decksPushed, 1)
+        XCTAssertEqual(cycle2.attemptsPushed, 3)
+
+        // Verify explicit duplicate clientMutationId push on live Go server returns status == "duplicate"!
+        let dupResults = try awaitSingle(api.pushReviewAttempts([
+            BJTSyncReviewAttemptInput(
+                clientMutationId: "\(runId)/0",
+                deckCardId: c1.id.lowercased(),
+                result: "remembered",
+                hints: [],
+                contentVersion: v1,
+                elapsedMs: nil,
+                answeredAt: BJTSyncDate.format(clock.addingTimeInterval(1))
+            )
+        ]))
+        XCTAssertEqual(dupResults.first?.ok, true)
+        XCTAssertEqual(dupResults.first?.status, "duplicate")
+
+        // Also send a BJTReviewSyncAPI batch review -> verify mirrored attempt carries valid SHA-256 contentVersion!
+        let batchMut = "\(UUID().uuidString)/0"
+        let batchRes = try awaitSingle(api.syncReviews([
+            BJTReviewSyncItem(
+                clientMutationId: batchMut,
+                deckCardId: c1.id.lowercased(),
+                rating: "good",
+                reviewedAt: BJTReviewSyncItem.timestamp(clock.addingTimeInterval(10))
+            )
+        ]))
+        XCTAssertEqual(batchRes.first?.status, "applied")
+
+        // Device 2: Cold Restore into brand-new empty Realm!
+        RealmService.shared.realm = d2Realm
+        let coord2 = makeCoord(d2Realm, s2)
+        let restore = try awaitSingle(coord2.runSync(force: true))
+        XCTAssertGreaterThanOrEqual(restore.decksPulled, 1)
+        XCTAssertGreaterThanOrEqual(restore.attemptsPulled, 4)
+        XCTAssertTrue(restore.schedulesRebuilt)
+
+        let repo2 = DeskManagement(ownerKey: { setup.userId }, now: { clock })
+        let restoredDeck = try XCTUnwrap(repo2.desk(withId: customDeck.id.lowercased()))
+        XCTAssertEqual(restoredDeck.description, "", "Cleared descriptionVi must remain empty on cold restore")
+        XCTAssertEqual(restoredDeck.cards.count, 1, "Tombstoned card c2 must not appear active on Device 2")
+        XCTAssertEqual(restoredDeck.cards[0].backText, "xác nhận (live v2)")
+        XCTAssertEqual(restoredDeck.cards[0].backExtraText, "", "Cleared card note must remain empty on cold restore")
+
+        let d2Schedules = RealmReviewHistoryStore().schedules(ownerKey: setup.userId)
+            .filter { $0.cardID == c1.id.lowercased() }
+        XCTAssertEqual(d2Schedules.count, 3, "All 3 FSRS skills (selfRecall incl. batch mirror, recognition, typedRecall) rebuilt on Device 2")
+
+        // Delete deck on Device 1 -> sync -> Device 2 delta pull removes archived deck!
+        RealmService.shared.realm = d1Realm
+        clock = clock.addingTimeInterval(30)
+        try repo1.delete(try XCTUnwrap(repo1.desk(withId: customDeck.id)))
+        _ = try awaitSingle(coord1.runSync(force: true))
+
+        RealmService.shared.realm = d2Realm
+        _ = try awaitSingle(coord2.runSync(force: true))
+        XCTAssertNil(repo2.desk(withId: customDeck.id.lowercased()), "Archived deck tombstone must remove deck on Device 2 delta pull")
+    }
+}

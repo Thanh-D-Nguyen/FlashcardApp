@@ -45,6 +45,26 @@ struct BJTSyncCardUpsertInput: Encodable, Equatable {
     let primaryImageAssetId: String?
     let updatedAt: String
     let deletedAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case deckCardId, clientCardKey, frontText, backText, reading, note
+        case position, primaryImageAssetId, updatedAt, deletedAt
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(deckCardId, forKey: .deckCardId)
+        try container.encodeIfPresent(clientCardKey, forKey: .clientCardKey)
+        try container.encode(frontText, forKey: .frontText)
+        try container.encode(backText, forKey: .backText)
+        // Encode explicit JSON null when nil so Go OptionalString clears deleted reading/note columns.
+        try container.encode(reading, forKey: .reading)
+        try container.encode(note, forKey: .note)
+        try container.encode(position, forKey: .position)
+        try container.encodeIfPresent(primaryImageAssetId, forKey: .primaryImageAssetId)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
+    }
 }
 
 struct BJTSyncDeckUpsertRequest: Encodable, Equatable {
@@ -58,6 +78,27 @@ struct BJTSyncDeckUpsertRequest: Encodable, Equatable {
     let deletedAt: String?
     let baseServerUpdatedAt: String?
     let cards: [BJTSyncCardUpsertInput]
+
+    private enum CodingKeys: String, CodingKey {
+        case clientMutationId, clientDeckKey, titleVi, descriptionVi
+        case direction, visibility, updatedAt, deletedAt, baseServerUpdatedAt, cards
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(clientMutationId, forKey: .clientMutationId)
+        try container.encodeIfPresent(clientDeckKey, forKey: .clientDeckKey)
+        try container.encode(titleVi, forKey: .titleVi)
+        // Encode explicit JSON null when nil so Go OptionalString clears deleted descriptionVi,
+        // while keeping titleJa/descriptionJa omitted so Web Japanese fields are preserved.
+        try container.encode(descriptionVi, forKey: .descriptionVi)
+        try container.encode(direction, forKey: .direction)
+        try container.encode(visibility, forKey: .visibility)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try container.encodeIfPresent(baseServerUpdatedAt, forKey: .baseServerUpdatedAt)
+        try container.encode(cards, forKey: .cards)
+    }
 }
 
 struct BJTSyncCardImageDTO: Decodable, Equatable {
@@ -113,12 +154,16 @@ struct BJTSyncDeckSnapshotDTO: Decodable, Equatable {
     let visibility: String?
     let status: String?
     let updatedAt: String
+    let clientUpdatedAt: String?
     let deletedAt: String?
     let cards: [BJTSyncCardSnapshotDTO]
 
+    /// Client LWW timestamp when supplied by the server, falling back to `updatedAt`.
+    var lwwUpdatedAt: String { clientUpdatedAt ?? updatedAt }
+
     private enum CodingKeys: String, CodingKey {
         case id, serverDeckId, clientDeckKey, titleVi, descriptionVi, direction, visibility, status
-        case updatedAt, serverUpdatedAt, deletedAt, cards
+        case updatedAt, serverUpdatedAt, clientUpdatedAt, deletedAt, cards
     }
 
     init(id: String,
@@ -129,6 +174,7 @@ struct BJTSyncDeckSnapshotDTO: Decodable, Equatable {
          visibility: String? = "private",
          status: String? = "active",
          updatedAt: String,
+         clientUpdatedAt: String? = nil,
          deletedAt: String? = nil,
          cards: [BJTSyncCardSnapshotDTO]) {
         self.id = id
@@ -139,6 +185,7 @@ struct BJTSyncDeckSnapshotDTO: Decodable, Equatable {
         self.visibility = visibility
         self.status = status
         self.updatedAt = updatedAt
+        self.clientUpdatedAt = clientUpdatedAt
         self.deletedAt = deletedAt
         self.cards = cards
     }
@@ -161,6 +208,7 @@ struct BJTSyncDeckSnapshotDTO: Decodable, Equatable {
         } else {
             updatedAt = try container.decode(String.self, forKey: .serverUpdatedAt)
         }
+        clientUpdatedAt = try container.decodeIfPresent(String.self, forKey: .clientUpdatedAt)
         deletedAt = try container.decodeIfPresent(String.self, forKey: .deletedAt)
         cards = try container.decodeIfPresent([BJTSyncCardSnapshotDTO].self, forKey: .cards) ?? []
     }
@@ -285,7 +333,7 @@ extension BJTLearnerAPI: BJTSyncAPIInterface {
     }
 
     func pullDeckChanges(cursor: String, limit: Int) -> Single<BJTSyncDeckChangesResponseDTO> {
-        let clampedLimit = max(1, min(limit, 200))
+        let clampedLimit = max(1, min(limit, 100))
         return perform(["flashcards", "sync", "changes"], method: .get, body: Optional<SyncNoBody>.none,
                        query: ["cursor": cursor, "limit": String(clampedLimit)])
     }

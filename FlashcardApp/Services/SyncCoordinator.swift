@@ -544,17 +544,24 @@ final class SyncCoordinator: SyncCoordinating {
         }
     }
 
-    /// Ensures stable client-assigned UUIDs are saved on `RDesk` and every `RCard` BEFORE issuing `PUT`,
-    /// guaranteeing idempotency across retries and interrupted requests.
+    /// Ensures stable canonical lowercase client-assigned UUIDs are saved on `RDesk` and every `RCard` BEFORE issuing `PUT`,
+    /// guaranteeing idempotency and exact UUID casing parity with PostgreSQL/Go across retries and pulls.
     private func prepareDeckPushJob(deck: RDesk, outbox: RSyncOutbox, in realm: Realm) throws -> DeckPushJob {
-        let needsIds = deck.serverDeckId == nil || deck.cards.contains { $0.serverDeckCardId == nil }
-        if needsIds {
+        let needsDeckId = deck.serverDeckId == nil || deck.serverDeckId != deck.serverDeckId?.lowercased()
+        let needsCardIds = deck.cards.contains { $0.serverDeckCardId == nil || $0.serverDeckCardId != $0.serverDeckCardId?.lowercased() }
+        if needsDeckId || needsCardIds {
             try realm.write {
-                if deck.serverDeckId == nil {
-                    deck.serverDeckId = UUID(uuidString: deck.id) != nil ? deck.id : UUID().uuidString.lowercased()
+                if let existing = deck.serverDeckId, UUID(uuidString: existing) != nil {
+                    deck.serverDeckId = existing.lowercased()
+                } else {
+                    deck.serverDeckId = UUID(uuidString: deck.id) != nil ? deck.id.lowercased() : UUID().uuidString.lowercased()
                 }
-                for card in deck.cards where card.serverDeckCardId == nil {
-                    card.serverDeckCardId = UUID(uuidString: card.id) != nil ? card.id : UUID().uuidString.lowercased()
+                for card in deck.cards {
+                    if let existing = card.serverDeckCardId, UUID(uuidString: existing) != nil {
+                        card.serverDeckCardId = existing.lowercased()
+                    } else {
+                        card.serverDeckCardId = UUID(uuidString: card.id) != nil ? card.id.lowercased() : UUID().uuidString.lowercased()
+                    }
                 }
             }
         }
@@ -708,23 +715,35 @@ final class SyncCoordinator: SyncCoordinating {
 
         guard !unsynced.isEmpty else { return .just(0) }
 
-        // Resolve local cardId -> server deckCardId UUID.
+        // Resolve local cardId -> canonical lowercase server deckCardId UUID, skipping cards whose local deck has never synced yet.
         var cardIdToServerUUID: [String: String] = [:]
+        var unpushedLocalCardIds: Set<String> = []
+        for deck in realm.objects(RDesk.self).filter("ownerKey == %@", userId) {
+            if deck.lastSyncedServerUpdatedAt == nil && deck.syncStateRaw != DeckSyncState.synced.rawValue {
+                for card in deck.cards {
+                    unpushedLocalCardIds.insert(card.id)
+                }
+            }
+        }
         for card in realm.objects(RCard.self).filter("ownerKey == %@", userId) {
             if let serverId = card.serverDeckCardId, UUID(uuidString: serverId) != nil {
-                cardIdToServerUUID[card.id] = serverId
+                cardIdToServerUUID[card.id] = serverId.lowercased()
             }
         }
 
         var items: [BJTSyncReviewAttemptInput] = []
         for attempt in unsynced {
+            if unpushedLocalCardIds.contains(attempt.cardId) {
+                // Deck is still pending initial upload (e.g. backed off); wait until its deck exists on server.
+                continue
+            }
             let resolvedDeckCardId: String
             if let mapped = cardIdToServerUUID[attempt.cardId] {
                 resolvedDeckCardId = mapped
             } else if UUID(uuidString: attempt.cardId) != nil {
-                resolvedDeckCardId = attempt.cardId
+                resolvedDeckCardId = attempt.cardId.lowercased()
             } else {
-                // System card whose deck has not been pushed yet; skip until its deck assigns a server UUID.
+                // System card whose deck has not been pushed/pulled yet; skip until its deck assigns a server UUID.
                 continue
             }
             items.append(BJTSyncReviewAttemptInput(
@@ -753,11 +772,13 @@ final class SyncCoordinator: SyncCoordinating {
                         guard self.isSessionValid(userId: userId, token: token) else { throw LearnerAPIError.staleSession }
                         var syncedCount = 0
                         try realm.write {
-                            for result in results where result.ok {
+                            for result in results {
+                                let isPermanentRefusal = !result.ok && (result.status == "invalid" || result.status == "not_found")
+                                guard result.ok || isPermanentRefusal else { continue }
                                 let recordId = "\(userId)|\(result.clientMutationId)"
                                 if let record = realm.object(ofType: RReviewAttempt.self, forPrimaryKey: recordId) {
                                     record.isSyncedToServer = true
-                                    syncedCount += 1
+                                    if result.ok { syncedCount += 1 }
                                 }
                             }
                         }
@@ -808,6 +829,8 @@ final class SyncCoordinator: SyncCoordinating {
         try realm.write {
             for dto in snapshots {
                 let serverUpdatedAt = BJTSyncDate.parse(dto.updatedAt) ?? fallbackNow
+                let deckLWWUpdatedAt = BJTSyncDate.parse(dto.lwwUpdatedAt) ?? serverUpdatedAt
+                let canonicalServerDeckId = dto.id.lowercased()
                 let existing = findLocalDeck(for: dto, ownerKey: userId, in: realm)
                 let isArchived = (dto.status == "archived") || (dto.deletedAt != nil)
 
@@ -816,7 +839,7 @@ final class SyncCoordinator: SyncCoordinating {
                         // Edit-wins: if local deck has newer unsynced edits, keep it active to re-push.
                         let hasNewerLocalEdit = existing.syncStateRaw == DeckSyncState.pending.rawValue
                             && existing.deletedAt == nil
-                            && existing.updatedAt > serverUpdatedAt
+                            && existing.updatedAt > deckLWWUpdatedAt
                         if !hasNewerLocalEdit {
                             realm.removeDeckUpsert(ownerKey: userId, entityId: existing.id)
                             let cards = Array(existing.cards)
@@ -834,16 +857,16 @@ final class SyncCoordinator: SyncCoordinating {
                 if let existing {
                     deck = existing
                     let shouldOverwriteDeckFields = (deck.syncStateRaw != DeckSyncState.pending.rawValue)
-                        || (serverUpdatedAt >= deck.updatedAt)
+                        || (deckLWWUpdatedAt >= deck.updatedAt)
                     if shouldOverwriteDeckFields {
                         deck.name = dto.titleVi
                         deck.desc = dto.descriptionVi ?? ""
                         deck.sortingLanguage = (dto.direction == "vn_to_jp") ? LanguageSortingType.opposite.rawValue : LanguageSortingType.normal.rawValue
                         deck.visibility = dto.visibility ?? "private"
                         deck.deletedAt = nil
-                        deck.updatedAt = serverUpdatedAt
+                        deck.updatedAt = deckLWWUpdatedAt
                     }
-                    deck.serverDeckId = dto.id
+                    deck.serverDeckId = canonicalServerDeckId
                     if let key = dto.clientDeckKey, !key.isEmpty { deck.clientDeckKey = key }
                     deck.lastSyncedServerUpdatedAt = serverUpdatedAt
                     if deck.syncStateRaw != DeckSyncState.pending.rawValue {
@@ -853,14 +876,14 @@ final class SyncCoordinator: SyncCoordinating {
                     deck = RDesk()
                     deck.id = chooseLocalDeckId(for: dto, ownerKey: userId, in: realm)
                     deck.ownerKey = userId
-                    deck.serverDeckId = dto.id
+                    deck.serverDeckId = canonicalServerDeckId
                     deck.clientDeckKey = dto.clientDeckKey ?? ""
                     deck.name = dto.titleVi
                     deck.desc = dto.descriptionVi ?? ""
                     deck.sortingLanguage = (dto.direction == "vn_to_jp") ? LanguageSortingType.opposite.rawValue : LanguageSortingType.normal.rawValue
                     deck.visibility = dto.visibility ?? "private"
-                    deck.date = serverUpdatedAt
-                    deck.updatedAt = serverUpdatedAt
+                    deck.date = deckLWWUpdatedAt
+                    deck.updatedAt = deckLWWUpdatedAt
                     deck.deletedAt = nil
                     deck.lastSyncedServerUpdatedAt = serverUpdatedAt
                     deck.syncStateRaw = DeckSyncState.synced.rawValue
@@ -872,7 +895,8 @@ final class SyncCoordinator: SyncCoordinating {
                 var remotePositions: [String: Int] = [:]
 
                 for remoteCard in dto.cards {
-                    let cardUpdatedAt = BJTSyncDate.parse(remoteCard.updatedAt) ?? serverUpdatedAt
+                    let cardUpdatedAt = BJTSyncDate.parse(remoteCard.updatedAt) ?? deckLWWUpdatedAt
+                    let canonicalDeckCardId = remoteCard.deckCardId.lowercased()
                     let localCard = matchLocalCard(remoteCard, in: deck)
 
                     if remoteCard.deletedAt != nil {
@@ -906,25 +930,27 @@ final class SyncCoordinator: SyncCoordinating {
                             localCard.updatedAt = cardUpdatedAt
                             localCard.deletedAt = nil
                             if let assetId = remoteCard.primaryImage?.assetId {
-                                localCard.uploadedImageAssetId = assetId
+                                localCard.uploadedImageAssetId = assetId.lowercased()
+                            } else if localCard.imageUrl.isEmpty {
+                                localCard.uploadedImageAssetId = nil
                             }
                         }
-                        localCard.serverDeckCardId = remoteCard.deckCardId
-                        if let cardId = remoteCard.cardId { localCard.serverCardId = cardId }
+                        localCard.serverDeckCardId = canonicalDeckCardId
+                        if let cardId = remoteCard.cardId { localCard.serverCardId = cardId.lowercased() }
                         if let key = remoteCard.clientCardKey, !key.isEmpty { localCard.clientCardKey = key }
                         remotePositions[localCard.id] = remoteCard.position
                     } else {
                         let created = RCard()
                         created.id = chooseLocalCardId(for: remoteCard, ownerKey: userId, in: realm)
                         created.ownerKey = userId
-                        created.serverDeckCardId = remoteCard.deckCardId
-                        created.serverCardId = remoteCard.cardId
+                        created.serverDeckCardId = canonicalDeckCardId
+                        created.serverCardId = remoteCard.cardId?.lowercased()
                         created.clientCardKey = remoteCard.clientCardKey ?? ""
                         created.frontText = remoteCard.frontText
                         created.backText = remoteCard.backText
                         created.frontExtraText = remoteCard.reading ?? ""
                         created.backExtraText = remoteCard.note ?? ""
-                        created.uploadedImageAssetId = remoteCard.primaryImage?.assetId
+                        created.uploadedImageAssetId = remoteCard.primaryImage?.assetId.lowercased()
                         created.updatedAt = cardUpdatedAt
                         created.deletedAt = nil
                         realm.add(created)
@@ -958,10 +984,10 @@ final class SyncCoordinator: SyncCoordinating {
     }
 
     private func findLocalDeck(for dto: BJTSyncDeckSnapshotDTO, ownerKey: String, in realm: Realm) -> RDesk? {
-        if let byServer = realm.objects(RDesk.self).filter("ownerKey == %@ AND serverDeckId == %@", ownerKey, dto.id).first {
+        if let byServer = realm.objects(RDesk.self).filter("ownerKey == %@ AND serverDeckId ==[c] %@", ownerKey, dto.id).first {
             return byServer
         }
-        if let byId = realm.object(ofType: RDesk.self, forPrimaryKey: dto.id), byId.ownerKey == ownerKey {
+        if let byId = realm.objects(RDesk.self).filter("ownerKey == %@ AND id ==[c] %@", ownerKey, dto.id).first {
             return byId
         }
         if let key = dto.clientDeckKey, !key.isEmpty {
@@ -976,36 +1002,48 @@ final class SyncCoordinator: SyncCoordinating {
     }
 
     private func chooseLocalDeckId(for dto: BJTSyncDeckSnapshotDTO, ownerKey: String, in realm: Realm) -> String {
+        let canonicalId = dto.id.lowercased()
         if let key = dto.clientDeckKey, !key.isEmpty {
             if let occupied = realm.object(ofType: RDesk.self, forPrimaryKey: key), occupied.ownerKey != ownerKey {
-                return dto.id
+                if let occupiedUUID = realm.objects(RDesk.self).filter("id ==[c] %@", canonicalId).first, occupiedUUID.ownerKey != ownerKey {
+                    return UUID().uuidString.lowercased()
+                }
+                return canonicalId
             }
             return key
         }
-        if let occupied = realm.object(ofType: RDesk.self, forPrimaryKey: dto.id), occupied.ownerKey != ownerKey {
+        if let occupied = realm.objects(RDesk.self).filter("id ==[c] %@", canonicalId).first, occupied.ownerKey != ownerKey {
             return UUID().uuidString.lowercased()
         }
-        return dto.id
+        return canonicalId
     }
 
     private func chooseLocalCardId(for dto: BJTSyncCardSnapshotDTO, ownerKey: String, in realm: Realm) -> String {
+        let canonicalCardId = dto.deckCardId.lowercased()
         if let key = dto.clientCardKey, !key.isEmpty {
             if let occupied = realm.object(ofType: RCard.self, forPrimaryKey: key), occupied.ownerKey != ownerKey {
-                return dto.deckCardId
+                if let occupiedUUID = realm.objects(RCard.self).filter("id ==[c] %@", canonicalCardId).first, occupiedUUID.ownerKey != ownerKey {
+                    return UUID().uuidString.lowercased()
+                }
+                return canonicalCardId
             }
             return key
         }
-        if let occupied = realm.object(ofType: RCard.self, forPrimaryKey: dto.deckCardId), occupied.ownerKey != ownerKey {
+        if let occupied = realm.objects(RCard.self).filter("id ==[c] %@", canonicalCardId).first, occupied.ownerKey != ownerKey {
             return UUID().uuidString.lowercased()
         }
-        return dto.deckCardId
+        return canonicalCardId
     }
 
     private func matchLocalCard(_ remote: BJTSyncCardSnapshotDTO, in deck: RDesk) -> RCard? {
-        if let byServer = deck.cards.first(where: { $0.serverDeckCardId == remote.deckCardId }) { return byServer }
+        if let byServer = deck.cards.first(where: { $0.serverDeckCardId?.caseInsensitiveCompare(remote.deckCardId) == .orderedSame }) {
+            return byServer
+        }
         if let key = remote.clientCardKey, !key.isEmpty,
-           let byKey = deck.cards.first(where: { $0.clientCardKey == key || $0.id == key }) { return byKey }
-        return deck.cards.first(where: { $0.id == remote.deckCardId })
+           let byKey = deck.cards.first(where: { $0.clientCardKey == key || $0.id == key }) {
+            return byKey
+        }
+        return deck.cards.first(where: { $0.id.caseInsensitiveCompare(remote.deckCardId) == .orderedSame })
     }
 
     // MARK: - Step 4: Pull Review Attempts
@@ -1044,21 +1082,24 @@ final class SyncCoordinator: SyncCoordinating {
         var insertedNew = false
 
         try realm.write {
-            // Build local card ID map once per page for O(1) lookup.
-            var byServerCardId: [String: String] = [:]
-            var byClientCardKey: [String: String] = [:]
+            // Build local card map once per page (case-insensitive on UUIDs) for O(1) lookup and contentVersion fallback.
+            var byServerCardId: [String: RCard] = [:]
+            var byLocalUUID: [String: RCard] = [:]
+            var byClientCardKey: [String: RCard] = [:]
             for card in realm.objects(RCard.self).filter("ownerKey == %@", userId) {
                 if let serverId = card.serverDeckCardId, !serverId.isEmpty {
-                    byServerCardId[serverId] = card.id
+                    byServerCardId[serverId.lowercased()] = card
+                }
+                if UUID(uuidString: card.id) != nil {
+                    byLocalUUID[card.id.lowercased()] = card
                 }
                 if !card.clientCardKey.isEmpty {
-                    byClientCardKey[card.clientCardKey] = card.id
+                    byClientCardKey[card.clientCardKey] = card
                 }
             }
 
             for item in items {
                 guard !item.clientMutationId.isEmpty,
-                      !item.contentVersion.isEmpty,
                       ReviewResult(rawValue: item.result) != nil,
                       let answeredAt = BJTSyncDate.parse(item.answeredAt) else {
                     continue
@@ -1070,15 +1111,34 @@ final class SyncCoordinator: SyncCoordinating {
                     continue
                 }
 
+                let loweredDeckCardId = item.deckCardId.lowercased()
+                let matchedCard: RCard?
+                if let card = byServerCardId[loweredDeckCardId] {
+                    matchedCard = card
+                } else if let key = item.clientCardKey, !key.isEmpty, let card = byClientCardKey[key] {
+                    matchedCard = card
+                } else if let card = byLocalUUID[loweredDeckCardId] {
+                    matchedCard = card
+                } else {
+                    matchedCard = nil
+                }
+
+                let resolvedContentVersion: String
+                if !item.contentVersion.isEmpty {
+                    resolvedContentVersion = item.contentVersion
+                } else if let matchedCard {
+                    resolvedContentVersion = StudyCard(entity: matchedCard.toEntity()).contentVersion
+                } else {
+                    continue
+                }
+
                 let localCardId: String
-                if let mapped = byServerCardId[item.deckCardId] {
-                    localCardId = mapped
-                } else if let key = item.clientCardKey, !key.isEmpty, let mapped = byClientCardKey[key] {
-                    localCardId = mapped
+                if let matchedCard {
+                    localCardId = matchedCard.id
                 } else if let key = item.clientCardKey, !key.isEmpty {
                     localCardId = key
                 } else {
-                    localCardId = item.deckCardId
+                    localCardId = loweredDeckCardId
                 }
 
                 let record = RReviewAttempt()
@@ -1086,7 +1146,7 @@ final class SyncCoordinator: SyncCoordinating {
                 record.attemptId = item.clientMutationId
                 record.ownerKey = userId
                 record.cardId = localCardId
-                record.contentVersion = item.contentVersion
+                record.contentVersion = resolvedContentVersion
                 record.result = item.result
                 record.hints.append(objectsIn: item.hints.compactMap(ReviewHint.init(rawValue:)).map(\.rawValue).sorted())
                 record.answeredAt = answeredAt
@@ -1414,7 +1474,7 @@ final class SyncCoordinator: SyncCoordinating {
                       let deck = realm.object(ofType: RDesk.self, forPrimaryKey: deviceDeckId),
                       deck.ownerKey == userId else { continue }
                 if deck.serverDeckId == nil {
-                    deck.serverDeckId = accountDeckId
+                    deck.serverDeckId = accountDeckId.lowercased()
                     deck.syncStateRaw = DeckSyncState.pending.rawValue
                     realm.enqueueDeckUpsert(ownerKey: userId, entityId: deck.id, now: now())
                 }
