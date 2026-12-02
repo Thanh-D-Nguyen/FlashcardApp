@@ -17,7 +17,8 @@ final class RealmServiceTests: XCTestCase {
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     func test_theLocalSchemaHoldsTheLearnersOwnData() {
-        XCTAssertEqual(Set(RealmService.storedTypes.map { $0.className() }), ["RDesk", "RCard", "RCardExample", "RReviewAttempt", "RReviewState", "RLessonProgress"])
+        XCTAssertEqual(Set(RealmService.storedTypes.map { $0.className() }),
+                       ["RDesk", "RCard", "RCardExample", "RReviewAttempt", "RReviewState", "RLessonProgress", "RSyncOutbox", "RSyncCursor"])
     }
 
     func test_aFreshInstallOpensAnEmptyStoreWithoutAnyBundledFile() throws {
@@ -43,7 +44,7 @@ final class RealmServiceTests: XCTestCase {
         XCTAssertEqual(deckName, "My deck")
         XCTAssertEqual(frontTexts, ["犬"], "The learner's cards survive the upgrade")
         XCTAssertEqual(cardBack, "con chó")
-        XCTAssertEqual(tables, ["RDesk", "RCard", "RCardExample", "RReviewAttempt", "RReviewState", "RLessonProgress"])
+        XCTAssertEqual(tables, ["RDesk", "RCard", "RCardExample", "RReviewAttempt", "RReviewState", "RLessonProgress", "RSyncOutbox", "RSyncCursor"])
         XCTAssertEqual(version, RealmService.schemaVersion)
         XCTAssertEqual(try retiredRowCount(), 0, "The dictionary rows were emptied")
     }
@@ -231,11 +232,11 @@ final class RealmServiceTests: XCTestCase {
                 realm.add(attempt)
             }
         }
-        XCTAssertEqual(RealmService.schemaVersion, 7)
+        XCTAssertEqual(RealmService.schemaVersion, 8)
 
         try autoreleasepool {
             let realm = try Realm(configuration: RealmService.makeConfiguration(fileURL: fileURL))
-            XCTAssertEqual(realm.configuration.schemaVersion, 7)
+            XCTAssertEqual(realm.configuration.schemaVersion, 8)
             XCTAssertEqual(realm.object(ofType: RDesk.self, forPrimaryKey: "deck-6")?.cards.map(\.frontText), ["犬"], "Decks and cards survive")
             XCTAssertEqual(realm.objects(RReviewAttempt.self).count, 1, "Saved review attempts survive")
             XCTAssertEqual(realm.objects(RLessonProgress.self).count, 0, "The new table starts empty")
@@ -250,6 +251,179 @@ final class RealmServiceTests: XCTestCase {
         let again = try Realm(configuration: RealmService.makeConfiguration(fileURL: fileURL))
         XCTAssertEqual(again.objects(RLessonProgress.self).count, 1)
         XCTAssertEqual(again.objects(RDesk.self).count, 1)
+    }
+
+    func test_upgradingFromSchemaSevenKeepsAllSixTablesAndFSRSAndBackfillsGuestOwnerAndSyncMetadata() throws {
+        // Build a real schema-7 Realm file using schema-7 stand-in object definitions (without any schema-8 columns).
+        let customDeckId = "11111111-2222-4333-8444-555555555555"
+        let customCardId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+        let dictCardId = "dict:dictionary-saved:vocabulary:99999999-1111-4222-8333-444444444444"
+        let customDeckDate = Date(timeIntervalSince1970: 1_750_000_000)
+        let dictDeckDate = Date(timeIntervalSince1970: 1_760_000_000)
+        let attemptDate = Date(timeIntervalSince1970: 1_760_500_000)
+        let dueDate = Date(timeIntervalSince1970: 1_760_900_000)
+
+        try autoreleasepool {
+            var config = Realm.Configuration(fileURL: fileURL, schemaVersion: 7)
+            config.objectTypes = [Schema7Desk.self, Schema7Card.self, RCardExample.self, Schema7ReviewAttempt.self, RReviewState.self, RLessonProgress.self]
+            let realm = try Realm(configuration: config)
+            try realm.write {
+                let customCard = Schema7Card()
+                customCard.id = customCardId
+                customCard.frontText = "確認"
+                customCard.frontExtraText = "かくにん"
+                customCard.backText = "xác nhận"
+                customCard.backExtraText = "note riêng"
+                customCard.imageUrl = "local-image:confirm.jpg"
+
+                let customDeck = Schema7Desk()
+                customDeck.id = customDeckId
+                customDeck.name = "BJT Core"
+                customDeck.desc = "Office words"
+                customDeck.sortingLanguage = 1
+                customDeck.date = customDeckDate
+                customDeck.cards.append(customCard)
+
+                let dictCard = Schema7Card()
+                dictCard.id = dictCardId
+                dictCard.frontText = "会議"
+                dictCard.frontExtraText = "かいぎ"
+                dictCard.backText = "cuộc họp"
+
+                let dictDeck = Schema7Desk()
+                dictDeck.id = "dictionary-saved"
+                dictDeck.name = "Đã lưu từ từ điển"
+                dictDeck.desc = "Saved"
+                dictDeck.sortingLanguage = 0
+                dictDeck.date = dictDeckDate
+                dictDeck.cards.append(dictCard)
+
+                realm.add([customDeck, dictDeck])
+
+                let example = RCardExample()
+                example.id = "custom-ex-1"
+                example.cardId = customCardId
+                example.ownerKey = ""
+                example.kind = RCardExample.Kind.custom.rawValue
+                example.japanese = "予定を確認します。"
+                example.translation = "Tôi xác nhận lịch trình."
+                example.createdAt = attemptDate
+                example.updatedAt = attemptDate
+                realm.add(example)
+
+                let attempt = Schema7ReviewAttempt()
+                attempt.recordId = "|run-7/0"
+                attempt.attemptId = "run-7/0"
+                attempt.ownerKey = ""
+                attempt.cardId = customCardId
+                attempt.contentVersion = "ver-1"
+                attempt.result = "remembered"
+                attempt.hints.append("reading")
+                attempt.answeredAt = attemptDate
+                realm.add(attempt)
+
+                let fsrsState = RReviewState()
+                fsrsState.recordId = "|\(customCardId)|selfRecall"
+                fsrsState.ownerKey = ""
+                fsrsState.cardId = customCardId
+                fsrsState.skill = "selfRecall"
+                fsrsState.contentVersion = "ver-1"
+                fsrsState.algorithm = FSRSParameters.algorithm
+                fsrsState.stability = 4.25
+                fsrsState.difficulty = 5.15
+                fsrsState.due = dueDate
+                fsrsState.lastReview = attemptDate
+                fsrsState.reviews = 3
+                fsrsState.lapses = 1
+                realm.add(fsrsState)
+
+                let lesson = RLessonProgress()
+                lesson.recordId = "|j5-01"
+                lesson.ownerKey = ""
+                lesson.slug = "j5-01"
+                lesson.lessonId = "lesson-uuid-1"
+                lesson.levelCode = "J5"
+                lesson.sortOrder = 1
+                lesson.activityTotal = 2
+                lesson.startedAt = attemptDate
+                lesson.completedAt = attemptDate
+                realm.add(lesson)
+            }
+        }
+
+        // Upgrade to schema 8 and assert zero row loss, backfilled guest ownerKey/sync metadata, and intact FSRS schedule.
+        try autoreleasepool {
+            let realm = try Realm(configuration: RealmService.makeConfiguration(fileURL: fileURL))
+            XCTAssertEqual(realm.configuration.schemaVersion, 8)
+            XCTAssertEqual(realm.objects(RDesk.self).count, 2)
+            XCTAssertEqual(realm.objects(RCard.self).count, 2)
+            XCTAssertEqual(realm.objects(RCardExample.self).count, 1)
+            XCTAssertEqual(realm.objects(RReviewAttempt.self).count, 1)
+            XCTAssertEqual(realm.objects(RReviewState.self).count, 1)
+            XCTAssertEqual(realm.objects(RLessonProgress.self).count, 1)
+
+            let customDeck = try XCTUnwrap(realm.object(ofType: RDesk.self, forPrimaryKey: customDeckId))
+            XCTAssertEqual(customDeck.name, "BJT Core")
+            XCTAssertEqual(customDeck.sortingLanguage, 1)
+            XCTAssertEqual(customDeck.ownerKey, "")
+            XCTAssertEqual(customDeck.clientDeckKey, "")
+            XCTAssertNil(customDeck.serverDeckId)
+            XCTAssertNil(customDeck.deletedAt)
+            XCTAssertEqual(customDeck.updatedAt, customDeckDate)
+            XCTAssertEqual(customDeck.syncStateRaw, DeckSyncState.pending.rawValue)
+            XCTAssertEqual(customDeck.visibility, "private")
+
+            let dictDeck = try XCTUnwrap(realm.object(ofType: RDesk.self, forPrimaryKey: "dictionary-saved"))
+            XCTAssertEqual(dictDeck.ownerKey, "")
+            XCTAssertEqual(dictDeck.clientDeckKey, "dictionary-saved")
+            XCTAssertEqual(dictDeck.updatedAt, dictDeckDate)
+            XCTAssertEqual(dictDeck.visibility, "private")
+
+            let customCard = try XCTUnwrap(realm.object(ofType: RCard.self, forPrimaryKey: customCardId))
+            XCTAssertEqual([customCard.frontText, customCard.frontExtraText, customCard.backText, customCard.backExtraText, customCard.imageUrl],
+                           ["確認", "かくにん", "xác nhận", "note riêng", "local-image:confirm.jpg"])
+            XCTAssertEqual(customCard.ownerKey, "")
+            XCTAssertEqual(customCard.clientCardKey, "")
+            XCTAssertNil(customCard.deletedAt)
+
+            let dictCard = try XCTUnwrap(realm.object(ofType: RCard.self, forPrimaryKey: dictCardId))
+            XCTAssertEqual(dictCard.ownerKey, "")
+            XCTAssertEqual(dictCard.clientCardKey, dictCardId)
+
+            let attempt = try XCTUnwrap(realm.object(ofType: RReviewAttempt.self, forPrimaryKey: "|run-7/0"))
+            XCTAssertEqual(attempt.result, "remembered")
+            XCTAssertEqual(Array(attempt.hints), ["reading"])
+            XCTAssertFalse(attempt.isSyncedToServer, "Existing attempts must start unsynced so first sign-in pushes them")
+
+            let state = try XCTUnwrap(realm.object(ofType: RReviewState.self, forPrimaryKey: "|\(customCardId)|selfRecall"))
+            XCTAssertEqual(state.stability, 4.25, accuracy: 1e-12)
+            XCTAssertEqual(state.difficulty, 5.15, accuracy: 1e-12)
+            XCTAssertEqual(state.due, dueDate)
+            XCTAssertEqual(state.reviews, 3)
+            XCTAssertEqual(state.lapses, 1)
+
+            // New sync tables are empty and writable.
+            XCTAssertEqual(realm.objects(RSyncOutbox.self).count, 0)
+            XCTAssertEqual(realm.objects(RSyncCursor.self).count, 0)
+            try realm.write {
+                realm.enqueueDeckUpsert(ownerKey: "user-1", entityId: customDeckId)
+                let cursor = RSyncCursor()
+                cursor.ownerKey = "user-1"
+                cursor.deckCursor = "opaque-cursor"
+                realm.add(cursor)
+            }
+            XCTAssertEqual(realm.objects(RSyncOutbox.self).count, 1)
+            XCTAssertEqual(realm.objects(RSyncCursor.self).count, 1)
+        }
+
+        // Reopening needs no further migration and preserves everything.
+        try autoreleasepool {
+            let reopened = try Realm(configuration: RealmService.makeConfiguration(fileURL: fileURL))
+            XCTAssertEqual(reopened.objects(RDesk.self).count, 2)
+            XCTAssertEqual(reopened.objects(RReviewState.self).count, 1)
+            XCTAssertEqual(reopened.objects(RSyncOutbox.self).count, 1)
+            XCTAssertEqual(reopened.objects(RSyncCursor.self).count, 1)
+        }
     }
 
     func test_everySupportedOlderSchemaOpensWithTheReviewTableAvailable() throws {
@@ -418,4 +592,43 @@ final class EarlierReviewState: Object {
     @Persisted var reviews: Int
     @Persisted var lapses: Int
     @Persisted var lastAttemptId: String
+}
+
+/// Stand-in definitions matching the exact schema-7 tables before sync fields were added in schema 8.
+final class Schema7Desk: Object {
+    override class func _realmObjectName() -> String? { "RDesk" }
+
+    @Persisted(primaryKey: true) var id: String
+    @Persisted var name: String
+    @Persisted var desc: String
+    @Persisted var sortingLanguage: Int
+    @Persisted var imageNamed: String
+    @Persisted var cards: List<Schema7Card>
+    @Persisted var date: Date
+}
+
+final class Schema7Card: Object {
+    override class func _realmObjectName() -> String? { "RCard" }
+
+    @Persisted(primaryKey: true) var id: String
+    @Persisted var frontText: String
+    @Persisted var frontExtraText: String
+    @Persisted var backText: String
+    @Persisted var backExtraText: String
+    @Persisted var imageUrl: String
+    @Persisted var videoUrl: String
+    @Persisted(originProperty: "cards") var assignee: LinkingObjects<Schema7Desk>
+}
+
+final class Schema7ReviewAttempt: Object {
+    override class func _realmObjectName() -> String? { "RReviewAttempt" }
+
+    @Persisted(primaryKey: true) var recordId: String
+    @Persisted var attemptId: String
+    @Persisted(indexed: true) var ownerKey: String
+    @Persisted(indexed: true) var cardId: String
+    @Persisted var contentVersion: String
+    @Persisted var result: String
+    @Persisted var hints: List<String>
+    @Persisted(indexed: true) var answeredAt: Date
 }

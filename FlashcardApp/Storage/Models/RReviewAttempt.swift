@@ -15,6 +15,8 @@ final class RReviewAttempt: Object {
     /// `ReviewHint` raw values, sorted, so the same attempt always stores the same list.
     @Persisted var hints: List<String>
     @Persisted(indexed: true) var answeredAt: Date
+    /// Schema 8: false until the server confirms storing this attempt (applied, duplicate, or superseded).
+    @Persisted(indexed: true) var isSyncedToServer: Bool = false
 }
 
 /// When one card is next due for one kind of answer (`skill`), for one learner: the FSRS memory model of the saved attempts.

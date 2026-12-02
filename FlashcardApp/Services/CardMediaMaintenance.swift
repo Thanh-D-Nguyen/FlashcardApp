@@ -29,6 +29,17 @@ struct CardMediaMaintenance {
         for desk in repository.getAll() {
             desk.cards.forEach { if !$0.imageUrl.isEmpty { referenced.insert($0.imageUrl) } }
         }
+        // Protect pictures of any non-deleted card in Realm belonging to pending sync outbox decks of any account.
+        if let realm = RealmService.shared.realm {
+            let pendingDeckIds = Set(realm.objects(RSyncOutbox.self).map(\.entityId))
+            if !pendingDeckIds.isEmpty {
+                for desk in realm.objects(RDesk.self).filter("id IN %@ AND deletedAt == nil", Array(pendingDeckIds)) {
+                    for card in desk.cards where card.deletedAt == nil && !card.imageUrl.isEmpty {
+                        referenced.insert(card.imageUrl)
+                    }
+                }
+            }
+        }
         return store.removeUnreferenced(keeping: referenced)
     }
 }

@@ -160,4 +160,67 @@ final class DeskManagementTests: XCTestCase {
         XCTAssertEqual(repository.desk(withId: "desk-1")?.cards.map(\.id), ["a"])
         XCTAssertNil(repository.desk(withId: "nope"))
     }
+
+    func test_decksAreIsolatedByOwnerKeyAndDefaultToPrivateVisibility() throws {
+        var currentOwner = "user-a"
+        let scoped = DeskManagement(ownerKey: { currentOwner })
+        try scoped.add(makeDesk(id: "deck-a", cards: [makeCard("ca", front: "犬", back: "chó")]))
+
+        let storedA = try XCTUnwrap(realm.object(ofType: RDesk.self, forPrimaryKey: "deck-a"))
+        XCTAssertEqual(storedA.ownerKey, "user-a")
+        XCTAssertEqual(storedA.visibility, "private")
+        XCTAssertEqual(storedA.cards.first?.ownerKey, "user-a")
+        XCTAssertEqual(realm.objects(RSyncOutbox.self).filter("ownerKey == 'user-a'").count, 1)
+
+        currentOwner = "user-b"
+        XCTAssertTrue(scoped.getAll().isEmpty, "Account B must not see Account A's decks")
+        XCTAssertNil(scoped.desk(withId: "deck-a"))
+
+        try scoped.add(makeDesk(id: "deck-b", cards: [makeCard("cb", front: "猫", back: "mèo")]))
+        XCTAssertEqual(scoped.getAll().map(\.id), ["deck-b"])
+
+        currentOwner = ""
+        XCTAssertTrue(scoped.getAll().isEmpty, "Guest must not see signed-in accounts' decks")
+        try scoped.add(makeDesk(id: "guest-deck", cards: [makeCard("cg", front: "鳥", back: "chim")]))
+        XCTAssertEqual(realm.objects(RSyncOutbox.self).filter("ownerKey == ''").count, 0, "Guest edits never enqueue sync outbox")
+    }
+
+    func test_updatingASyncedDeckPreservesServerMetadataAndTombstonesDroppedCards() throws {
+        let scoped = DeskManagement(ownerKey: { "user-a" })
+        try scoped.add(makeDesk(id: "deck-s", cards: [makeCard("c1", front: "犬", back: "chó"), makeCard("c2", front: "猫", back: "mèo")]))
+
+        try realm.write {
+            let rDeck = realm.object(ofType: RDesk.self, forPrimaryKey: "deck-s")!
+            rDeck.serverDeckId = "11111111-1111-4111-8111-111111111111"
+            rDeck.syncStateRaw = DeckSyncState.synced.rawValue
+            rDeck.cards[0].serverDeckCardId = "22222222-2222-4222-8222-222222222221"
+            rDeck.cards[0].uploadedImageAssetId = "asset-1"
+            rDeck.cards[1].serverDeckCardId = "22222222-2222-4222-8222-222222222222"
+            realm.delete(realm.objects(RSyncOutbox.self))
+        }
+
+        let edited = try XCTUnwrap(scoped.desk(withId: "deck-s"))
+        edited.cards[0].backText = "con chó"
+        edited.cards = [edited.cards[0]]
+        try scoped.update(edited)
+
+        // Repeated edits coalesce into a single outbox row.
+        edited.name = "Renamed"
+        try scoped.update(edited)
+
+        XCTAssertEqual(scoped.desk(withId: "deck-s")?.cards.map(\.id), ["c1"], "Tombstoned card is hidden from callers")
+        let keptCard = try XCTUnwrap(realm.object(ofType: RCard.self, forPrimaryKey: "c1"))
+        XCTAssertEqual(keptCard.serverDeckCardId, "22222222-2222-4222-8222-222222222221")
+        XCTAssertEqual(keptCard.uploadedImageAssetId, "asset-1", "Unchanged image keeps its uploaded asset id")
+        let droppedCard = try XCTUnwrap(realm.object(ofType: RCard.self, forPrimaryKey: "c2"))
+        XCTAssertNotNil(droppedCard.deletedAt, "Synced card dropped from deck becomes a tombstone")
+        XCTAssertEqual(realm.objects(RSyncOutbox.self).count, 1, "Multiple edits coalesce into one outbox entry")
+
+        // Deleting a synced deck turns it into a tombstone hidden from getAll() and enqueued for sync.
+        try scoped.delete(try XCTUnwrap(scoped.desk(withId: "deck-s")))
+        XCTAssertTrue(scoped.getAll().isEmpty)
+        XCTAssertNil(scoped.desk(withId: "deck-s"))
+        XCTAssertNotNil(realm.object(ofType: RDesk.self, forPrimaryKey: "deck-s")?.deletedAt)
+        XCTAssertEqual(realm.objects(RSyncOutbox.self).count, 1)
+    }
 }

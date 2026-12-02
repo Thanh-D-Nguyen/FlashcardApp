@@ -12,8 +12,13 @@ final class RealmService {
     /// 6: `RReviewState` loses `lastAttemptId`, a column nothing read that the first schema-5 build had written. Realm drops it
     /// during the version bump; every row is kept (a store written by that build would otherwise not open).
     /// 7: adds `RLessonProgress`, the learner's progress through structured lessons (additive, nothing to migrate).
-    static let schemaVersion: UInt64 = 7
-    static let storedTypes: [Object.Type] = [RDesk.self, RCard.self, RCardExample.self, RReviewAttempt.self, RReviewState.self, RLessonProgress.self]
+    /// 8: adds multi-account `ownerKey`, sync metadata and tombstones on `RDesk`/`RCard`, `isSyncedToServer` on `RReviewAttempt`,
+    ///    and the `RSyncOutbox` / `RSyncCursor` tables for two-way sync. Existing decks/cards backfill to Guest (`ownerKey == ""`).
+    static let schemaVersion: UInt64 = 8
+    static let storedTypes: [Object.Type] = [
+        RDesk.self, RCard.self, RCardExample.self, RReviewAttempt.self, RReviewState.self, RLessonProgress.self,
+        RSyncOutbox.self, RSyncCursor.self
+    ]
     /// Tables of the retired bundled dictionary. An upgraded install empties them; the decks are untouched.
     static let retiredDictionaryTables: [Object.Type] = [RetiredJaVi.self, RetiredViJa.self, RetiredKanji.self, RetiredGrammar.self, RetiredExample.self]
     /// How those tables are named in the file (the stand-in classes map to them with `_realmObjectName`).
@@ -46,8 +51,39 @@ final class RealmService {
     }
 
     static func migrate(migration: Migration, oldVersion: UInt64) {
-        guard oldVersion < 2 else { return }
-        retiredDictionaryTableNames.forEach { _ = migration.deleteData(forType: $0) }
+        if oldVersion < 2 {
+            retiredDictionaryTableNames.forEach { _ = migration.deleteData(forType: $0) }
+        }
+        if oldVersion < 8 {
+            // Keep migration completely deterministic (never touch Keychain or AuthSession inside migrationBlock).
+            // Existing local decks/cards belong to Guest ("") until SyncCoordinator claims them on sign-in.
+            let systemDeckKeys: Set<String> = DeskManagement.systemDeckKeys
+            let systemCardPrefixes = DeskManagement.systemCardPrefixes
+            let fallbackDate = Date()
+
+            migration.enumerateObjects(ofType: RDesk.className()) { oldObject, newObject in
+                guard let newObject else { return }
+                let id = (oldObject?["id"] as? String) ?? ""
+                let deckDate = (oldObject?["date"] as? Date) ?? fallbackDate
+                newObject["ownerKey"] = ""
+                newObject["clientDeckKey"] = systemDeckKeys.contains(id) ? id : ""
+                newObject["updatedAt"] = deckDate
+                newObject["syncStateRaw"] = DeckSyncState.pending.rawValue
+                newObject["visibility"] = "private"
+            }
+
+            migration.enumerateObjects(ofType: RCard.className()) { oldObject, newObject in
+                guard let newObject else { return }
+                let id = (oldObject?["id"] as? String) ?? ""
+                newObject["ownerKey"] = ""
+                newObject["clientCardKey"] = systemCardPrefixes.contains(where: { id.hasPrefix($0) }) ? id : ""
+                newObject["updatedAt"] = fallbackDate
+            }
+
+            migration.enumerateObjects(ofType: RReviewAttempt.className()) { _, newObject in
+                newObject?["isSyncedToServer"] = false
+            }
+        }
     }
 
     /// Dropping the dictionary tables frees most of a 100+ MB file; compact it on a later launch (the check

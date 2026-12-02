@@ -15,8 +15,18 @@ class RDesk: Object {
     @Persisted var sortingLanguage: Int
     @Persisted var imageNamed: String
     @Persisted var cards: List<RCard>
-    
+
     @Persisted var date: Date
+
+    // Schema 8 sync & multi-account isolation fields
+    @Persisted(indexed: true) var ownerKey: String = ""
+    @Persisted var serverDeckId: String?
+    @Persisted var clientDeckKey: String = ""
+    @Persisted var updatedAt: Date = Date()
+    @Persisted var deletedAt: Date?
+    @Persisted var lastSyncedServerUpdatedAt: Date?
+    @Persisted var syncStateRaw: String = DeckSyncState.pending.rawValue
+    @Persisted var visibility: String = "private"
 }
 
 extension RDesk {
@@ -27,7 +37,7 @@ extension RDesk {
         desk.description = desc
         desk.imageNamed = imageNamed
         desk.sortingLanguage = LanguageSortingType(rawValue: sortingLanguage) ?? .normal
-        desk.cards = cards.map({ $0.toEntity() })
+        desk.cards = cards.filter { $0.deletedAt == nil }.map { $0.toEntity() }
         desk.date = date
         return desk
     }

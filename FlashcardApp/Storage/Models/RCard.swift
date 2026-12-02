@@ -17,6 +17,15 @@ class RCard: Object {
     @Persisted var imageUrl: String
     @Persisted var videoUrl: String
     @Persisted(originProperty: "cards") var assignee: LinkingObjects<RDesk>
+
+    // Schema 8 sync & multi-account isolation fields
+    @Persisted(indexed: true) var ownerKey: String = ""
+    @Persisted var serverDeckCardId: String?
+    @Persisted var serverCardId: String?
+    @Persisted var clientCardKey: String = ""
+    @Persisted var uploadedImageAssetId: String?
+    @Persisted var updatedAt: Date = Date()
+    @Persisted var deletedAt: Date?
 }
 
 extension RCard {
