@@ -13,6 +13,15 @@ protocol MailLoginWireframeInterface: AnyObject {
     /// The screen Google's account sheet is presented over.
     var presentingViewController: UIViewController { get }
     func showMain()
+    func showGuestMergeConfirmation(deckCount: Int, accountLabel: String,
+                                    onMerge: @escaping () -> Void, onKeepSeparate: @escaping () -> Void)
+}
+
+extension MailLoginWireframeInterface {
+    func showGuestMergeConfirmation(deckCount: Int, accountLabel: String,
+                                    onMerge: @escaping () -> Void, onKeepSeparate: @escaping () -> Void) {
+        onKeepSeparate()
+    }
 }
 
 final class MailLoginWireframe: BaseWireframe<MailLoginViewController> {
@@ -41,5 +50,25 @@ extension MailLoginWireframe: MailLoginWireframeInterface {
             return
         }
         navigationController?.setRootWireframe(MainWireframe())
+    }
+
+    func showGuestMergeConfirmation(deckCount: Int, accountLabel: String,
+                                    onMerge: @escaping () -> Void, onKeepSeparate: @escaping () -> Void) {
+        let message: String
+        if deckCount > 0 {
+            message = String(
+                format: NSLocalizedString("This device has %1$lld offline decks created while signed out. Merge them into %2$@ or keep them separate?",
+                                          comment: "Guest merge prompt when switching accounts"),
+                deckCount, accountLabel)
+        } else {
+            message = String(
+                format: NSLocalizedString("This device has offline study progress created while signed out. Merge it into %@ or keep it separate?",
+                                          comment: "Guest merge prompt when only progress exists"),
+                accountLabel)
+        }
+        let mergeAction = UIAlertAction(title: NSLocalizedString("Merge", comment: "Guest merge prompt confirm"), style: .default) { _ in onMerge() }
+        let keepAction = UIAlertAction(title: NSLocalizedString("Keep separate", comment: "Guest merge prompt decline"), style: .cancel) { _ in onKeepSeparate() }
+        showAlert(with: NSLocalizedString("Merge offline decks?", comment: "Guest merge prompt title"),
+                  message: message, actions: [mergeAction, keepAction])
     }
 }

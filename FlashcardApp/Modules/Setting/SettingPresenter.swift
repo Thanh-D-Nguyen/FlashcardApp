@@ -149,16 +149,19 @@ final class SettingPresenter: SettingPresenterInterface {
 
     private let analytics: AnalyticsService
     private let adsPrivacyRequired: () -> Bool
+    private let sync: SyncCoordinating
     private var adPrivacyObserver: NSObjectProtocol?
 
     init(interactor: SettingInteractorInterface,
          wireframe: SettingWireframeInterface,
          analytics: AnalyticsService = .shared,
-         adsPrivacyRequired: @escaping () -> Bool = { AdsService.shared.privacyOptionsRequired }) {
+         adsPrivacyRequired: @escaping () -> Bool = { AdsService.shared.privacyOptionsRequired },
+         sync: SyncCoordinating = SyncCoordinator.shared) {
         self.interactor = interactor
         self.wireframe = wireframe
         self.analytics = analytics
         self.adsPrivacyRequired = adsPrivacyRequired
+        self.sync = sync
     }
 
     deinit {
@@ -349,37 +352,64 @@ extension SettingPresenter {
 
     func requestLogout() {
         guard !isLoggingOut, !isDeletingAccount else { return }
-        wireframe.showLogoutConfirmation { [weak self] in
-            guard let self else { return }
-            guard !self.isLoggingOut, !self.isDeletingAccount else { return }
-            self.isLoggingOut = true
-            self.refreshRequest?.dispose()
-            self.interactor.logoutSession()
+        let userId = interactor.getCurrentUser()?.id
+        let pending = userId.map { sync.pendingSyncCount(for: $0) } ?? 0
+        if pending > 0, let userId {
+            // Best-effort quick push (3s timeout) before warning the learner about unsynced offline changes.
+            sync.flushBeforeLogout(timeout: 3)
                 .observe(on: MainScheduler.instance)
-                .subscribe(onSuccess: { [weak self] result in
-                    guard let self else { return }
-                    self.isLoggingOut = false
-                    self.reloadSections()
-                    switch result {
-                    case .revoked:
-                        self.wireframe.navigateToWelcome()
-                    case .remoteUnconfirmed:
-                        // Signed out on this device regardless; say plainly that the server was not told.
-                        self.wireframe.showLogoutNotice(
-                            message: NSLocalizedString("You are signed out on this device, but the server could not be reached to end your session there.", comment: "Shown after Log Out when the remote revocation failed"),
-                            onDismiss: { [weak self] in self?.wireframe.navigateToWelcome() })
+                .subscribe(onSuccess: { [weak self] remaining in
+                    guard let self, !self.isLoggingOut, !self.isDeletingAccount else { return }
+                    if remaining > 0 {
+                        self.wireframe.showUnsyncedLogoutConfirmation(pendingCount: remaining) { [weak self] in
+                            self?.performLogout(userId: userId, preserveUnsynced: true)
+                        }
+                    } else {
+                        self.wireframe.showLogoutConfirmation { [weak self] in
+                            self?.performLogout(userId: userId, preserveUnsynced: false)
+                        }
                     }
-                }, onFailure: { [weak self] error in
-                    self?.isLoggingOut = false
-                    self?.reloadSections()
-                    self?.wireframe.showError(message: error.localizedDescription)
                 })
-                .disposed(by: self.disposeBag)
+                .disposed(by: disposeBag)
+            return
+        }
+        wireframe.showLogoutConfirmation { [weak self] in
+            self?.performLogout(userId: userId, preserveUnsynced: false)
         }
     }
 
+    private func performLogout(userId: String?, preserveUnsynced: Bool) {
+        guard !isLoggingOut, !isDeletingAccount else { return }
+        isLoggingOut = true
+        refreshRequest?.dispose()
+        interactor.logoutSession()
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] result in
+                guard let self else { return }
+                if let userId, !userId.isEmpty {
+                    try? self.sync.cleanupAfterLogout(userId: userId, preserveUnsynced: preserveUnsynced)
+                }
+                self.isLoggingOut = false
+                self.reloadSections()
+                switch result {
+                case .revoked:
+                    self.wireframe.navigateToWelcome()
+                case .remoteUnconfirmed:
+                    // Signed out on this device regardless; say plainly that the server was not told.
+                    self.wireframe.showLogoutNotice(
+                        message: NSLocalizedString("You are signed out on this device, but the server could not be reached to end your session there.", comment: "Shown after Log Out when the remote revocation failed"),
+                        onDismiss: { [weak self] in self?.wireframe.navigateToWelcome() })
+                }
+            }, onFailure: { [weak self] error in
+                self?.isLoggingOut = false
+                self?.reloadSections()
+                self?.wireframe.showError(message: error.localizedDescription)
+            })
+            .disposed(by: disposeBag)
+    }
+
     func requestDeleteAccount() {
-        guard !isDeletingAccount, !isLoggingOut, interactor.getCurrentUser() != nil else { return }
+        guard !isDeletingAccount, !isLoggingOut, let deletingUser = interactor.getCurrentUser() else { return }
         wireframe.showDeleteAccountConfirmation { [weak self] in
             guard let self, !self.isDeletingAccount, !self.isLoggingOut,
                   self.interactor.getCurrentUser() != nil else { return }
@@ -389,6 +419,9 @@ extension SettingPresenter {
                 .observe(on: MainScheduler.instance)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
+                    if let deletedId = deletingUser.id, !deletedId.isEmpty {
+                        try? self.sync.purgeAllData(for: deletedId)
+                    }
                     self.isDeletingAccount = false
                     self.reloadSections()
                     self.wireframe.showAccountDeletedNotice(

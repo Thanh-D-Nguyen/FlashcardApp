@@ -41,6 +41,7 @@ protocol MailLoginPresenterInterface: AnyObject {
 final class MailLoginPresenter {
     private let wireframe: MailLoginWireframeInterface
     private let interactor: MailLoginInteractorInterface
+    private let sync: SyncCoordinating
     private var loginRequest: SingleAssignmentDisposable?
 
     let viewState = BehaviorRelay<MailLoginViewState>(value: .idle)
@@ -73,10 +74,12 @@ final class MailLoginPresenter {
     
     init(
         interactor: MailLoginInteractorInterface,
-        wireframe: MailLoginWireframeInterface
+        wireframe: MailLoginWireframeInterface,
+        sync: SyncCoordinating = SyncCoordinator.shared
     ) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.sync = sync
     }
     
     deinit {
@@ -93,16 +96,16 @@ final class MailLoginPresenter {
         guard loginRequest === request else { return }
         request.setDisposable(attempt(interactor)
             .observe(on: MainScheduler.instance)
-            .subscribe(onSuccess: { [weak self, weak request] _ in
+            .subscribe(onSuccess: { [weak self, weak request] user in
                 guard let request else { return }
-                self?.finishLogin(request, error: nil)
+                self?.finishLogin(request, user: user, error: nil)
             }, onFailure: { [weak self, weak request] error in
                 guard let request else { return }
-                self?.finishLogin(request, error: error)
+                self?.finishLogin(request, user: nil, error: error)
             }))
     }
 
-    private func finishLogin(_ request: SingleAssignmentDisposable, error: Error?) {
+    private func finishLogin(_ request: SingleAssignmentDisposable, user: SocialUserEntity?, error: Error?) {
         guard loginRequest === request else { return }
         loginRequest = nil
         request.dispose()
@@ -113,9 +116,40 @@ final class MailLoginPresenter {
             } else {
                 viewState.accept(.error(error.localizedDescription))
             }
-        } else {
-            viewState.accept(.idle)
+            return
+        }
+        viewState.accept(.idle)
+        guard let userId = user?.id, !userId.isEmpty else {
             wireframe.showMain()
+            return
+        }
+        switch sync.guestMergeDecision(for: userId) {
+        case .noGuestData:
+            sync.recordSignedInUser(userId)
+            sync.syncNow()
+            wireframe.showMain()
+        case .autoMerge:
+            try? sync.mergeGuestData(into: userId)
+            sync.syncNow()
+            wireframe.showMain()
+        case .askUser(let guestDeckCount):
+            let email = user?.email?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = user?.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let label = !email.isEmpty ? email : name
+            wireframe.showGuestMergeConfirmation(
+                deckCount: guestDeckCount,
+                accountLabel: label,
+                onMerge: { [weak self] in
+                    try? self?.sync.mergeGuestData(into: userId)
+                    self?.sync.syncNow()
+                    self?.wireframe.showMain()
+                },
+                onKeepSeparate: { [weak self] in
+                    self?.sync.recordSignedInUser(userId)
+                    self?.sync.syncNow()
+                    self?.wireframe.showMain()
+                }
+            )
         }
     }
 }

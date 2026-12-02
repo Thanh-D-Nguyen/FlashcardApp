@@ -10,6 +10,7 @@ import SafariServices
 
 protocol SettingWireframeInterface: AnyObject {
     func showLogoutConfirmation(onConfirm: @escaping () -> Void)
+    func showUnsyncedLogoutConfirmation(pendingCount: Int, onConfirm: @escaping () -> Void)
     func showDeleteAccountConfirmation(onConfirm: @escaping () -> Void)
     func navigateToWelcome()
     func showLogoutNotice(message: String, onDismiss: @escaping () -> Void)
@@ -24,6 +25,12 @@ protocol SettingWireframeInterface: AnyObject {
     func showAbout()
     /// Asking for and downloading a copy of the account's data (signed in only).
     func showDataExport()
+}
+
+extension SettingWireframeInterface {
+    func showUnsyncedLogoutConfirmation(pendingCount: Int, onConfirm: @escaping () -> Void) {
+        showLogoutConfirmation(onConfirm: onConfirm)
+    }
 }
 
 final class SettingWireframe: BaseWireframe<SettingViewController> {
@@ -67,6 +74,29 @@ extension SettingWireframe: SettingWireframeInterface {
         showAlert(
             with: NSLocalizedString("Log Out", comment: ""),
             message: NSLocalizedString("Are you sure you want to log out?", comment: ""),
+            actions: [confirmAction, cancelAction]
+        )
+    }
+
+    func showUnsyncedLogoutConfirmation(pendingCount: Int, onConfirm: @escaping () -> Void) {
+        let confirmAction = UIAlertAction(
+            title: NSLocalizedString("Log Out", comment: ""),
+            style: .destructive
+        ) { _ in
+            onConfirm()
+        }
+        let cancelAction = UIAlertAction(
+            title: NSLocalizedString("Cancel", comment: ""),
+            style: .cancel
+        )
+        let message = String(
+            format: NSLocalizedString("You have %lld unsynced changes because you are offline. If you log out now, they will stay safely on this device and sync automatically when you sign in to this account again.",
+                                      comment: "Logout warning when offline outbox has pending changes"),
+            pendingCount
+        )
+        showAlert(
+            with: NSLocalizedString("Unsynced changes", comment: "Logout warning title when offline changes are pending"),
+            message: message,
             actions: [confirmAction, cancelAction]
         )
     }

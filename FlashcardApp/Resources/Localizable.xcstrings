@@ -27670,6 +27670,190 @@
           }
         }
       }
+    },
+    "Merge offline decks?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge offline decks?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gộp bộ thẻ ngoại tuyến?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフラインのデッキを統合しますか？"
+          }
+        }
+      }
+    },
+    "This device has %1$lld offline decks created while signed out. Merge them into %2$@ or keep them separate?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device has %1$lld offline decks created while signed out. Merge them into %2$@ or keep them separate?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết bị này có %1$lld bộ thẻ được tạo khi chưa đăng nhập. Bạn muốn gộp vào tài khoản %2$@ hay giữ riêng?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この端末にはサインアウト中に作成されたオフラインのデッキが%1$lld件あります。%2$@に統合しますか、それとも別々に残しますか？"
+          }
+        }
+      }
+    },
+    "This device has offline study progress created while signed out. Merge it into %@ or keep it separate?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device has offline study progress created while signed out. Merge it into %@ or keep it separate?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết bị này có tiến độ học được tạo khi chưa đăng nhập. Bạn muốn gộp vào tài khoản %@ hay giữ riêng?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この端末にはサインアウト中に記録された学習履歴があります。%@に統合しますか、それとも別々に残しますか？"
+          }
+        }
+      }
+    },
+    "Merge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gộp"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "統合する"
+          }
+        }
+      }
+    },
+    "Keep separate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep separate"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ riêng"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別々に残す"
+          }
+        }
+      }
+    },
+    "Unsynced changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsynced changes"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thay đổi chưa đồng bộ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未同期の変更があります"
+          }
+        }
+      }
+    },
+    "You have %lld unsynced changes because you are offline. If you log out now, they will stay safely on this device and sync automatically when you sign in to this account again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %lld unsynced changes because you are offline. If you log out now, they will stay safely on this device and sync automatically when you sign in to this account again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn còn %lld thay đổi chưa đồng bộ lên tài khoản do chưa có mạng. Nếu đăng xuất ngay, các thay đổi này sẽ được cất giữ an toàn trên máy và tự động đồng bộ khi bạn đăng nhập lại tài khoản này."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフラインのため未同期の変更が%lld件残っています。このままログアウトしても変更はこの端末に安全に保持され、次に同じアカウントでサインインすると自動的に同期されます。"
+          }
+        }
+      }
+    },
+    "Some changes could not be synced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some changes could not be synced."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số thay đổi không thể đồng bộ."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の変更を同期できませんでした。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

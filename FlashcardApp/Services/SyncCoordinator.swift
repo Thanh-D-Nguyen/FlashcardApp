@@ -217,13 +217,18 @@ final class SyncCoordinator: SyncCoordinating {
             observedUserId = newUserId
             resetSessionState()
             if let newUserId, !newUserId.isEmpty {
-                // Only auto-merge when the device hasn't previously belonged to a different account.
-                // Cross-account guest merge is confirmed explicitly in the login flow before calling `mergeGuestData`.
-                if case .autoMerge = guestMergeDecision(for: newUserId) {
+                switch guestMergeDecision(for: newUserId) {
+                case .autoMerge:
                     try? mergeGuestData(into: newUserId)
+                    triggerSync(force: true)
+                case .noGuestData:
+                    recordSignedInUser(newUserId)
+                    triggerSync(force: true)
+                case .askUser:
+                    // Leave `lastKnownSignedInUserId` intact so MailLoginPresenter can ask the user
+                    // whether to merge Guest data or keep it separate before syncing.
+                    break
                 }
-                recordSignedInUser(newUserId)
-                triggerSync(force: true)
             }
         }
     }
