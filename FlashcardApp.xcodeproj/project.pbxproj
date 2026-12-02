@@ -79,6 +79,7 @@
 		39E07A0026E15944C778CC04 /* CardLibraryServerInteractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 816F7FA53840188B662BED66 /* CardLibraryServerInteractorTests.swift */; };
 		0D3BFC4145544D2F5F1F1E6B /* ReviewSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35AEC38C5F3425C8CEAE6989 /* ReviewSyncTests.swift */; };
 		59C120260000000000000007 /* SyncCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C120260000000000000008 /* SyncCoordinatorTests.swift */; };
+		59C120260000000000000009 /* NewDeviceRestoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C12026000000000000000A /* NewDeviceRestoreTests.swift */; };
 		A49E87933C00D0A12B6D4715 /* DeckSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167BEA257D1D3BC5F9A3C10E /* DeckSharingTests.swift */; };
 		85673383A5F90CACD5A52176 /* AnalyticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */; };
 		09D239C734C09D847B9A8A9C /* DataExportPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 843C1BC16BA460BE67B6F458 /* DataExportPresenterTests.swift */; };
@@ -655,6 +656,7 @@
 		816F7FA53840188B662BED66 /* CardLibraryServerInteractorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardLibraryServerInteractorTests.swift; sourceTree = "<group>"; };
 		35AEC38C5F3425C8CEAE6989 /* ReviewSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewSyncTests.swift; sourceTree = "<group>"; };
 		59C120260000000000000008 /* SyncCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCoordinatorTests.swift; sourceTree = "<group>"; };
+		59C12026000000000000000A /* NewDeviceRestoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewDeviceRestoreTests.swift; sourceTree = "<group>"; };
 		167BEA257D1D3BC5F9A3C10E /* DeckSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSharingTests.swift; sourceTree = "<group>"; };
 		C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsTests.swift; sourceTree = "<group>"; };
 		843C1BC16BA460BE67B6F458 /* DataExportPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExportPresenterTests.swift; sourceTree = "<group>"; };
@@ -1300,6 +1302,7 @@
 				816F7FA53840188B662BED66 /* CardLibraryServerInteractorTests.swift */,
 				35AEC38C5F3425C8CEAE6989 /* ReviewSyncTests.swift */,
 				59C120260000000000000008 /* SyncCoordinatorTests.swift */,
+				59C12026000000000000000A /* NewDeviceRestoreTests.swift */,
 				167BEA257D1D3BC5F9A3C10E /* DeckSharingTests.swift */,
 				C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */,
 				CDAD00000000000000000002 /* AdsServiceTests.swift */,
@@ -2607,6 +2610,7 @@
 				39E07A0026E15944C778CC04 /* CardLibraryServerInteractorTests.swift in Sources */,
 				0D3BFC4145544D2F5F1F1E6B /* ReviewSyncTests.swift in Sources */,
 				59C120260000000000000007 /* SyncCoordinatorTests.swift in Sources */,
+				59C120260000000000000009 /* NewDeviceRestoreTests.swift in Sources */,
 				A49E87933C00D0A12B6D4715 /* DeckSharingTests.swift in Sources */,
 				85673383A5F90CACD5A52176 /* AnalyticsTests.swift in Sources */,
 				CDAD00000000000000000001 /* AdsServiceTests.swift in Sources */,

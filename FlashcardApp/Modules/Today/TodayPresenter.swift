@@ -186,6 +186,7 @@ final class TodayPresenter {
     private var cachedLessonSlot: TodayLessonSlot?
     private var cachedLessonCompletedToday = false
     private var cachedStudiedDays: Set<Date> = []
+    private var syncObserver: NSObjectProtocol?
 
     /// `life` is optional so that the review block can be exercised alone: without it Today shows no lesson offer.
     init(interactor: TodayInteractorInterface, wireframe: TodayWireframeInterface,
@@ -218,6 +219,14 @@ final class TodayPresenter {
         life?.onChange = { [weak self] in self?.lifeChanged() }
         streak?.onChange = { [weak self] in self?.lifeChanged() }
         radar?.onChange = { [weak self] in self?.lifeChanged() }
+        syncObserver = NotificationCenter.default.addObserver(forName: SyncCoordinator.didSyncNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.state != nil else { return }
+            self.reload()
+        }
+    }
+
+    deinit {
+        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
     }
 
     /// The life hub or the streak changed on their own: everything else on screen stays as it is.

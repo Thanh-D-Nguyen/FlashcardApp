@@ -60,6 +60,8 @@ final class FakeSyncServer: BJTSyncAPIInterface {
     var pullAttemptsError: Error?
     var onUpsertDeck: ((String, BJTSyncDeckUpsertRequest) -> Void)?
     var onBeforeRespond: (() -> Void)?
+    var maxDecksPerPage: Int?
+    var maxAttemptsPerPage: Int?
 
     private(set) var capabilityCalls = 0
     private(set) var upsertCalls: [(deckId: String, payload: BJTSyncDeckUpsertRequest)] = []
@@ -174,15 +176,32 @@ final class FakeSyncServer: BJTSyncAPIInterface {
         onBeforeRespond?()
         if let error = pullChangesError { return .error(error) }
 
+        let pageLimit = min(limit, maxDecksPerPage ?? limit)
         let ordered = decks.values.sorted { ($0.updatedAt, $0.id) < ($1.updatedAt, $1.id) }
-        let startIndex: Int
-        if let idx = Int(cursor), idx >= 0 { startIndex = idx } else { startIndex = 0 }
-        let slice = Array(ordered.dropFirst(startIndex).prefix(limit))
-        let nextIndex = startIndex + slice.count
-        let hasMore = nextIndex < ordered.count
+        let filtered: [StoredDeck]
+        if let pipe = cursor.firstIndex(of: "|"),
+           let cursorTime = BJTSyncDate.parse(String(cursor[..<pipe])) {
+            let cursorId = String(cursor[cursor.index(after: pipe)...])
+            filtered = ordered.filter { deck in
+                let formatted = BJTSyncDate.parse(BJTSyncDate.format(deck.updatedAt)) ?? deck.updatedAt
+                if formatted != cursorTime { return formatted > cursorTime }
+                return deck.id > cursorId
+            }
+        } else {
+            filtered = ordered
+        }
+
+        let slice = Array(filtered.prefix(pageLimit))
+        let hasMore = filtered.count > slice.count
+        let nextCursor: String
+        if let last = slice.last {
+            nextCursor = "\(BJTSyncDate.format(last.updatedAt))|\(last.id)"
+        } else {
+            nextCursor = cursor
+        }
         return .just(BJTSyncDeckChangesResponseDTO(
             decks: slice.map(snapshot(of:)),
-            nextCursor: String(nextIndex),
+            nextCursor: nextCursor,
             hasMore: hasMore
         ))
     }
@@ -231,8 +250,9 @@ final class FakeSyncServer: BJTSyncAPIInterface {
         onBeforeRespond?()
         if let error = pullAttemptsError { return .error(error) }
 
+        let pageLimit = min(limit, maxAttemptsPerPage ?? limit)
         let matching = attempts.filter { $0.serverSeq > afterSeq }.sorted { $0.serverSeq < $1.serverSeq }
-        let slice = Array(matching.prefix(limit))
+        let slice = Array(matching.prefix(pageLimit))
         let lastSeq = slice.last?.serverSeq ?? afterSeq
         let hasMore = matching.count > slice.count
         let dtos = slice.map { item in

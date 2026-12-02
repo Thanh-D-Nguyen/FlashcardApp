@@ -191,6 +191,8 @@ class CardPresenter {
     private let dueRequest = SerialDisposable()
     private let sharing: DeckSharingInteractorInterface
     private let uploadRequest = SerialDisposable()
+    private let syncTrigger: () -> Void
+    private var syncObserver: NSObjectProtocol?
 
     init(deskInteractor: DeskInteractorInterface,
          wireframe: CardWireframeInterface,
@@ -198,7 +200,8 @@ class CardPresenter {
          server: CardLibraryServerInteractorInterface = CardLibraryServerInteractor(),
          publisher: DeckPublishInteractorInterface = DeckPublishInteractor(),
          now: @escaping () -> Date = Date.init,
-         sharing: DeckSharingInteractorInterface = DeckSharingInteractor()) {
+         sharing: DeckSharingInteractorInterface = DeckSharingInteractor(),
+         syncTrigger: @escaping () -> Void = { SyncCoordinator.shared.syncNow() }) {
         self.sharing = sharing
         self.deskInteractor = deskInteractor
         self.wireframe = wireframe
@@ -206,13 +209,19 @@ class CardPresenter {
         self.server = server
         self.publisher = publisher
         self.now = now
+        self.syncTrigger = syncTrigger
         self.sort = defaults.string(forKey: Self.sortKey).flatMap(CardLibrarySort.init(rawValue:)) ?? .recent
+        self.syncObserver = NotificationCenter.default.addObserver(forName: SyncCoordinator.didSyncNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.view != nil else { return }
+            self.reload()
+        }
     }
 
     deinit {
         decksRequest.dispose()
         dueRequest.dispose()
         uploadRequest.dispose()
+        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
     }
 
     private func reload() {
@@ -432,6 +441,7 @@ extension CardPresenter: CardPresenterInterface {
 
     func refresh() {
         resetCachesIfAccountChanged()
+        if server.isSignedIn { syncTrigger() }
         switch scope {
         case .review: loadDue(force: true)
         case .mine, .publicDecks, .recent:
