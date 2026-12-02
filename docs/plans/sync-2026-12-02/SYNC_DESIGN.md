@@ -727,3 +727,16 @@ Trước khi bắt tay code Phase 1, cần chủ app xác nhận **6 điểm quy
    - **Câu hỏi:** Khi cho phép đồng bộ tự động mọi ảnh thẻ người học chọn từ thư viện Ảnh lên Object Storage của server, áp giới hạn dung lượng như thế nào?
    - **Phương án đề xuất (Khuyến nghị):** Giữ mức nén JPEG tối đa **300 KB/ảnh** (như `DeckPublishInteractor.maximumPictureBytes` hiện tại — sắc nét trên màn iPhone nhưng rất nhẹ: 1.000 thẻ có ảnh chỉ tốn ≤ 300 MB) và áp hạn mức tổng số ảnh theo bảng `monetization.quota_policy` (ví dụ gói Free tối đa 200 ảnh tải lên, gói Pro rộng hơn; vượt hạn mức thì thẻ văn bản vẫn đồng bộ bình thường, chỉ báo rõ ảnh vượt hạn mức lưu trữ).
    - **Phương án thay thế:** Không giới hạn số lượng ảnh tải lên ở giai đoạn đầu (đơn giản nhất nhưng cần theo dõi chi phí ổ cứng/bucket của server).
+
+---
+
+## Phụ lục — Quyết định của chủ app (2026-12-02)
+
+Chủ app đã chốt 6 điểm quyết định ở mục C.6 như sau:
+
+1. **Quyết định 1 — FSRS-6 thống nhất toàn hệ thống (KHÁC phương án đề xuất ban đầu):** Giữ FSRS-6 làm lịch chính cho iOS **và nâng cấp cả backend Go + Web `/flashcards` lên FSRS-6 ngay trong Phase 1**. Không dùng cầu nối SM-2 làm trạng thái cuối. Hệ quả bắt buộc khi triển khai: cần chiến lược chuyển đổi trạng thái SM-2 hiện có của người dùng Web (`learning.user_flashcard`) sang trạng thái FSRS (khởi tạo stability từ interval/EF hiện tại) sao cho không ai bị reset lịch ôn về 0.
+2. **Quyết định 2 — Theo đề xuất:** Đăng xuất thì xóa bản sao đã đồng bộ khỏi màn hình Guest trên máy, kèm cảnh báo nếu đang offline và còn mục chưa đẩy xong.
+3. **Quyết định 3 — Theo đề xuất:** Tự động gộp dữ liệu Guest khi đăng nhập lần đầu nếu thiết bị chưa từng đăng nhập tài khoản khác; chỉ hỏi xác nhận khi thiết bị vừa đăng xuất từ một tài khoản khác.
+4. **Quyết định 4 — Theo đề xuất:** Bộ thẻ đồng bộ tự động mặc định 100% `private`.
+5. **Quyết định 5 — Theo đề xuất:** P1 dùng Last-Write-Wins theo `updatedAt`; P4 tự nối dòng chữ cũ bị đè vào cuối ô Ghi chú của thẻ.
+6. **Quyết định 6 — Theo đề xuất (áp dụng ở P2):** Ảnh nén tối đa 300 KB/ảnh; gói Free tối đa 200 ảnh tải lên; vượt hạn mức thì thẻ văn bản vẫn đồng bộ bình thường.
