@@ -91,6 +91,14 @@ final class ReviewSyncInteractorTests: XCTestCase {
         XCTAssertEqual(sync.pendingCount(deckId: "d"), 3, "Counted on the device only")
     }
 
+    func test_a405CapabilitiesResponseIsTreatedAsUnsupportedAndCached() throws {
+        api.capabilities = .error(LearnerAPIError.server(405))
+        let sync = interactor()
+        XCTAssertFalse(try value(sync.isSupported()))
+        XCTAssertFalse(try value(sync.isSupported()))
+        XCTAssertEqual(api.capabilityReads, 1, "Unsupported capabilities must be cached for the session")
+    }
+
     func test_pendingRatingsAreSentInAllowedBatchesAndNeverAgain() throws {
         api.answer = { items in
             .just(items.map { item in

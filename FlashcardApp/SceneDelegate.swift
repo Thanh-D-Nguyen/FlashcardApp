@@ -56,6 +56,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneWillEnterForeground(_ scene: UIScene) {
         // Reconcile authorization revoked in Settings while the app was in the background.
         DailyStudyReminder.restoreIfNeeded()
+        SyncCoordinator.shared.handleForeground()
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

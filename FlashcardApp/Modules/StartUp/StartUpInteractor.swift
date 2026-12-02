@@ -28,6 +28,7 @@ extension StartUpInteractor: StartUpInteractorInterface {
             #if DEBUG
             DebugFixtures.seedCardsIfRequested()
             #endif
+            SyncCoordinator.shared.start()
             onComplete()
         }, onError: onError)
     }

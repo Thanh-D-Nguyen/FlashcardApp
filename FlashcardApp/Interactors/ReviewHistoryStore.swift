@@ -50,6 +50,9 @@ protocol ReviewScheduleStoreInterface: AnyObject {
 }
 
 final class RealmReviewHistoryStore: ReviewHistoryStoreInterface, ReviewScheduleStoreInterface {
+    /// Hook invoked on the main thread when a new attempt is persisted for a signed-in account.
+    static var onAttemptSaved: ((String) -> Void)?
+
     private var realm: Realm { RealmService.shared.realm }
     private let scheduler: ReviewScheduler
 
@@ -127,6 +130,7 @@ final class RealmReviewHistoryStore: ReviewHistoryStoreInterface, ReviewSchedule
             updateSchedule(for: attempt, ownerKey: ownerKey)
             inserted = true
         }
+        if inserted, !ownerKey.isEmpty { Self.onAttemptSaved?(ownerKey) }
         return inserted
     }
 

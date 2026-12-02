@@ -117,6 +117,7 @@ final class CardLibraryServerInteractor: CardLibraryServerInteractorInterface {
 
     func hasDeviceCopy(deckId: String) -> Bool {
         if repository.desk(withId: deckId) != nil { return true }
+        if let managed = repository as? DeskManagement, managed.desk(withServerDeckId: deckId) != nil { return true }
         // A deck saved to the account from this device has its own id there: it is the same deck, not one to download again.
         return links.deviceDeckId(forAccount: deckId).map { repository.desk(withId: $0) != nil } ?? false
     }

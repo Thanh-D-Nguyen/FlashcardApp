@@ -36,6 +36,21 @@ final class DeckAccountLinks {
     func accountDeckId(forDevice deckId: String) -> String? { links[deckId] }
     func deviceDeckId(forAccount deckId: String) -> String? { links.first { $0.value == deckId }?.key }
     func link(device deckId: String, account accountDeckId: String) { links[deckId] = accountDeckId }
+
+    func allLinks(forAccount accountId: String) -> [String: String] {
+        defaults.dictionary(forKey: keyPrefix + accountId) as? [String: String] ?? [:]
+    }
+
+    func removeLink(forDevice deckId: String, account accountId: String) {
+        let storageKey = keyPrefix + accountId
+        var map = defaults.dictionary(forKey: storageKey) as? [String: String] ?? [:]
+        map.removeValue(forKey: deckId)
+        if map.isEmpty { defaults.removeObject(forKey: storageKey) } else { defaults.set(map, forKey: storageKey) }
+    }
+
+    func clear(forAccount accountId: String) {
+        defaults.removeObject(forKey: keyPrefix + accountId)
+    }
 }
 
 struct DeckPublishReport: Equatable {

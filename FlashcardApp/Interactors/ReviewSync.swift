@@ -89,6 +89,7 @@ final class ReviewSyncInteractor: ReviewSyncInteractorInterface {
     private let accountId: () -> String?
     private let now: () -> Date
     private var capabilities: BJTReviewSyncCapabilitiesDTO?
+    private var capabilitiesUnsupported = false
 
     init(api: BJTReviewSyncAPIInterface = BJTLearnerAPI.shared,
          history: ReviewHistoryStoreInterface = RealmReviewHistoryStore(),
@@ -115,13 +116,19 @@ final class ReviewSyncInteractor: ReviewSyncInteractorInterface {
     func pendingCount(deckId: String) -> Int { items(deckId: deckId, maxAgeDays: capabilities?.maxAgeDays ?? 30).count }
 
     func isSupported() -> Single<Bool> {
-        if let capabilities { return .just(capabilities.idempotentBatch && capabilities.deckCardIdentity) }
+        if capabilitiesUnsupported { return .just(false) }
+        if let capabilities { return .just(capabilities.idempotentBatch && capabilities.deckCardIdentity && capabilities.maxItems > 0) }
         return api.reviewSyncCapabilities()
             .do(onSuccess: { [weak self] in self?.capabilities = $0 })
             .map { $0.idempotentBatch && $0.deckCardIdentity && $0.maxItems > 0 }
-            .catch { error in
-                if case LearnerAPIError.notFound = error { return .just(false) }
-                return .error(error)
+            .catch { [weak self] error in
+                switch error {
+                case LearnerAPIError.notFound, LearnerAPIError.server(405):
+                    self?.capabilitiesUnsupported = true
+                    return .just(false)
+                default:
+                    return .error(error)
+                }
             }
     }
 

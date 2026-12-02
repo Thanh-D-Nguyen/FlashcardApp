@@ -2,13 +2,38 @@ import Alamofire
 import Foundation
 import RxSwift
 
-/// `GET /api/flashcards/reviews/sync-capabilities` (backend branch `ios/kiokoto-k10-k18`, task IOSK-18). A server without it (404,
-/// e.g. production on 2026-11-11) has no idempotent batch, so nothing is sent to it.
+/// `GET /api/flashcards/reviews/sync-capabilities`. A server without it (404/405, e.g. production before P1)
+/// has no idempotent batch or full sync, so nothing is sent to it.
 struct BJTReviewSyncCapabilitiesDTO: Decodable, Equatable {
+    let syncVersion: Int?
     let idempotentBatch: Bool
     let deckCardIdentity: Bool
+    let attemptLogPull: Bool?
+    let deckDeltaSync: Bool?
     let maxItems: Int
     let maxAgeDays: Int
+
+    init(idempotentBatch: Bool,
+         deckCardIdentity: Bool,
+         maxItems: Int,
+         maxAgeDays: Int,
+         syncVersion: Int? = nil,
+         attemptLogPull: Bool? = nil,
+         deckDeltaSync: Bool? = nil) {
+        self.syncVersion = syncVersion
+        self.idempotentBatch = idempotentBatch
+        self.deckCardIdentity = deckCardIdentity
+        self.attemptLogPull = attemptLogPull
+        self.deckDeltaSync = deckDeltaSync
+        self.maxItems = maxItems
+        self.maxAgeDays = maxAgeDays
+    }
+
+    /// True when the server advertises the P1 full two-way sync contract (decks + review attempt log).
+    var supportsFullSync: Bool {
+        idempotentBatch && deckCardIdentity && maxItems > 0
+            && (syncVersion ?? 1) >= 2 && (deckDeltaSync ?? false) && (attemptLogPull ?? false)
+    }
 }
 
 /// One self-rating made on this device for a card of an account deck, keyed by the deck card id the local copy keeps.
