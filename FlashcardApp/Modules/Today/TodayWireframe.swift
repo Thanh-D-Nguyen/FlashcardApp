@@ -30,8 +30,12 @@ final class TodayWireframe: BaseWireframe<TodayViewController> {
         super.init(viewController: controller)
         controller.title = MainTabbarName.today.title
         controller.tabBarItem = MainTabbarName.today.tabBarItem
-        let presenter = TodayPresenter(interactor: TodayInteractor(), wireframe: self, life: TodayLifeHubLoader(weather: TodayLifeLoader()),
-                                    lessons: TodayLessonSlotProvider(), streak: TodayStreakLoader(),
+        let clock = SystemDaypartProvider()
+        let presenter = TodayPresenter(interactor: TodayInteractor(calendar: clock.calendar), wireframe: self,
+                                    daypartProvider: clock,
+                                    life: TodayLifeHubLoader(weather: TodayLifeLoader(), now: { clock.now() }, calendar: clock.calendar),
+                                    lessons: TodayLessonSlotProvider(),
+                                    streak: TodayStreakLoader(now: { clock.now() }, calendar: { clock.calendar }),
                                     radar: TodayRadarLoader())
         presenter.view = controller
         controller.presenter = presenter

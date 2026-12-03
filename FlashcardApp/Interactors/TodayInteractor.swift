@@ -16,10 +16,13 @@ protocol TodayInteractorInterface: AnyObject {
     func setBudgetMinutes(_ minutes: Int, ownerKey: String)
     /// Calendar day starts in the learner's current week (Monday–Sunday) that have real recorded study activity on this device.
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date>
+    /// Weakest skill inferred from recent real review attempts, or `nil` when not enough history exists.
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill?
 }
 
 extension TodayInteractorInterface {
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date> { [] }
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? { nil }
 }
 
 final class TodayInteractor: TodayInteractorInterface {
@@ -94,6 +97,12 @@ final class TodayInteractor: TodayInteractorInterface {
             }
         }
         return days
+    }
+
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? {
+        let since = calendar.date(byAdding: .day, value: -30, to: now) ?? now.addingTimeInterval(-30 * 86_400)
+        let recent = schedules.attempts(ownerKey: ownerKey, answeredSince: since).filter { $0.answeredAt <= now }
+        return LearnerWeakSkill.infer(from: recent)
     }
 
     private static func todayDeck(from entity: DeskEntity) -> TodayDeck {
