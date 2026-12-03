@@ -1,3 +1,4 @@
+import RealmSwift
 import UIKit
 import XCTest
 @testable import FlashcardApp
@@ -243,6 +244,222 @@ final class TodayDayJourneyTests: XCTestCase {
             footer.configure(state)
         }
     }
+
+    // MARK: 5. Adversarial Review Tests (Carbon)
+
+    func test_adversarial_midnight0030SelectsWindDownAndMarksEarlierStationsMissed() {
+        let midnight = date(day: 4, hour: 0, minute: 30)
+        let provider = FixedDaypartProvider(date: midnight, calendar: calendar)
+        let state = DayJourneyAssembler.assemble(makeInput(
+            at: provider.now(),
+            completed: [.wake, .lunch]
+        ))
+        let byID = Dictionary(uniqueKeysWithValues: state.stations.map { ($0.id, $0) })
+
+        XCTAssertEqual(state.daypart, .night)
+        XCTAssertEqual(state.currentStationID, .windDown)
+        XCTAssertEqual(state.focusedStationID, .windDown)
+        XCTAssertTrue(state.isEndOfDaySummary)
+
+        XCTAssertEqual(byID[.wake]?.status, .done)
+        XCTAssertEqual(byID[.lunch]?.status, .done)
+        for missedID in [DayStationID.commute, .workAM, .workPM, .shopping, .evening] {
+            XCTAssertEqual(byID[missedID]?.status, .missed, "\(missedID) must be .missed at 00:30")
+            XCTAssertEqual(byID[missedID]?.ctaTitle, NSLocalizedString("Catch up now", comment: ""))
+        }
+        XCTAssertEqual(byID[.windDown]?.status, .current)
+    }
+
+    private func makeTestWindow(root: UIViewController) -> UIWindow {
+        let window: UIWindow
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            window = UIWindow(windowScene: scene)
+        } else {
+            window = UIWindow()
+        }
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    func test_adversarial_userWithNoDeckRendersValidJourneyWithoutCrashOrFakeNumbers() {
+        let interactor = StubInteractor()
+        let wireframe = StubWireframe()
+        let vc = TodayViewController()
+        let window = makeTestWindow(root: UINavigationController(rootViewController: vc))
+        _ = window
+
+        for (h, m) in [(0, 30), (7, 30), (12, 30), (18, 15), (21, 30)] {
+            let clock = FixedDaypartProvider(date: date(hour: h, minute: m), calendar: calendar)
+            let spy = SpyForwardingView(real: vc)
+            let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "empty-user" },
+                                           daypartProvider: clock, dayJourneyStore: store, displayName: { nil })
+            vc.presenter = presenter
+            presenter.view = spy
+            presenter.viewWillAppear()
+            vc.view.layoutIfNeeded()
+
+            guard let rendered = spy.last, let journey = rendered.dayJourney else {
+                return XCTFail("Expected valid DayJourneyState at \(h):\(m)")
+            }
+            XCTAssertEqual(rendered.phase, .loaded)
+            XCTAssertNil(rendered.hero?.figure, "No deck means no due figure")
+            XCTAssertNil(rendered.streak, "Guest with no streak must not fabricate a streak")
+            XCTAssertEqual(journey.stations.count, 8)
+            XCTAssertEqual(journey.completedCount, 0)
+            XCTAssertEqual(journey.completionPercent, 0)
+            XCTAssertEqual(journey.dailyXP, 0)
+            XCTAssertNil(journey.streakDays)
+            XCTAssertTrue(journey.showsLevelOnboarding)
+
+            for station in journey.stations {
+                XCTAssertFalse(station.japaneseTitle.isEmpty)
+                XCTAssertFalse(station.localizedTitle.isEmpty)
+                XCTAssertFalse(station.microGoal.isEmpty)
+                XCTAssertFalse(station.subtitle.isEmpty)
+                XCTAssertFalse(station.ctaTitle.isEmpty)
+                XCTAssertGreaterThan(station.estimatedMinutes, 0)
+                presenter.selectDayStation(station.id)
+                presenter.startDayStation(station.id)
+            }
+        }
+    }
+
+    /// Adversarial check for P0-01: when the user owns a real 2-card deck with 0 due cards (all cards already studied,
+    /// `plan.kind == .nothingDue`), Today must NEVER fabricate "5 cards" on the `.workPM` station.
+    func test_adversarial_userWithZeroDueTwoCardDeckNeverShowsFabricatedFiveCardCount() {
+        let now = date(hour: 14, minute: 0)
+        let twoCardDeck = TodayDeck(
+            id: "tiny-deck",
+            name: "Mini N5",
+            cards: [TodayCard(id: "c1", version: "v1"), TodayCard(id: "c2", version: "v1")],
+            canQuiz: true
+        )
+        let futureSchedules = ["c1", "c2"].map { id in
+            ReviewSchedule(cardID: id, skill: .selfRecall, state: ReviewState(
+                contentVersion: "v1", algorithm: FSRSParameters.algorithm, stability: 4, difficulty: 5,
+                due: now.addingTimeInterval(3 * 86_400), lastReview: now.addingTimeInterval(-86_400), reviews: 1, lapses: 0
+            ))
+        }
+        let plan = TodayPlanner.plan(
+            decks: [twoCardDeck], selectedDeckID: "tiny-deck", mode: .flip,
+            schedules: futureSchedules, attemptsToday: [], budget: TodayBudget(minutes: 5), now: now
+        )
+        XCTAssertEqual(plan.kind, .nothingDue)
+        XCTAssertEqual(plan.dueCount, 0)
+        XCTAssertEqual(plan.cardCount, 2)
+
+        let state = DayJourneyAssembler.assemble(makeInput(
+            at: now,
+            plan: plan,
+            decks: [TodayDeckChoice(id: "tiny-deck", name: "Mini N5", cardCount: 2)]
+        ))
+        let workPM = state.stations.first { $0.id == .workPM }
+        XCTAssertNotNil(workPM)
+        XCTAssertFalse(
+            workPM?.microGoal.contains("5") == true,
+            "Deck only has 2 cards and 0 due, yet workPM fabricated a 5-card count: '\(workPM?.microGoal ?? "")'"
+        )
+    }
+
+    /// Adversarial check for P0-02: when reading local study progress throws (`phase == .failed`), Today's contract states
+    /// the learner is told and NEVER shown zeros (`0/8 済 · +0 XP`, `0%`, or onboarding prompts).
+    func test_adversarial_failedProgressReadMustNotDisplayDayJourneyZeros() {
+        struct UnreadableStoreError: Error {}
+        final class ThrowingInteractor: TodayInteractorInterface {
+            func plan(ownerKey: String, now: Date) throws -> TodayPlan { throw UnreadableStoreError() }
+            func deckChoices() -> [TodayDeckChoice] { [] }
+            func selectDeck(id: String, ownerKey: String) {}
+            func budgetMinutes(ownerKey: String) -> Int { 5 }
+            func setBudgetMinutes(_ minutes: Int, ownerKey: String) {}
+        }
+
+        let view = StubView()
+        let clock = FixedDaypartProvider(date: date(hour: 9, minute: 0), calendar: calendar)
+        let presenter = TodayPresenter(interactor: ThrowingInteractor(), wireframe: StubWireframe(),
+                                       ownerKey: { "u1" }, daypartProvider: clock, dayJourneyStore: store, displayName: { nil })
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        XCTAssertEqual(view.last?.phase, .failed)
+        XCTAssertNil(
+            view.last?.dayJourney,
+            "When progress cannot be read (.failed), Day Journey must be hidden instead of showing fake 0 XP / 0% zeros"
+        )
+    }
+
+    func test_adversarial_changingSystemClockAcrossTwoDaypartsUpdatesHeroAndCurrentStation() throws {
+        // Earlier suites (RealmServiceTests) set RealmService.shared.realm = nil on tearDown; ensure a temporary in-memory
+        // Realm is present while broadcasting UIApplication.significantTimeChangeNotification to the host app process.
+        let hadSharedRealm = RealmService.shared.realm != nil
+        if !hadSharedRealm {
+            var cfg = Realm.Configuration(inMemoryIdentifier: "clock-test-\(UUID().uuidString)")
+            cfg.objectTypes = RealmService.storedTypes
+            RealmService.shared.realm = try Realm(configuration: cfg)
+        }
+        defer {
+            if !hadSharedRealm { RealmService.shared.realm = nil }
+        }
+
+        let interactor = StubInteractor()
+        let wireframe = StubWireframe()
+        let clock = MutableDaypartProvider(date: date(hour: 7, minute: 30), calendar: calendar)
+        let vc = TodayViewController()
+        let spy = SpyForwardingView(real: vc)
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "clock-user" },
+                                       daypartProvider: clock, dayJourneyStore: store, displayName: { "An" })
+        vc.presenter = presenter
+        presenter.view = spy
+
+        let window = makeTestWindow(root: UINavigationController(rootViewController: vc))
+        _ = window
+        vc.beginAppearanceTransition(true, animated: false)
+        vc.endAppearanceTransition()
+        vc.view.layoutIfNeeded()
+
+        XCTAssertEqual(spy.last?.dayJourney?.daypart, .dawn)
+        XCTAssertEqual(spy.last?.dayJourney?.currentStationID, .commute)
+        XCTAssertEqual(spy.last?.dayJourney?.greetingJapanese, "おはようございます、Anさん")
+
+        // User manually previews another station during dawn; advancing into a new station must still follow the real clock.
+        presenter.selectDayStation(.wake)
+        XCTAssertEqual(spy.last?.dayJourney?.focusedStationID, .wake)
+
+        // Advance #1: Dawn (07:30) -> Day (12:30)
+        clock.date = date(hour: 12, minute: 30)
+        NotificationCenter.default.post(name: UIApplication.significantTimeChangeNotification, object: nil)
+        XCTAssertEqual(spy.last?.dayJourney?.daypart, .day)
+        XCTAssertEqual(spy.last?.dayJourney?.currentStationID, .lunch)
+        XCTAssertEqual(spy.last?.dayJourney?.focusedStationID, .lunch)
+        XCTAssertEqual(spy.last?.dayJourney?.greetingJapanese, "こんにちは、Anさん")
+
+        // Advance #2: Day (12:30) -> Night (21:30)
+        clock.date = date(hour: 21, minute: 30)
+        NotificationCenter.default.post(name: UIApplication.significantTimeChangeNotification, object: nil)
+        XCTAssertEqual(spy.last?.dayJourney?.daypart, .night)
+        XCTAssertEqual(spy.last?.dayJourney?.currentStationID, .windDown)
+        XCTAssertEqual(spy.last?.dayJourney?.focusedStationID, .windDown)
+        XCTAssertEqual(spy.last?.dayJourney?.greetingJapanese, "こんばんは、Anさん")
+
+        vc.beginAppearanceTransition(false, animated: false)
+        vc.endAppearanceTransition()
+    }
+
+    func test_adversarial_japaneseLanguageAndCountedStreakAvoidRedundantCopy() {
+        let jaInput = DayJourneyInput(
+            now: date(hour: 21, minute: 30), calendar: calendar, language: .japanese, displayName: "Minh",
+            plan: nil, deckChoices: [], lessonSlot: nil, lessonCompletedToday: false,
+            radar: nil, radarCompletedToday: false, lifeSection: nil,
+            streak: AccountStreak(days: 5, countsToday: true), onboardingLevel: "N4",
+            weakSkill: nil, storedCompleted: [.wake], selectedStationID: nil, justCompletedStationID: nil
+        )
+        let state = DayJourneyAssembler.assemble(jaInput)
+        XCTAssertEqual(state.greetingJapanese, "こんばんは、Minhさん")
+        XCTAssertEqual(state.greetingLocalized, "", "Japanese UI must not repeat a second Japanese greeting line")
+        let expectedNag = String.localizedStringWithFormat(NSLocalizedString("Keep your %lld-day streak alive tonight", comment: ""), 5)
+        XCTAssertNotEqual(state.footerHint, expectedNag, "Streak already counted today must not nag about losing it tonight")
+    }
 }
 
 private final class StubInteractor: TodayInteractorInterface {
@@ -271,4 +488,21 @@ private final class StubWireframe: TodayWireframeInterface {
 private final class StubView: TodayViewInterface {
     var last: TodayViewState?
     func render(_ state: TodayViewState) { last = state }
+}
+
+private final class MutableDaypartProvider: DaypartProvider {
+    var date: Date
+    let calendar: Calendar
+    init(date: Date, calendar: Calendar) { self.date = date; self.calendar = calendar }
+    func now() -> Date { date }
+}
+
+private final class SpyForwardingView: TodayViewInterface {
+    weak var real: TodayViewInterface?
+    var last: TodayViewState?
+    init(real: TodayViewInterface) { self.real = real }
+    func render(_ state: TodayViewState) {
+        last = state
+        real?.render(state)
+    }
 }

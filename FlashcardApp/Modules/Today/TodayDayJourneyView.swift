@@ -1,5 +1,20 @@
 import UIKit
 
+private final class InsetPillLabel: UILabel {
+    var contentInsets = UIEdgeInsets(top: 3, left: 8, bottom: 3, right: 8)
+
+    override func drawText(in rect: CGRect) {
+        super.drawText(in: rect.inset(by: contentInsets))
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let base = super.intrinsicContentSize
+        guard !(text ?? "").isEmpty else { return .zero }
+        return CGSize(width: base.width + contentInsets.left + contentInsets.right,
+                      height: base.height + contentInsets.top + contentInsets.bottom)
+    }
+}
+
 // MARK: - Daypart Hero View
 
 /// Atmospheric hero changing gradient, sky silhouette, greeting, and seasonal Japanese context by daypart.
@@ -9,8 +24,8 @@ final class TodayDayHeroView: UIView {
     private let gradientLayer = CAGradientLayer()
     private let horizonLayer = CAShapeLayer()
     private let celestialIcon = UIImageView()
-    private let rhythmPill = UILabel()
-    private let xpPill = UILabel()
+    private let rhythmPill = InsetPillLabel()
+    private let xpPill = InsetPillLabel()
     private let greetingJaLabel = UILabel()
     private let greetingLocLabel = UILabel()
     private let dateLabel = UILabel()
@@ -136,9 +151,10 @@ final class TodayDayHeroView: UIView {
         applyPalette(for: state.daypart, animated: currentDaypart != nil && currentDaypart != state.daypart)
         currentDaypart = state.daypart
         let lvl = state.inferredLevel.map { " · \($0)" } ?? ""
-        rhythmPill.text = "  \(state.rhythmBadge)\(lvl)  "
+        rhythmPill.text = "\(state.rhythmBadge)\(lvl)"
         greetingJaLabel.text = state.greetingJapanese
         greetingLocLabel.text = state.greetingLocalized
+        greetingLocLabel.isHidden = state.greetingLocalized.isEmpty || state.greetingLocalized == state.greetingJapanese
         dateLabel.text = state.dateLine
         seasonLabel.text = state.seasonBadge
         onboardingContainer.isHidden = !state.showsLevelOnboarding
@@ -164,17 +180,22 @@ final class TodayDayHeroView: UIView {
         gradientLayer.colors = colors
     }
 
+    private func formatXP(_ val: Int, completed: Int, total: Int) -> String {
+        let loc = AppLanguage.current.locale
+        return "\(completed.formatted(.number.locale(loc)))/\(total.formatted(.number.locale(loc))) 済 · +\(val.formatted(.number.locale(loc))) XP"
+    }
+
     private func animateXP(to target: Int, completed: Int, total: Int) {
         xpTimer?.invalidate()
         guard target != displayedXP, !UIAccessibility.isReduceMotionEnabled, window != nil else {
-            displayedXP = target; xpPill.text = "  \(completed)/\(total) 済 · +\(target) XP  "; return
+            displayedXP = target; xpPill.text = formatXP(target, completed: completed, total: total); return
         }
         let start = displayedXP; var step = 0
         xpTimer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             step += 1
             let val = start + Int((Double(target - start) * min(1, Double(step) / 12.0)).rounded())
-            self.displayedXP = val; self.xpPill.text = "  \(completed)/\(total) 済 · +\(val) XP  "
+            self.displayedXP = val; self.xpPill.text = self.formatXP(val, completed: completed, total: total)
             if step >= 12 { t.invalidate() }
         }
     }
@@ -383,6 +404,7 @@ private final class TodayStationNodeView: UIControl {
     func configure(_ item: DayStationItem, isFocused: Bool, bounceStamp: Bool) {
         timeLabel.text = item.startTime; icon.image = UIImage(systemName: item.symbolName)
         jpLabel.text = item.railLabel; subLabel.text = item.localizedTitle
+        subLabel.alpha = (item.localizedTitle == item.railLabel || item.localizedTitle == item.japaneseTitle) ? 0 : 1
         pulseRing.layer.removeAllAnimations(); pulseRing.isHidden = item.status != .current
         stampLabel.isHidden = item.status != .done
         alpha = (item.status == .upcoming && !isFocused) ? 0.62 : 1.0
@@ -423,7 +445,7 @@ final class TodayStationActionCardView: UIView {
     var onMarkDone: ((DayStationID) -> Void)?
 
     private var stationID: DayStationID = .wake
-    private let statusBadge = UILabel(), timeLabel = UILabel(), recTag = UILabel()
+    private let statusBadge = InsetPillLabel(), timeLabel = UILabel(), recTag = InsetPillLabel()
     private let titleLabel = UILabel(), goalLabel = UILabel(), subtitleLabel = UILabel()
     private let primaryButton = UIButton(type: .system), markDoneButton = UIButton(type: .system)
 
@@ -481,11 +503,11 @@ final class TodayStationActionCardView: UIView {
             case .upcoming: return (Design.Color.textSecondary, NSLocalizedString("UPCOMING", comment: ""))
             }
         }()
-        statusBadge.text = "  \(badge)  "; statusBadge.textColor = tint; statusBadge.backgroundColor = Design.Color.statusFill(tint)
+        statusBadge.text = badge; statusBadge.textColor = tint; statusBadge.backgroundColor = Design.Color.statusFill(tint)
         layer.borderColor = (item.status == .upcoming ? Design.Color.separator : tint).resolvedColor(with: traitCollection).cgColor
         timeLabel.text = item.timeRange
-        recTag.isHidden = item.recommendationTag == nil; recTag.text = item.recommendationTag.map { "  \($0)  " }
-        titleLabel.text = "\(item.japaneseTitle) · \(item.localizedTitle)"
+        recTag.isHidden = item.recommendationTag == nil; recTag.text = item.recommendationTag
+        titleLabel.text = item.localizedTitle == item.japaneseTitle ? item.japaneseTitle : "\(item.japaneseTitle) · \(item.localizedTitle)"
         goalLabel.text = item.microGoal; subtitleLabel.text = item.subtitle
         var cfg = Design.Button.primary(title: item.ctaTitle, systemImage: "arrow.right", traits: traitCollection)
         cfg.imagePlacement = .trailing; primaryButton.configuration = cfg
@@ -543,16 +565,17 @@ final class TodayDayFooterView: UIView {
     }
 
     private func animatePercent(to target: Int) {
+        let loc = AppLanguage.current.locale
         timer?.invalidate()
         guard target != displayedPercent, !UIAccessibility.isReduceMotionEnabled, window != nil else {
-            displayedPercent = target; percentLabel.text = "\(target)%"; return
+            displayedPercent = target; percentLabel.text = "\(target.formatted(.number.locale(loc)))%"; return
         }
         let start = displayedPercent; var step = 0
         timer = Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             step += 1
             let val = start + Int((Double(target - start) * Double(step) / 12.0).rounded())
-            self.displayedPercent = val; self.percentLabel.text = "\(val)%"
+            self.displayedPercent = val; self.percentLabel.text = "\(val.formatted(.number.locale(loc)))%"
             if step >= 12 { t.invalidate() }
         }
     }

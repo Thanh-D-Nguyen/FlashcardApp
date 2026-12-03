@@ -197,6 +197,7 @@ final class TodayPresenter {
     private var cachedDeckChoices: [TodayDeckChoice] = []
     private var cachedWeakSkill: LearnerWeakSkill?
     private var selectedStationID: DayStationID?
+    private var lastCurrentStationID: DayStationID?
     private var pendingLaunchedStation: (id: DayStationID, savedBefore: Int, requiresCardSave: Bool)?
     private var justCompletedStationID: DayStationID?
     private var syncObserver: NSObjectProtocol?
@@ -316,6 +317,15 @@ final class TodayPresenter {
             radarCompletedToday: radarCompletedToday
         )
         let storedCompleted = dayJourneyStore.completedStations(ownerKey: owner, on: date, calendar: cal)
+        var effectiveCompleted = storedCompleted
+        if plan?.kind == .doneToday { effectiveCompleted.insert(.workPM) }
+        if lessonCompletedToday { effectiveCompleted.insert(.workAM) }
+        if radarCompletedToday { effectiveCompleted.insert(.evening) }
+        let currentStationNow = DayJourneyAssembler.currentStationID(at: date, calendar: cal, completed: effectiveCompleted)
+        if let last = lastCurrentStationID, last != currentStationNow {
+            selectedStationID = nil
+        }
+        lastCurrentStationID = currentStationNow
         state.dayJourney = DayJourneyAssembler.assemble(DayJourneyInput(
             now: date,
             calendar: cal,

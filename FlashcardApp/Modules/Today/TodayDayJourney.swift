@@ -303,7 +303,7 @@ enum DayJourneyAssembler {
         let savedCards = input.plan?.progress.saved ?? 0
         let dailyXP = doneCount * 15 + savedCards * 2
         let isEndOfDay = daypart == .night || doneCount == total
-        let (greetJa, greetLoc) = greeting(daypart: daypart, displayName: input.displayName)
+        let (greetJa, greetLoc) = greeting(daypart: daypart, displayName: input.displayName, language: input.language)
         let w = JapaneseCalendar.weekday(weekdayNum).map { String($0.japanese.prefix(1)) } ?? ""
         let era = JapaneseCalendar.reiwa(gregorianYear: year)?.text ?? "\(year)年"
         let (footerH, footerHint) = buildFooter(stations: stations, completedCount: doneCount, total: total,
@@ -413,7 +413,7 @@ enum DayJourneyAssembler {
                               ctaTitle: finalCTA, estimatedMinutes: mins, recommendationTag: recTag, source: src, action: act)
     }
 
-    private static func greeting(daypart: Daypart, displayName: String?) -> (String, String) {
+    private static func greeting(daypart: Daypart, displayName: String?, language: AppLanguage) -> (String, String) {
         let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let (jaBase, key): (String, String) = {
             switch daypart {
@@ -423,8 +423,10 @@ enum DayJourneyAssembler {
             case .night: return ("こんばんは", "Good night")
             }
         }()
+        let jaText = name.isEmpty ? jaBase : "\(jaBase)、\(name)さん"
+        guard language != .japanese else { return (jaText, "") }
         let loc = NSLocalizedString(key, comment: "")
-        return (name.isEmpty ? jaBase : "\(jaBase)、\(name)さん", name.isEmpty ? loc : "\(loc), \(name)")
+        return (jaText, name.isEmpty ? loc : "\(loc), \(name)")
     }
 
     private static func seasonalContext(month: Int) -> String {
@@ -451,8 +453,8 @@ enum DayJourneyAssembler {
         if let next = stations.first(where: { $0.status == .upcoming }) {
             return (headline, String(format: t("Next golden hour: %1$@ · %2$@"), next.startTime, next.japaneseTitle))
         }
-        if let days = streak?.days, days > 0 {
-            return (headline, String.localizedStringWithFormat(t("Keep your %lld-day streak alive tonight"), days))
+        if let streak, streak.days > 0, !streak.countsToday {
+            return (headline, String.localizedStringWithFormat(t("Keep your %lld-day streak alive tonight"), streak.days))
         }
         return (headline, t("Complete a 2-minute station before sleep"))
     }
