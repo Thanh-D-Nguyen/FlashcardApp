@@ -7,6 +7,10 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private let dayHeroView = TodayDayHeroView()
+    private let dayLineView = TodayDayLineView()
+    private let stationActionCard = TodayStationActionCardView()
+    private let dayFooterView = TodayDayFooterView()
     private let dateHeader = TodayDateHeaderView()
     private let resumeCard = TodayResumeCardView()
     private let questView = TodayQuestCardView()
@@ -87,12 +91,19 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         levelsRow.configure(title: NSLocalizedString("Study by level", comment: "Row that opens the JLPT levels"), value: nil)
         levelsRow.accessibilityIdentifier = "today_levels_row"
 
+        dayHeroView.isHidden = true
+        dayLineView.isHidden = true
+        stationActionCard.isHidden = true
+        dayFooterView.isHidden = true
         dateHeader.isHidden = true
         resumeCard.isHidden = true
         questView.isHidden = true
         hubView.isHidden = true
         hubView.accessibilityIdentifier = "today_life_hub"
-        [dateHeader, streakView, resumeCard, questView, progressGroup, hubView, scenarioBanner, heroView, failureView, lessonSlot, radarCard, levelsRow].forEach(stack.addArrangedSubview)
+        [dayHeroView, dayLineView, stationActionCard, failureView, dateHeader, resumeCard, streakView, questView, heroView, progressGroup, radarCard, hubView, scenarioBanner, lessonSlot, levelsRow, dayFooterView].forEach(stack.addArrangedSubview)
+        stack.setCustomSpacing(Design.Spacing.m, after: dayHeroView)
+        stack.setCustomSpacing(Design.Spacing.m, after: dayLineView)
+        stack.setCustomSpacing(Design.Spacing.l, after: stationActionCard)
         stack.setCustomSpacing(Design.Spacing.m, after: streakView)
         stack.setCustomSpacing(Design.Spacing.m, after: resumeCard)
         stack.setCustomSpacing(Design.Spacing.m, after: questView)
@@ -126,6 +137,10 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             banner.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
 
+        dayHeroView.onSelectLevel = { [weak self] level in self?.presenter.selectOnboardingLevel(level) }
+        dayLineView.onSelectStation = { [weak self] id in self?.presenter.selectDayStation(id) }
+        stationActionCard.onStart = { [weak self] id in self?.presenter.startDayStation(id) }
+        stationActionCard.onMarkDone = { [weak self] id in self?.presenter.completeDayStation(id) }
         resumeCard.addAction(UIAction { [weak self] _ in self?.presenter.openResume() }, for: .touchUpInside)
         questView.onSelectItem = { [weak self] action in self?.presenter.openQuestItem(action) }
         heroView.onPrimary = { [weak self] in self?.presenter.primaryAction() }
@@ -178,7 +193,18 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             progressDetail.text = progress.detail
             progressDetail.isHidden = progress.detail == nil
         }
-        dateHeader.isHidden = state.life == nil
+        let hasJourney = state.dayJourney != nil
+        dayHeroView.isHidden = !hasJourney
+        dayLineView.isHidden = !hasJourney
+        stationActionCard.isHidden = !hasJourney
+        dayFooterView.isHidden = !hasJourney
+        if let journey = state.dayJourney {
+            dayHeroView.configure(journey)
+            dayLineView.configure(journey)
+            stationActionCard.configure(journey.focusedStation)
+            dayFooterView.configure(journey)
+        }
+        dateHeader.isHidden = hasJourney || state.life == nil
         hubView.isHidden = state.life == nil
         if let life = state.life {
             dateHeader.configure(life.header, monthNumber: life.header.month)

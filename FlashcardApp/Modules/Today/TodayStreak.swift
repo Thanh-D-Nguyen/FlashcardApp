@@ -278,6 +278,18 @@ final class TodayStreakView: UIView {
             detailLabel.text = streak.detail
             accessibilityLabel = [streak.title, streak.todayStatusText, streak.detail].filter { !$0.isEmpty }.joined(separator: ". ")
         }
+        animateFlame(active: streak.days > 0)
+    }
+
+    private func animateFlame(active: Bool) {
+        icon.layer.removeAnimation(forKey: "flameWobble")
+        guard active, !UIAccessibility.isReduceMotionEnabled else { return }
+        let wobble = CAKeyframeAnimation(keyPath: "transform.rotation.z")
+        wobble.values = [0, -0.09, 0.08, -0.05, 0]
+        wobble.duration = 2.4
+        wobble.repeatCount = .infinity
+        wobble.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        icon.layer.add(wobble, forKey: "flameWobble")
     }
 }
 
