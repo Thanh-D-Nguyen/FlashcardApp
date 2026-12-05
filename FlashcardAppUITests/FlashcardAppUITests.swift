@@ -1010,6 +1010,25 @@ final class FlashcardAppUITests: XCTestCase {
         attachScreenshot(app, name: "terms-screen")
     }
 
+    func testContactInformationIsReachableFromSettings() {
+        let app = makeApp(language: "en", locale: "en_US")
+        app.launchArguments += ["-InitialTab", "4", "-disableAds"]
+        app.launch()
+
+        let list = app.tables["settings_list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 40))
+        let contact = list.cells["setting_support"]
+        for _ in 0..<5 where !contact.isHittable { list.swipeUp() }
+        XCTAssertTrue(contact.isHittable)
+        contact.tap()
+
+        let dialog = app.alerts["Contact"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        XCTAssertTrue(dialog.staticTexts["support@kiokoto.com"].exists)
+        XCTAssertTrue(dialog.buttons["Copy email address"].exists)
+        XCTAssertTrue(dialog.buttons["Send website feedback"].exists)
+    }
+
     /// Uses a disposable local account with one own deck and a public deck by another account.
     func testLiveDeckModerationAndSharingConsent() throws {
         let environment = ProcessInfo.processInfo.environment
