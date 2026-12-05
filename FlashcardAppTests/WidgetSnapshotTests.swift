@@ -409,6 +409,36 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         XCTAssertEqual(trigger?.dateComponents.hour, 20)
     }
 
+    func test_upgradeDoesNotRebookTodayAfterTheOldAppReplacedItsRepeatingReminder() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        let legacyID = DailyStudyReminder.identifier
+        let deliveredAt = noon.addingTimeInterval(7 * 3600)
+        center.deliveries = [StudyReminderDelivery(identifier: legacyID, date: deliveredAt)]
+        center.deliveries = [] // Simulate the user clearing the delivered banner from Notification Center.
+        try await center.add(UNNotificationRequest(identifier: legacyID, content: UNMutableNotificationContent(),
+            trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 20, minute: 0), repeats: true)))
+        preferences.reminderHour = 20
+        let now = deliveredAt.addingTimeInterval(30 * 60)
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[legacyID])
+        XCTAssertNil(center.pending[todayID])
+
+        preferences.isNotificationEnabled = false
+        await restore(makeReminder(), preferences: preferences)
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 21
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: now))
+        let tomorrowID = legacyID + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 21)
+    }
+
     func test_upgradeBeforeLegacyFireKeepsOneReplacementForToday() async throws {
         let (center, preferences, defaults) = try upgradeFixture()
         preferences.reminderHour = 20

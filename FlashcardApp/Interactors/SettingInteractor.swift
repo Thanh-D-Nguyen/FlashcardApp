@@ -334,7 +334,7 @@ final class DailyStudyReminder {
     }
 
     @MainActor
-    private func update(_ desired: [UNNotificationRequest]) async -> Error? {
+    private func update(_ desired: [UNNotificationRequest], restoredHour: Int? = nil) async -> Error? {
         let calendar = calendar()
         let existing = await center.pendingNotificationRequests().filter { Self.owns($0.identifier) }
         let delivered = await center.deliveredStudyReminders()
@@ -349,6 +349,12 @@ final class DailyStudyReminder {
             // Track today's occurrence until removal is confirmed, like a dated request.
             if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
                 history.scheduled[Self.identifier] = occurrence
+                // shortcut: a replaced legacy trigger has no delivery history after dismissal;
+                // reserve the migration day until durable legacy delivery evidence is available.
+                // Restoring a different saved hour still uses the pending occurrence's cutoff.
+                if restoredHour == nil || legacyTrigger?.dateComponents.hour == restoredHour {
+                    history.reminded[todayID] = history.reminded[todayID] ?? date
+                }
             }
             // Import pending requests created by an older build before changing or clearing them.
             for request in existing where request.identifier != Self.identifier
@@ -446,8 +452,10 @@ final class DailyStudyReminder {
             guard Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) else {
                 return await self.update([])
             }
-            return await self.update(Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
-                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()))
+            let hour = preferences.reminderHour
+            return await self.update(Self.requests(hour: hour, soundEnabled: preferences.isSoundEnabled,
+                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()),
+                                     restoredHour: hour)
         }
     }
 }
