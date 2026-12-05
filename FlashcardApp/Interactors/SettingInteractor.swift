@@ -89,7 +89,7 @@ final class SettingInteractor: SettingInteractorInterface {
     func setLanguage(_ value: String) {
         preferences.language = value
         AppLocalization.activate(LanguageOption.resolve(value))
-        DailyStudyReminder.restoreIfNeeded(preferences: preferences)
+        DailyStudyReminder.shared.restoreIfNeeded(preferences: preferences)
         // Station names in the snapshot follow the app language.
         StudySnapshotRefresher.shared.scheduleRefresh()
     }
@@ -109,10 +109,15 @@ final class SettingInteractor: SettingInteractorInterface {
     func setReminderHour(_ hour: Int) { preferences.reminderHour = hour }
 
     func scheduleDailyReminder(hour: Int, completion: @escaping (Error?) -> Void) {
-        DailyStudyReminder.schedule(hour: hour, soundEnabled: preferences.isSoundEnabled, completion: completion)
+        let reminder = DailyStudyReminder.shared
+        reminder.schedule(hour: hour, soundEnabled: preferences.isSoundEnabled) { [preferences] error in
+            completion(error)
+            // A partial add can leave requests at the rejected hour. Reconcile the accepted preferences.
+            if error != nil { reminder.restoreIfNeeded(preferences: preferences) }
+        }
     }
 
-    func cancelDailyReminder() { DailyStudyReminder.cancel() }
+    func cancelDailyReminder() { DailyStudyReminder.shared.cancel() }
 
     func getNotificationAuthorizationStatus() -> UNAuthorizationStatus {
         // Synchronous read is not available; presenter should check async if needed.
@@ -141,11 +146,74 @@ final class SettingInteractor: SettingInteractorInterface {
     }
 }
 
+struct StudyReminderDelivery {
+    let identifier: String
+    let date: Date
+}
+
+protocol StudyReminderNotifications {
+    func authorizationStatus() async -> UNAuthorizationStatus
+    func pendingNotificationRequests() async -> [UNNotificationRequest]
+    func deliveredStudyReminders() async -> [StudyReminderDelivery]
+    func removePendingNotificationRequests(withIdentifiers ids: [String])
+    func removeDeliveredNotifications(withIdentifiers ids: [String])
+    func add(_ request: UNNotificationRequest) async throws
+}
+
+extension UNUserNotificationCenter: StudyReminderNotifications {
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        await notificationSettings().authorizationStatus
+    }
+
+    func deliveredStudyReminders() async -> [StudyReminderDelivery] {
+        await deliveredNotifications().compactMap {
+            guard DailyStudyReminder.owns($0.request.identifier) else { return nil }
+            return StudyReminderDelivery(identifier: $0.request.identifier, date: $0.date)
+        }
+    }
+}
+
 // One reminder per calendar day. Replenish a rolling window whenever study data changes.
-enum DailyStudyReminder {
+final class DailyStudyReminder {
+    static let shared = DailyStudyReminder()
     static let identifier = "com.flashcardapp.study.dailyReminder"
-    private static let requestQueue = DispatchQueue(label: "com.flashcardapp.study.reminderRequests", qos: .utility)
     private static let daysToSchedule = 14
+
+    private let center: StudyReminderNotifications
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private let calendar: () -> Calendar
+    private let historyKey = "com.flashcardapp.settings.reminderHistory"
+    @MainActor private var tail: Task<Void, Never>?
+
+    private enum SchedulingError: Error {
+        case pendingRequestNotRemoved
+    }
+
+    private struct History: Codable, Equatable {
+        var scheduled: [String: DateComponents] = [:]
+        var reminded: [String: Date] = [:]
+
+        mutating func advance(to date: Date, calendar: Calendar) {
+            // iOS can deliver while the app is suspended and the user can clear the only
+            // system evidence. Resolve the stored local trigger in the current time zone.
+            for (id, components) in scheduled {
+                guard let fire = calendar.date(from: components), fire <= date else { continue }
+                if reminded[id] == nil { reminded[id] = fire }
+                scheduled.removeValue(forKey: id)
+            }
+            reminded = reminded.filter { $0.value >= date.addingTimeInterval(-30 * 86_400) }
+        }
+    }
+
+    init(center: StudyReminderNotifications = UNUserNotificationCenter.current(),
+         defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init,
+         calendar: @escaping () -> Calendar = { .current }) {
+        self.center = center
+        self.defaults = defaults
+        self.now = now
+        self.calendar = calendar
+    }
 
     static func owns(_ identifier: String) -> Bool {
         identifier == Self.identifier || identifier.hasPrefix(Self.identifier + ".")
@@ -189,64 +257,168 @@ enum DailyStudyReminder {
             || (existing.content.sound == nil) != (desired.content.sound == nil)
     }
 
-    static func schedule(hour: Int, soundEnabled: Bool, snapshot: StudySnapshot? = StudySnapshotStore().load(),
-                         completion: @escaping (Error?) -> Void) {
-        update(requests(hour: hour, soundEnabled: soundEnabled, snapshot: snapshot), completion: completion)
-    }
-
-    static func cancel() {
-        update([], completion: { _ in })
-    }
-
-    // Serialize reconciliation including XPC completions so a Settings change supersedes any in-flight restore.
-    private static func update(_ desired: [UNNotificationRequest], completion: @escaping (Error?) -> Void) {
-        requestQueue.async {
-            let center = UNUserNotificationCenter.current()
-            let finished = DispatchSemaphore(value: 0)
-            Task {
-                let ids = Set(desired.map(\.identifier))
-                let existing = await center.pendingNotificationRequests().filter { owns($0.identifier) }
-                center.removePendingNotificationRequests(withIdentifiers: existing.map(\.identifier).filter { !ids.contains($0) })
-                let delivered = await center.deliveredNotifications().map(\.request.identifier).filter(owns)
-                if desired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered) }
-                let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.identifier, $0) })
-                var firstError: Error?
-                for request in desired where !delivered.contains(request.identifier)
-                    && needsRescheduling(existing: byID[request.identifier], desired: request) {
-                    do { try await center.add(request) }
-                    catch { if firstError == nil { firstError = error } }
-                }
-                let error = firstError
-                finished.signal()
-                DispatchQueue.main.async { completion(error) }
-            }
-            finished.wait()
+    func schedule(hour: Int, soundEnabled: Bool, store: StudySnapshotStoring = StudySnapshotStore(),
+                  completion: @escaping (Error?) -> Void) {
+        enqueue(completion: completion) {
+            await self.update(Self.requests(hour: hour, soundEnabled: soundEnabled, snapshot: store.load(),
+                                            now: self.now(), calendar: self.calendar()))
         }
+    }
+
+    func cancel() {
+        enqueue(completion: { _ in }) { await self.update([]) }
+    }
+
+    // Finish the Settings callback (which commits the preference) before the next
+    // reconciliation reads preferences, even when an add suspends on the system service.
+    private func enqueue(completion: @escaping (Error?) -> Void, _ work: @escaping @MainActor () async -> Error?) {
+        DispatchQueue.main.async {
+            let previous = self.tail
+            self.tail = Task { @MainActor in
+                await previous?.value
+                let error = await work()
+                completion(error)
+            }
+        }
+    }
+
+    @MainActor
+    private func editHistory(_ edit: (inout History) -> Void) -> History {
+        let previous = defaults.data(forKey: historyKey)
+            .flatMap { try? PropertyListDecoder().decode(History.self, from: $0) } ?? History()
+        var updated = previous
+        edit(&updated)
+        if updated != previous, let data = try? PropertyListEncoder().encode(updated) {
+            defaults.set(data, forKey: historyKey)
+        }
+        return updated
+    }
+
+    @MainActor
+    func recordDelivery(identifier: String, date: Date) {
+        guard Self.owns(identifier) else { return }
+        record([StudyReminderDelivery(identifier: identifier, date: date)], calendar: calendar())
+    }
+
+    @MainActor
+    private func record(_ deliveries: [StudyReminderDelivery], calendar: Calendar) {
+        _ = editHistory { history in
+            for delivery in deliveries {
+                let dayID = "\(Self.identifier).\(AccountStreak.dayKey(delivery.date, calendar: calendar))"
+                history.reminded[dayID] = delivery.date
+                if delivery.identifier != Self.identifier {
+                    history.reminded[delivery.identifier] = delivery.date
+                    history.scheduled.removeValue(forKey: delivery.identifier)
+                }
+            }
+        }
+    }
+
+    private static func fireComponents(_ request: UNNotificationRequest) -> DateComponents? {
+        guard let trigger = request.trigger as? UNCalendarNotificationTrigger, !trigger.repeats else { return nil }
+        return trigger.dateComponents
+    }
+
+    @MainActor
+    private func update(_ desired: [UNNotificationRequest]) async -> Error? {
+        let calendar = calendar()
+        let existing = await center.pendingNotificationRequests().filter { Self.owns($0.identifier) }
+        let delivered = await center.deliveredStudyReminders()
+        record(delivered, calendar: calendar)
+
+        let date = now()
+        let todayID = "\(Self.identifier).\(AccountStreak.dayKey(date, calendar: calendar))"
+        let existingIDs = Set(existing.map(\.identifier))
+        let history = editHistory { history in
+            // Import pending requests created by an older build before changing or clearing them.
+            for request in existing where history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
+                history.scheduled[request.identifier] = Self.fireComponents(request)
+            }
+            history.advance(to: date, calendar: calendar)
+            // A tracked request for today can disappear after delivery even if the
+            // local clock has moved back to before its original wall-clock time.
+            if !existingIDs.contains(todayID), history.scheduled.removeValue(forKey: todayID) != nil {
+                history.reminded[todayID] = date
+            }
+        }
+        let eligible = desired.filter { history.reminded[$0.identifier] == nil }
+        let desiredByID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.identifier, $0) })
+        let removals = Set(existing.filter { old in
+            let oldComponents = Self.fireComponents(old)
+            if let new = desiredByID[old.identifier] { return oldComponents != Self.fireComponents(new) }
+            // A due request can still be pending while iOS delivers it. Leave that
+            // occurrence alone when reconciling an enabled schedule at the cutoff.
+            if !desired.isEmpty, old.identifier == todayID,
+               let oldComponents, let fire = calendar.date(from: oldComponents), fire <= date {
+                return delivered.contains { $0.identifier == todayID }
+            }
+            return true
+        }.map(\.identifier))
+
+        var pending = existing
+        if !removals.isEmpty {
+            // Confirm the old trigger is gone before installing a different hour for its date.
+            center.removePendingNotificationRequests(withIdentifiers: Array(removals))
+            pending = await center.pendingNotificationRequests().filter { Self.owns($0.identifier) }
+        }
+        let pendingByID = Dictionary(uniqueKeysWithValues: pending.map { ($0.identifier, $0) })
+        _ = editHistory { history in
+            history.advance(to: now(), calendar: calendar)
+            for id in removals where pendingByID[id] == nil {
+                history.scheduled.removeValue(forKey: id)
+            }
+        }
+        if desired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.identifier)) }
+
+        var firstError: Error?
+        for request in eligible {
+            let id = request.identifier
+            let old = pendingByID[id]
+            guard Self.needsRescheduling(existing: old, desired: request) else { continue }
+            if removals.contains(id), old != nil {
+                if firstError == nil { firstError = SchedulingError.pendingRequestNotRemoved }
+                continue
+            }
+
+            let date = now()
+            guard let components = Self.fireComponents(request),
+                  let fire = calendar.date(from: components), fire > date else { continue }
+            let history = editHistory { history in
+                history.advance(to: date, calendar: calendar)
+                // Persist before submitting so an interruption cannot leave an untracked delivery.
+                if history.reminded[id] == nil { history.scheduled[id] = components }
+            }
+            guard history.reminded[id] == nil else { continue }
+            do {
+                try await center.add(request)
+            } catch {
+                if old == nil {
+                    // An add the system rejected does not use up the day.
+                    _ = editHistory { $0.scheduled.removeValue(forKey: id) }
+                }
+                if firstError == nil { firstError = error }
+            }
+        }
+        return firstError
     }
 
     static func canSchedule(enabled: Bool, authorization: UNAuthorizationStatus) -> Bool {
         enabled && [.authorized, .provisional, .ephemeral].contains(authorization)
     }
 
-    static func restoreIfNeeded(preferences: UserPreferencesInterface = UserDefaultsPreferences.shared,
-                                store: StudySnapshotStoring = StudySnapshotStore()) {
-        guard preferences.isNotificationEnabled else {
-            cancel()
-            return
-        }
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            DispatchQueue.main.async {
-                preferences.notificationAuthorizationStatus = settings.authorizationStatus
-                guard preferences.isNotificationEnabled else { return }
-                guard canSchedule(enabled: true, authorization: settings.authorizationStatus) else {
-                    cancel()
-                    return
-                }
-                schedule(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled, snapshot: store.load()) { error in
-                    if let error { NSLog("Could not restore daily study reminder: %@", error.localizedDescription) }
-                }
+    func restoreIfNeeded(preferences: UserPreferencesInterface = UserDefaultsPreferences.shared,
+                         store: StudySnapshotStoring = StudySnapshotStore(),
+                         completion: @escaping (Error?) -> Void = { error in
+                             if let error { NSLog("Could not restore daily study reminder: %@", error.localizedDescription) }
+                         }) {
+        enqueue(completion: completion) {
+            let authorization = await self.center.authorizationStatus()
+            preferences.notificationAuthorizationStatus = authorization
+            guard Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) else {
+                return await self.update([])
             }
+            return await self.update(Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
+                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()))
         }
     }
 }

@@ -42,7 +42,9 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
-            if DailyStudyReminder.owns(response.notification.request.identifier),
+            let notification = response.notification
+            DailyStudyReminder.shared.recordDelivery(identifier: notification.request.identifier, date: notification.date)
+            if DailyStudyReminder.owns(notification.request.identifier),
                response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
             }
@@ -55,7 +57,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil
             ? [.banner, .list] : [.banner, .list, .sound]
-        completionHandler(options)
+        DispatchQueue.main.async {
+            DailyStudyReminder.shared.recordDelivery(identifier: notification.request.identifier, date: notification.date)
+            completionHandler(options)
+        }
     }
 }
 

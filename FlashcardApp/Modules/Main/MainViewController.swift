@@ -33,7 +33,9 @@ final class MainViewController: BaseViewController {
         #endif
         presenter.viewDidLoad()
         // The database is open once the main screen exists: the widget snapshot and the reminder can read it now.
-        StudySnapshotRefresher.shared.start()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            StudySnapshotRefresher.shared.start()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {

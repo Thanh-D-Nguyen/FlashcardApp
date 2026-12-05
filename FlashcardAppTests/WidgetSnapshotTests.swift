@@ -271,6 +271,211 @@ final class DailyStudyReminderScheduleTests: XCTestCase {
     }
 }
 
+@MainActor
+final class DailyStudyReminderReconciliationTests: XCTestCase {
+    private final class NotificationCenterStub: StudyReminderNotifications {
+        var pending: [String: UNNotificationRequest] = [:]
+        var nextAdd: (() async -> Void)?
+
+        func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
+        func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(pending.values) }
+        func deliveredStudyReminders() async -> [StudyReminderDelivery] { [] }
+        func removePendingNotificationRequests(withIdentifiers ids: [String]) {
+            for id in ids { pending.removeValue(forKey: id) }
+        }
+        func removeDeliveredNotifications(withIdentifiers ids: [String]) {}
+
+        func add(_ request: UNNotificationRequest) async throws {
+            let pause = nextAdd
+            nextAdd = nil
+            await pause?()
+            pending[request.identifier] = request
+        }
+    }
+
+    private final class Preferences: UserPreferencesInterface {
+        var appearance = "system"
+        var language = "system"
+        var isNotificationEnabled = true
+        var reminderHour = 19
+        var notificationAuthorizationStatus: UNAuthorizationStatus = .authorized
+        var isSoundEnabled = false
+    }
+
+    func test_restoreQueuedDuringSettingsAddUsesTheHourCommittedBySettings() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+        let adding = expectation(description: "Settings add suspended before committing its hour")
+        var resumeAdd: CheckedContinuation<Void, Never>?
+        center.nextAdd = {
+            await withCheckedContinuation { continuation in
+                resumeAdd = continuation
+                adding.fulfill()
+            }
+        }
+        let saved = expectation(description: "Settings saved")
+        reminder.schedule(hour: 20, soundEnabled: false, store: MemorySnapshotStore()) { error in
+            XCTAssertNil(error)
+            preferences.reminderHour = 20
+            saved.fulfill()
+        }
+        await fulfillment(of: [adding], timeout: 5)
+        XCTAssertEqual(preferences.reminderHour, 19)
+
+        let restored = expectation(description: "Snapshot restore finished")
+        reminder.restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+            XCTAssertNil(error)
+            restored.fulfill()
+        }
+        resumeAdd?.resume()
+        await fulfillment(of: [saved, restored], timeout: 5, enforceOrder: true)
+        let hours = center.pending.values.compactMap { ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents.hour }
+        XCTAssertEqual(hours.count, 14)
+        XCTAssertEqual(Set(hours), [20])
+    }
+
+    func test_acceptedHourIsSavedAfterLanguageReloadReleasesTheSettingsScreen() {
+        let interactor = MockSettingInteractor()
+        interactor.language = "en"
+        interactor.reminderHour = 19
+        interactor.deferSchedules = true
+        let wireframe = MockSettingWireframe()
+        var presenter: SettingPresenter? = SettingPresenter(interactor: interactor, wireframe: wireframe)
+        presenter?.selectChoice(id: "reminder_time", optionID: "20")
+        presenter?.selectChoice(id: "language", optionID: "vi")
+        if wireframe.languageReloadCount > 0 { presenter = nil } // Rebuilding Main releases Settings.
+
+        interactor.finishNextSchedule()
+        XCTAssertEqual(interactor.reminderHour, 20)
+        XCTAssertEqual(wireframe.languageReloadCount, 1)
+    }
+
+    private func restore(_ reminder: DailyStudyReminder, preferences: Preferences) async {
+        await withCheckedContinuation { continuation in
+            reminder.restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+    }
+
+    private var todayID: String {
+        DailyStudyReminder.identifier + "." + AccountStreak.dayKey(noon, calendar: tokyo)
+    }
+
+    func test_dismissedReminderSurvivesCoordinatorRecreationAndAToggleCycle() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        var now = noon
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: UserDefaults(suiteName: suite)!, now: { now }, calendar: { tokyo })
+        }
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNotNil(center.pending[todayID])
+
+        now = noon.addingTimeInterval(7.5 * 3600)
+        center.pending.removeValue(forKey: todayID) // iOS fired at 19:00 and the user cleared the banner.
+        preferences.reminderHour = 20
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        preferences.isNotificationEnabled = false
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertTrue(center.pending.isEmpty)
+        preferences.isNotificationEnabled = true
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        XCTAssertTrue(center.pending.values.contains {
+            ($0.trigger as? UNCalendarNotificationTrigger)?.dateComponents.day == 16
+        })
+    }
+
+    func test_dismissedReminderUsesTheTriggerLocalHourAfterATimeZoneChange() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        var calendar = tokyo
+        var now = noon
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNotNil(center.pending[todayID])
+
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        now = noon.addingTimeInterval(5.5 * 3600) // 19:30 Sydney, 17:30 Tokyo.
+        center.pending.removeValue(forKey: todayID)
+        preferences.reminderHour = 20
+        await restore(reminder, preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+    }
+
+    func test_cancelBeforeFireAllowsANewReminderForToday() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        var now = noon
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+        preferences.isNotificationEnabled = false
+        await restore(reminder, preferences: preferences)
+        XCTAssertTrue(center.pending.isEmpty)
+
+        now = noon.addingTimeInterval(7.5 * 3600)
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 20
+        await restore(reminder, preferences: preferences)
+        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 20)
+    }
+
+    func test_dismissedReminderStaysConsumedWhenTheLocalClockMovesBack() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        var calendar = tokyo
+        var now = noon
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNotNil(center.pending[todayID])
+
+        now = noon.addingTimeInterval(7.5 * 3600) // 19:30 Tokyo, after the dismissed reminder.
+        center.pending.removeValue(forKey: todayID)
+        calendar.timeZone = TimeZone(identifier: "Asia/Singapore")! // 18:30, on the same date.
+        preferences.reminderHour = 20
+        await restore(reminder, preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+    }
+
+    func test_reconciliationLetsAnAlreadyDuePendingReminderFinish() async {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        let preferences = Preferences()
+        var now = noon
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNotNil(center.pending[todayID])
+
+        now = noon.addingTimeInterval(7 * 3600)
+        preferences.reminderHour = 20
+        await restore(reminder, preferences: preferences)
+        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 19)
+    }
+}
+
 // MARK: - Refresher
 
 final class StudySnapshotRefresherTests: XCTestCase {
@@ -432,11 +637,39 @@ final class StudyOverviewTests: XCTestCase {
         try decks.add(desk)
     }
 
-    private func answer(_ deck: String, _ index: Int, at date: Date) throws {
+    private func answer(_ deck: String, _ index: Int, at date: Date, ownerKey: String? = nil) throws {
         let card = try XCTUnwrap(decks.desk(withId: deck)?.cards.first { $0.id == "\(deck)-c\(index)" })
         let attempt = ReviewAttempt(id: "\(deck)-\(index)-\(date.timeIntervalSince1970)", cardID: "\(deck)-c\(index)", result: .remembered, hints: [],
                                     contentVersion: StudyCard(entity: card).contentVersion, answeredAt: date)
-        try history.save(attempt, ownerKey: owner)
+        try history.save(attempt, ownerKey: ownerKey ?? owner)
+    }
+
+    func test_deletingADueDeckRefreshesTheSnapshotForGuestAndAccount() throws {
+        for ownerKey in ["", owner] {
+            decks = DeskManagement(ownerKey: { ownerKey })
+            interactor = TodayInteractor(decks: decks, schedules: history, preferences: preferences, calendar: tokyo)
+            let store = MemorySnapshotStore()
+            var reloads = 0
+            var reminderCounts: [Int] = []
+            let refresher = StudySnapshotRefresher(store: store, overview: interactor, ownerKey: { ownerKey },
+                                                   clock: FixedDaypartProvider(date: noon, calendar: tokyo),
+                                                   reloadWidgets: { reloads += 1 },
+                                                   restoreReminder: { reminderCounts.append(store.stored?.dueToday ?? -1) })
+            let id = "due-deck"
+            try addDeck(id)
+            if !ownerKey.isEmpty {
+                try realm.write { decks.deskFromId(id)?.serverDeckId = UUID().uuidString }
+            }
+            try answer(id, 1, at: noon.addingTimeInterval(-5 * day), ownerKey: ownerKey)
+            refresher.start()
+            XCTAssertGreaterThan(try XCTUnwrap(store.stored?.dueToday), 0, "Owner: \(ownerKey)")
+            let before = reloads
+            try DeskInteractor(repository: decks).deleteDesk(withId: id)
+            XCTAssertEqual(store.stored?.dueToday, 0, "Owner: \(ownerKey)")
+            XCTAssertEqual(reloads, before + 1)
+            XCTAssertEqual(reminderCounts.last, 0)
+            withExtendedLifetime(refresher) {}
+        }
     }
 
     func test_noDeckMeansNothingIsDueAndNothingStudied() throws {

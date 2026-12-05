@@ -14,9 +14,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         if let response = connectionOptions.notificationResponse,
-           DailyStudyReminder.owns(response.notification.request.identifier),
-           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
+           DailyStudyReminder.owns(response.notification.request.identifier) {
+            DailyStudyReminder.shared.recordDelivery(identifier: response.notification.request.identifier, date: response.notification.date)
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
+            }
         }
         // A widget, Siri/Shortcuts or Spotlight opened the app through a `kiokoto://` link.
         for context in connectionOptions.urlContexts { DeepLinkRouter.shared.handle(url: context.url) }

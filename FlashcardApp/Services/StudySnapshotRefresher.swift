@@ -3,7 +3,7 @@
 //  FlashcardApp
 //
 //  Writes the App Group snapshot the widget and the App Intents read, tells WidgetKit about it and brings the daily reminder in step
-//  (same fresh counts). It runs at launch, when the app returns to the foreground, after answers are saved or synced, after the
+//  (same fresh counts). It runs at launch, when the app returns to the foreground, after a deck is deleted, after answers are saved or synced, after the
 //  streak or the account changes, and at midnight. The widget never opens Realm: this is the only writer.
 //
 
@@ -69,7 +69,7 @@ final class StudySnapshotRefresher {
          language: @escaping () -> AppLanguage = { .current },
          isReady: @escaping () -> Bool = { RealmService.shared.realm != nil },
          reloadWidgets: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() },
-         restoreReminder: @escaping () -> Void = { DailyStudyReminder.restoreIfNeeded() },
+         restoreReminder: @escaping () -> Void = { DailyStudyReminder.shared.restoreIfNeeded() },
          notificationCenter: NotificationCenter = .default) {
         self.store = store
         self.overview = overview ?? TodayInteractor(calendar: clock.calendar)
@@ -85,9 +85,13 @@ final class StudySnapshotRefresher {
         self.notificationCenter = notificationCenter
     }
 
+    deinit {
+        observers.forEach(notificationCenter.removeObserver)
+    }
+
     /// Starts listening once the main scene has opened its study data.
     func start() {
-        guard !started, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard !started else { return }
         started = true
         streak.onChange = { [weak self] in self?.scheduleRefresh() }
         let names: [Notification.Name] = [RealmReviewHistoryStore.didSaveAttempt, SyncCoordinator.didSyncNotification,
@@ -95,6 +99,10 @@ final class StudySnapshotRefresher {
         observers = names.map { name in
             notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.scheduleRefresh() }
         }
+        // Write before the learner can leave Cards and see the old count on the Home Screen.
+        observers.append(notificationCenter.addObserver(forName: DeskManagement.didDeleteDeck, object: nil, queue: .main) {
+            [weak self] _ in self?.refresh()
+        })
         AuthSession.shared.authStateChanges
             .observe(on: MainScheduler.instance)
             .subscribe(onNext: { [weak self] in self?.refresh() })

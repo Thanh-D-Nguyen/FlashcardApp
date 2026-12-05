@@ -13,6 +13,7 @@ import RealmSwift
 /// Reads and writes are scoped to `ownerKey` (the signed-in account UUID, or `""` for Guest) and hide tombstoned decks.
 class DeskManagement: DeskRepositoryInterface {
     static let shared = DeskManagement()
+    static let didDeleteDeck = Notification.Name("DeskManagement.didDeleteDeck")
 
     static let systemDeckKeys: Set<String> = ["dictionary-saved", "lesson-words", "magazine", "life-learning"]
     static let systemCardPrefixes: [String] = ["dict:", "lesson:", "magazine:", "life:"]
@@ -316,6 +317,7 @@ class DeskManagement: DeskRepositoryInterface {
             realm.deleteReviewHistory(forCards: dropped.map(\.id))
             realm.delete(dropped)
         }
+        NotificationCenter.default.post(name: Self.didDeleteDeck, object: nil)
         notifyMutation(owner)
     }
 
