@@ -13,9 +13,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-        if connectionOptions.notificationResponse?.notification.request.identifier == DailyStudyReminder.identifier {
-            DailyStudyReminder.requestOpenReview()
+        if let response = connectionOptions.notificationResponse,
+           DailyStudyReminder.owns(response.notification.request.identifier),
+           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
         }
+        // A widget, Siri/Shortcuts or Spotlight opened the app through a `kiokoto://` link.
+        for context in connectionOptions.urlContexts { DeepLinkRouter.shared.handle(url: context.url) }
         guard let windowScene = (scene as? UIWindowScene) else { return }
         window = UIWindow(windowScene: windowScene)
         // The Settings choice is persisted; apply it from the first frame, not only while Settings is used.
@@ -27,9 +31,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
     }
 
-    /// Google's sign-in redirect returns through the app's reversed-client-ID URL scheme.
+    /// `kiokoto://` links (widget, App Intents) go to the router; Google's sign-in redirect returns through the app's reversed-client-ID URL scheme.
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts {
+            if DeepLinkRouter.shared.handle(url: context.url) { continue }
             _ = GIDSignIn.sharedInstance.handle(context.url)
         }
     }
@@ -54,8 +59,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
-        // Reconcile authorization revoked in Settings while the app was in the background.
-        DailyStudyReminder.restoreIfNeeded()
+        // New day numbers for the widget, and the reminder reconciled (authorization may have been revoked in Settings meanwhile).
+        StudySnapshotRefresher.shared.foreground()
         SyncCoordinator.shared.handleForeground()
     }
 

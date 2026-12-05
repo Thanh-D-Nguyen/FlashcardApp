@@ -1,0 +1,484 @@
+import RealmSwift
+import UserNotifications
+import XCTest
+@testable import FlashcardApp
+
+// MARK: - Fixtures
+
+private var tokyo: Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+    return calendar
+}
+
+/// 2027-01-15 12:00 in Tokyo (a Friday).
+private let noon = Date(timeIntervalSince1970: 1_799_982_000)
+private let day: TimeInterval = 86_400
+
+private func snapshot(generatedAt: Date = noon, due: Int = 12, tomorrow: Int = 5, reviewed: Int = 4, streak: Int = 6, countsToday: Bool = true,
+                      stations: [StudySnapshot.Station]? = nil) -> StudySnapshot {
+    StudySnapshot(generatedAt: generatedAt, language: "vi", dueToday: due, dueTomorrow: tomorrow, reviewedToday: reviewed, streakDays: streak,
+                  streakCountsToday: countsToday, lastStudyDate: generatedAt.addingTimeInterval(-3600),
+                  stations: stations ?? [
+                    .init(id: "workAM", name: "Work AM", startMinute: 570, isDone: true),
+                    .init(id: "workPM", name: "Work PM", startMinute: 810, isDone: false),
+                    .init(id: "shopping", name: "Shopping", startMinute: 1050, isDone: false),
+                    .init(id: "evening", name: "Evening", startMinute: 1170, isDone: false)])
+}
+
+private final class MemorySnapshotStore: StudySnapshotStoring {
+    var stored: StudySnapshot?
+    var saves = 0
+    func load() -> StudySnapshot? { stored }
+    @discardableResult func save(_ snapshot: StudySnapshot) -> Bool { stored = snapshot; saves += 1; return true }
+}
+
+// MARK: - Snapshot model, store and derivations
+
+final class StudySnapshotTests: XCTestCase {
+
+    func test_dueCountsDeriveTomorrowFromCumulativeCountsAndNeverGoNegative() {
+        XCTAssertEqual(DueCounts(byEndOfToday: 12, byEndOfTomorrow: 17), DueCounts(today: 12, tomorrow: 5))
+        XCTAssertEqual(DueCounts(byEndOfToday: 0, byEndOfTomorrow: 0), DueCounts(today: 0, tomorrow: 0))
+        XCTAssertEqual(DueCounts(byEndOfToday: 9, byEndOfTomorrow: 4), DueCounts(today: 9, tomorrow: 0), "A glitch must not give a negative number")
+        XCTAssertEqual(DueCounts(today: -3, tomorrow: -1), DueCounts(today: 0, tomorrow: 0))
+    }
+
+    func test_storeRoundTripsTheSnapshotThroughJSON() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = StudySnapshotStore(url: url)
+        XCTAssertNil(store.load())
+        let original = snapshot()
+        XCTAssertTrue(store.save(original))
+        XCTAssertEqual(StudySnapshotStore(url: url).load(), original)
+    }
+
+    func test_storeIgnoresASnapshotFromANewerSchemaAndGarbage() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = StudySnapshotStore(url: url)
+        var future = snapshot()
+        future.schemaVersion = StudySnapshot.currentSchemaVersion + 1
+        store.save(future)
+        XCTAssertNil(store.load())
+        try Data("not json".utf8).write(to: url)
+        XCTAssertNil(store.load())
+    }
+
+    func test_withoutAnAppGroupTheStoreDoesNothing() {
+        let store = StudySnapshotStore(url: nil)
+        XCTAssertFalse(store.save(snapshot()))
+        XCTAssertNil(store.load())
+    }
+
+    func test_sameDayShowsTheStoredNumbersAndTheNextUpcomingUnfinishedStation() {
+        let display = snapshot().display(at: noon, calendar: tokyo)!
+        XCTAssertEqual([display.dueToday, display.reviewedToday, display.streakDays], [12, 4, 6])
+        XCTAssertEqual(display.dueTomorrow, 5)
+        XCTAssertEqual(display.nextStation?.id, "workPM", "12:00 → 13:30 Work PM is next; the finished 09:30 stop is behind us")
+        XCTAssertEqual(display.nextStation?.startTimeText, "13:30")
+        XCTAssertEqual([display.stationsDone, display.stationsTotal], [1, 4])
+        XCTAssertFalse(display.isFromEarlierDay)
+    }
+
+    func test_nextStationRollsForwardAsTheDayPassesAndEndsWithNone() {
+        let s = snapshot()
+        let evening = noon.addingTimeInterval(7 * 3600 + 15 * 60)   // 19:15
+        XCTAssertEqual(s.display(at: evening, calendar: tokyo)?.nextStation?.id, "evening")
+        let late = noon.addingTimeInterval(9 * 3600)                // 21:00
+        XCTAssertNil(s.display(at: late, calendar: tokyo)?.nextStation)
+    }
+
+    func test_nextDayDueTomorrowBecomesDueTodayAndTheDaysAnswersAreForgotten() {
+        let display = snapshot(due: 12, tomorrow: 5).display(at: noon.addingTimeInterval(day), calendar: tokyo)!
+        XCTAssertEqual(display.dueToday, 17)
+        XCTAssertNil(display.dueTomorrow, "Tomorrow's tomorrow is not known")
+        XCTAssertEqual(display.reviewedToday, 0)
+        XCTAssertEqual(display.stationsDone, 0)
+        XCTAssertTrue(display.isFromEarlierDay)
+    }
+
+    func test_streakSurvivesOneDayOnlyWhenTheLastDayWasCounted() {
+        let counted = snapshot(streak: 6, countsToday: true)
+        XCTAssertEqual(counted.display(at: noon.addingTimeInterval(day), calendar: tokyo)?.streakDays, 6, "Yesterday counted: still keepable today")
+        XCTAssertNil(counted.display(at: noon.addingTimeInterval(2 * day), calendar: tokyo), "The count is unknown beyond tomorrow")
+        let notCounted = snapshot(streak: 6, countsToday: false)
+        XCTAssertEqual(notCounted.display(at: noon, calendar: tokyo)?.streakDays, 6)
+        XCTAssertEqual(notCounted.display(at: noon.addingTimeInterval(day), calendar: tokyo)?.streakDays, 0)
+    }
+
+    func test_aSnapshotFromAFutureDayCannotTellUsWhatIsDueToday() {
+        XCTAssertNil(snapshot().display(at: noon.addingTimeInterval(-3 * day), calendar: tokyo))
+    }
+
+    func test_refreshDatesAreTheStationsAheadThenMidnight() {
+        let dates = snapshot().refreshDates(after: noon, calendar: tokyo)
+        let minutes = dates.map { tokyo.dateComponents([.hour, .minute], from: $0) }.map { ($0.hour ?? 0) * 60 + ($0.minute ?? 0) }
+        XCTAssertEqual(minutes, [810, 1050, 1170, 0])
+        XCTAssertEqual(dates, dates.sorted())
+        XCTAssertEqual(tokyo.startOfDay(for: dates.last!), dates.last, "The last refresh is the next midnight")
+        XCTAssertGreaterThan(dates.first!, noon)
+    }
+
+    func test_builderNamesStationsMarksDoneAndNeverInventsAStreak() {
+        let overview = StudyOverview(counts: DueCounts(today: 7, tomorrow: 2), reviewedToday: 3, lastStudyDate: noon, reviewDoneToday: true)
+        let built = StudySnapshotBuilder.make(overview: overview, streak: nil, completed: [.wake], now: noon, calendar: tokyo, language: .vietnamese)
+        XCTAssertEqual([built.dueToday, built.dueTomorrow, built.reviewedToday], [7, 2, 3])
+        XCTAssertEqual(built.streakDays, 0)
+        XCTAssertFalse(built.streakCountsToday)
+        XCTAssertEqual(built.language, "vi")
+        XCTAssertEqual(built.stations.map(\.id), DayStationID.allCases.map(\.rawValue))
+        XCTAssertEqual(built.stations.filter(\.isDone).map(\.id).sorted(), ["wake", "workPM"], "Stored marks plus the review the plan says is done")
+        XCTAssertEqual(built.stations.first { $0.id == "workPM" }?.startTimeText, "13:30")
+        XCTAssertEqual(built.lastStudyDate, noon)
+    }
+
+    func test_builderCarriesTheServersStreak() {
+        let overview = StudyOverview(counts: DueCounts(today: 0, tomorrow: 0), reviewedToday: 0, lastStudyDate: nil, reviewDoneToday: false)
+        let built = StudySnapshotBuilder.make(overview: overview, streak: AccountStreak(days: 9, countsToday: false), completed: [], now: noon,
+                                              calendar: tokyo, language: .english)
+        XCTAssertEqual(built.streakDays, 9)
+        XCTAssertFalse(built.streakCountsToday)
+    }
+
+    func test_equivalenceIgnoresTheTimeOfDayButNotTheDayOrTheContent() {
+        let a = snapshot()
+        var regenerated = a
+        regenerated.generatedAt = noon.addingTimeInterval(600)
+        XCTAssertTrue(StudySnapshotBuilder.isEquivalent(a, regenerated, calendar: tokyo))
+        regenerated.generatedAt = noon.addingTimeInterval(day)
+        XCTAssertFalse(StudySnapshotBuilder.isEquivalent(a, regenerated, calendar: tokyo))
+        XCTAssertFalse(StudySnapshotBuilder.isEquivalent(a, snapshot(due: 11), calendar: tokyo))
+    }
+}
+
+// MARK: - Deep links, router and intents
+
+final class StudyDeepLinkTests: XCTestCase {
+
+    func test_reviewLinkRoundTrips() throws {
+        XCTAssertEqual(StudyDeepLink.reviewDue.url.absoluteString, "kiokoto://review/due")
+        XCTAssertEqual(StudyDeepLink(url: try XCTUnwrap(URL(string: "kiokoto://review/due"))), .reviewDue)
+        XCTAssertEqual(StudyDeepLink(url: StudyDeepLink.reviewDue.url), .reviewDue)
+    }
+
+    func test_dictionaryLinkCarriesTheQueryIncludingJapaneseAndSpaces() throws {
+        for query in ["食べる", "to eat", "a&b=c"] {
+            let url = StudyDeepLink.dictionarySearch(query: query).url
+            XCTAssertEqual(StudyDeepLink(url: url), .dictionarySearch(query: query), query)
+        }
+        XCTAssertEqual(StudyDeepLink(url: try XCTUnwrap(URL(string: "kiokoto://dictionary"))), .dictionarySearch(query: nil))
+        XCTAssertEqual(StudyDeepLink(url: StudyDeepLink.dictionarySearch(query: "  ").url), .dictionarySearch(query: nil), "A blank query opens the Dictionary only")
+    }
+
+    func test_otherSchemesAndUnknownLinksAreNotOurs() throws {
+        XCTAssertNil(StudyDeepLink(url: try XCTUnwrap(URL(string: "com.googleusercontent.apps.123:/oauth2redirect"))))
+        XCTAssertNil(StudyDeepLink(url: try XCTUnwrap(URL(string: "https://kiokoto.com/review/due"))))
+        XCTAssertNil(StudyDeepLink(url: try XCTUnwrap(URL(string: "kiokoto://review/other"))))
+        XCTAssertNil(StudyDeepLink(url: try XCTUnwrap(URL(string: "kiokoto://unknown"))))
+    }
+
+    func test_routerHoldsARequestUntilItIsConsumedOnce() throws {
+        let router = DeepLinkRouter()
+        let center = NotificationCenter()
+        var posted = 0
+        let observer = center.addObserver(forName: DeepLinkRouter.didRequest, object: nil, queue: nil) { _ in posted += 1 }
+        defer { center.removeObserver(observer) }
+
+        XCTAssertNil(router.consume())
+        router.request(.reviewDue, center: center)
+        XCTAssertEqual(posted, 1)
+        XCTAssertEqual(router.pending, .reviewDue)
+        XCTAssertEqual(router.consume(), .reviewDue)
+        XCTAssertNil(router.consume(), "A link is acted on once")
+    }
+
+    func test_routerHandlesOnlyOurURLs() throws {
+        let router = DeepLinkRouter()
+        let center = NotificationCenter()
+        XCTAssertFalse(router.handle(url: try XCTUnwrap(URL(string: "com.googleusercontent.apps.1:/cb")), center: center))
+        XCTAssertNil(router.pending)
+        XCTAssertTrue(router.handle(url: StudyDeepLink.dictionarySearch(query: "水").url, center: center))
+        XCTAssertEqual(router.consume(), .dictionarySearch(query: "水"))
+    }
+
+    func test_dueCountIntentReadsTheSnapshotWithoutTheAppAndRollsOverMidnight() throws {
+        let store = MemorySnapshotStore()
+        XCTAssertThrowsError(try DueCountIntent.dueCount(store: store, now: noon, calendar: tokyo), "No snapshot: no number is invented") {
+            XCTAssertEqual($0 as? StudyIntentError, StudyIntentError.noSnapshot)
+        }
+        store.stored = snapshot(due: 12, tomorrow: 5)
+        XCTAssertEqual(try DueCountIntent.dueCount(store: store, now: noon, calendar: tokyo), 12)
+        XCTAssertEqual(try DueCountIntent.dueCount(store: store, now: noon.addingTimeInterval(day), calendar: tokyo), 17)
+        XCTAssertThrowsError(try DueCountIntent.dueCount(store: store, now: noon.addingTimeInterval(2 * day), calendar: tokyo))
+    }
+
+    func test_searchDictionaryIntentOpensTheDictionaryLinkForItsQuery() {
+        XCTAssertEqual(SearchDictionaryIntent(query: "食べる").query, "食べる")
+        XCTAssertEqual(SearchDictionaryIntent.link(for: "食べる"), .dictionarySearch(query: "食べる"))
+        XCTAssertEqual(SearchDictionaryIntent.link(for: ""), .dictionarySearch(query: ""))
+        XCTAssertEqual(StudyDeepLink(url: SearchDictionaryIntent.link(for: "").url), .dictionarySearch(query: nil))
+    }
+}
+
+// MARK: - The one daily reminder
+
+final class DailyStudyReminderScheduleTests: XCTestCase {
+
+    private func requests(hour: Int = 19, sound: Bool = false, due: StudySnapshot? = snapshot(),
+                          now: Date = noon) -> [UNNotificationRequest] {
+        DailyStudyReminder.requests(hour: hour, soundEnabled: sound, snapshot: due, now: now, calendar: tokyo)
+    }
+
+    func test_oneReminderPerCalendarDayWithNumbersOnlyForKnownDays() throws {
+        let reminders = requests()
+        XCTAssertEqual(reminders.count, 14)
+        XCTAssertEqual(Set(reminders.map(\.identifier)).count, reminders.count)
+        let triggers = try reminders.map { try XCTUnwrap($0.trigger as? UNCalendarNotificationTrigger) }
+        XCTAssertTrue(triggers.allSatisfy { !$0.repeats && $0.dateComponents.hour == 19 })
+        XCTAssertEqual(triggers.prefix(3).compactMap { $0.dateComponents.day }, [15, 16, 17])
+        XCTAssertTrue(reminders.allSatisfy { DailyStudyReminder.owns($0.identifier) && $0.content.sound == nil })
+        XCTAssertTrue(reminders[0].content.body.contains("12"))
+        XCTAssertTrue(reminders[1].content.body.contains("17"))
+        XCTAssertEqual(reminders[2].content.body, NSLocalizedString("A few minutes of review today will help you remember more.", comment: ""))
+        XCTAssertEqual(reminders[0].content.userInfo["url"] as? String, "kiokoto://review/due")
+    }
+
+    func test_afterTheChosenHourTheFirstReminderIsTomorrow() throws {
+        let first = try XCTUnwrap(requests(now: noon.addingTimeInterval(8 * 3600)).first)
+        let trigger = try XCTUnwrap(first.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.day, 16)
+        XCTAssertTrue(first.content.body.contains("17"))
+    }
+
+    func test_reschedulingTracksTimeTextAndSound() throws {
+        let current = try XCTUnwrap(requests().first)
+        XCTAssertFalse(DailyStudyReminder.needsRescheduling(existing: current, desired: try XCTUnwrap(requests().first)))
+        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: current, desired: try XCTUnwrap(requests(hour: 14).first)))
+        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: current, desired: try XCTUnwrap(requests(sound: true).first)))
+        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: current, desired: try XCTUnwrap(requests(due: snapshot(due: 3)).first)))
+        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: nil, desired: current))
+    }
+
+    func test_defaultReminderHourIsSevenInTheEvening() {
+        let defaults = UserDefaults.standard
+        let key = "com.flashcardapp.settings.reminderHour"
+        let saved = defaults.object(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        defaults.removeObject(forKey: key)
+        XCTAssertEqual(UserDefaultsPreferences.shared.reminderHour, 19)
+    }
+}
+
+// MARK: - Refresher
+
+final class StudySnapshotRefresherTests: XCTestCase {
+
+    private final class StubOverview: StudyOverviewProviding {
+        var result: Result<StudyOverview, Error>
+        init(_ result: Result<StudyOverview, Error>) { self.result = result }
+        func studyOverview(ownerKey: String, now: Date) throws -> StudyOverview { try result.get() }
+    }
+
+    private final class StubLessons: TodayLessonSlotProviding {
+        var completed = false
+        func slot(ownerKey: String) -> TodayLessonSlot { .start }
+        func completedToday(ownerKey: String, now: Date, calendar: Calendar) -> Bool { completed }
+    }
+
+    private final class StubStreak: TodayStreakLoading {
+        var streak: AccountStreak?
+        var onChange: (() -> Void)?
+        var refreshes = 0
+        func refresh() { refreshes += 1 }
+    }
+
+    private var suite = ""
+    private var store: MemorySnapshotStore!
+    private var overview: StubOverview!
+    private var lessons: StubLessons!
+    private var streak: StubStreak!
+    private var reloads = 0
+    private var restores = 0
+    private var ready = true
+
+    override func setUp() {
+        suite = "refresher-\(UUID().uuidString)"
+        store = MemorySnapshotStore()
+        overview = StubOverview(.success(StudyOverview(counts: DueCounts(today: 12, tomorrow: 5), reviewedToday: 4, lastStudyDate: noon, reviewDoneToday: false)))
+        lessons = StubLessons()
+        streak = StubStreak()
+        streak.streak = AccountStreak(days: 6, countsToday: true)
+        reloads = 0
+        restores = 0
+        ready = true
+    }
+
+    override func tearDown() {
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    private func makeRefresher(now: Date = noon) -> StudySnapshotRefresher {
+        StudySnapshotRefresher(store: store, overview: overview,
+                               journeyStore: UserDefaultsDayJourneyStore(defaults: UserDefaults(suiteName: suite)!), lessons: lessons, streak: streak,
+                               ownerKey: { "owner" }, clock: FixedDaypartProvider(date: now, calendar: tokyo), language: { .vietnamese },
+                               isReady: { self.ready }, reloadWidgets: { self.reloads += 1 }, restoreReminder: { self.restores += 1 },
+                               notificationCenter: NotificationCenter())
+    }
+
+    func test_refreshWritesTheRealNumbersReloadsWidgetsAndRestoresTheReminder() throws {
+        makeRefresher().refresh()
+        let written = try XCTUnwrap(store.stored)
+        XCTAssertEqual([written.dueToday, written.dueTomorrow, written.reviewedToday, written.streakDays], [12, 5, 4, 6])
+        XCTAssertEqual(written.language, "vi")
+        XCTAssertEqual(written.generatedAt, noon)
+        XCTAssertEqual([reloads, restores, streak.refreshes], [1, 1, 1])
+    }
+
+    func test_anUnchangedSnapshotIsNotRewrittenAndDoesNotWakeTheWidget() {
+        let refresher = makeRefresher()
+        refresher.refresh()
+        refresher.refresh()
+        XCTAssertEqual([store.saves, reloads], [1, 1])
+        XCTAssertEqual(restores, 2, "The reminder is still reconciled every time")
+    }
+
+    func test_aChangeInTheStudyDataIsWrittenAgain() {
+        let refresher = makeRefresher()
+        refresher.refresh()
+        overview.result = .success(StudyOverview(counts: DueCounts(today: 11, tomorrow: 5), reviewedToday: 5, lastStudyDate: noon, reviewDoneToday: false))
+        refresher.refresh()
+        XCTAssertEqual([store.saves, reloads], [2, 2])
+        XCTAssertEqual(store.stored?.dueToday, 11)
+    }
+
+    func test_whenTheStudyDataCannotBeReadNothingIsWrittenInsteadOfZeros() {
+        struct Unreadable: Error {}
+        let refresher = makeRefresher()
+        refresher.refresh()
+        let before = store.stored
+        overview.result = .failure(Unreadable())
+        refresher.refresh()
+        XCTAssertEqual(store.stored, before)
+        XCTAssertEqual(store.saves, 1)
+    }
+
+    func test_nothingIsReadBeforeTheDatabaseIsOpen() {
+        ready = false
+        makeRefresher().refresh()
+        XCTAssertNil(store.stored)
+        XCTAssertEqual([reloads, restores], [0, 0])
+    }
+
+    func test_aFinishedLessonAndAStoredMarkCountAsDoneStops() throws {
+        lessons.completed = true
+        let journey = UserDefaultsDayJourneyStore(defaults: UserDefaults(suiteName: suite)!)
+        journey.markCompleted(.wake, ownerKey: "owner", on: noon, calendar: tokyo)
+        makeRefresher().refresh()
+        let done = try XCTUnwrap(store.stored).stations.filter(\.isDone).map(\.id)
+        XCTAssertEqual(Set(done), ["wake", "workAM"])
+    }
+
+    func test_guestsHaveNoStreakInTheSnapshot() {
+        streak.streak = nil
+        makeRefresher().refresh()
+        XCTAssertEqual(store.stored?.streakDays, 0)
+    }
+}
+
+// MARK: - Overview from a real in-memory Realm
+
+final class StudyOverviewTests: XCTestCase {
+    private var realm: Realm!
+    private var decks: DeskManagement!
+    private var history: RealmReviewHistoryStore!
+    private var preferences: UserDefaultsTodayPreferences!
+    private var suite = ""
+    private var interactor: TodayInteractor!
+    private let owner = "11111111-1111-1111-1111-111111111111"
+
+    override func setUpWithError() throws {
+        realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: "overview-\(UUID().uuidString)", objectTypes: RealmService.storedTypes))
+        RealmService.shared.realm = realm
+        decks = DeskManagement()
+        history = RealmReviewHistoryStore()
+        suite = "overview-\(UUID().uuidString)"
+        preferences = UserDefaultsTodayPreferences(defaults: UserDefaults(suiteName: suite)!)
+        interactor = TodayInteractor(decks: decks, schedules: history, preferences: preferences, calendar: tokyo)
+    }
+
+    override func tearDownWithError() throws {
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        interactor = nil
+        history = nil
+        decks = nil
+        realm = nil
+        RealmService.shared.realm = nil
+    }
+
+    private func addDeck(_ id: String, cards count: Int = 3) throws {
+        let desk = DeskEntity()
+        desk.id = id
+        desk.name = "Deck \(id)"
+        desk.date = Date(timeIntervalSince1970: 1_700_000_000)
+        desk.cards = (1...count).map { index in
+            let card = CardEntity()
+            card.id = "\(id)-c\(index)"
+            card.frontText = "F\(index)"
+            card.backText = "B\(index)"
+            return card
+        }
+        try decks.add(desk)
+    }
+
+    private func answer(_ deck: String, _ index: Int, at date: Date) throws {
+        let card = try XCTUnwrap(decks.desk(withId: deck)?.cards.first { $0.id == "\(deck)-c\(index)" })
+        let attempt = ReviewAttempt(id: "\(deck)-\(index)-\(date.timeIntervalSince1970)", cardID: "\(deck)-c\(index)", result: .remembered, hints: [],
+                                    contentVersion: StudyCard(entity: card).contentVersion, answeredAt: date)
+        try history.save(attempt, ownerKey: owner)
+    }
+
+    func test_noDeckMeansNothingIsDueAndNothingStudied() throws {
+        let overview = try interactor.studyOverview(ownerKey: owner, now: noon)
+        XCTAssertEqual(overview, StudyOverview(counts: DueCounts(today: 0, tomorrow: 0), reviewedToday: 0, lastStudyDate: nil, reviewDoneToday: false))
+    }
+
+    func test_countsMatchTodaysPlanAndTomorrowIsOnlyWhatComesDueAfterToday() throws {
+        try addDeck("d", cards: 3)
+        try answer("d", 1, at: noon.addingTimeInterval(-5 * day))
+        try answer("d", 2, at: noon.addingTimeInterval(-5 * day + 60))
+        let plan = try interactor.plan(ownerKey: owner, now: noon)
+        let overview = try interactor.studyOverview(ownerKey: owner, now: noon)
+        XCTAssertGreaterThan(plan.dueCount, 0)
+        XCTAssertEqual(overview.counts.today, plan.dueCount, "The widget states the number Today shows")
+        XCTAssertGreaterThanOrEqual(overview.counts.tomorrow, 0)
+        XCTAssertEqual(overview.lastStudyDate, history.schedules(ownerKey: owner).map(\.state.lastReview).max())
+    }
+
+    func test_withSeveralDecksAndNoneChosenEveryDecksDueCardsAreCounted() throws {
+        try addDeck("a")
+        try addDeck("b")
+        try answer("a", 1, at: noon.addingTimeInterval(-5 * day))
+        try answer("b", 1, at: noon.addingTimeInterval(-5 * day))
+        try answer("b", 2, at: noon.addingTimeInterval(-5 * day))
+        XCTAssertEqual(try interactor.plan(ownerKey: owner, now: noon).kind, .chooseDeck)
+
+        let counted = try interactor.studyOverview(ownerKey: owner, now: noon).counts.today
+
+        preferences.setSelectedDeckID("a", ownerKey: owner)
+        let dueA = try interactor.plan(ownerKey: owner, now: noon).dueCount
+        preferences.setSelectedDeckID("b", ownerKey: owner)
+        let dueB = try interactor.plan(ownerKey: owner, now: noon).dueCount
+        XCTAssertEqual(counted, dueA + dueB)
+        XCTAssertGreaterThan(counted, 0, "A widget never shows zero while cards are due")
+    }
+
+    func test_answersSavedTodayAreCountedAsReviewedToday() throws {
+        try addDeck("d", cards: 3)
+        try answer("d", 1, at: noon.addingTimeInterval(-3600))
+        try answer("d", 2, at: noon.addingTimeInterval(-1800))
+        let overview = try interactor.studyOverview(ownerKey: owner, now: noon)
+        XCTAssertEqual(overview.reviewedToday, 2)
+    }
+}

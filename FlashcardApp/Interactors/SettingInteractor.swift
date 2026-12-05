@@ -90,6 +90,8 @@ final class SettingInteractor: SettingInteractorInterface {
         preferences.language = value
         AppLocalization.activate(LanguageOption.resolve(value))
         DailyStudyReminder.restoreIfNeeded(preferences: preferences)
+        // Station names in the snapshot follow the app language.
+        StudySnapshotRefresher.shared.scheduleRefresh()
     }
 
     // MARK: - Notifications
@@ -139,59 +141,86 @@ final class SettingInteractor: SettingInteractorInterface {
     }
 }
 
-// Local reminders survive app termination. The stable ID prevents duplicates and protects other notifications.
+// One reminder per calendar day. Replenish a rolling window whenever study data changes.
 enum DailyStudyReminder {
     static let identifier = "com.flashcardapp.study.dailyReminder"
-    static let openReviewNotification = Notification.Name("DailyStudyReminder.openReview")
-    private static var shouldOpenReview = false
     private static let requestQueue = DispatchQueue(label: "com.flashcardapp.study.reminderRequests", qos: .utility)
+    private static let daysToSchedule = 14
 
-    static func requestOpenReview(center: NotificationCenter = .default) {
-        shouldOpenReview = true
-        center.post(name: openReviewNotification, object: nil)
+    static func owns(_ identifier: String) -> Bool {
+        identifier == Self.identifier || identifier.hasPrefix(Self.identifier + ".")
     }
 
-    static func consumeOpenReview() -> Bool {
-        guard shouldOpenReview else { return false }
-        shouldOpenReview = false
-        return true
+    static func requests(hour: Int, soundEnabled: Bool, snapshot: StudySnapshot?, now: Date = Date(),
+                         calendar: Calendar = .current) -> [UNNotificationRequest] {
+        let start = calendar.startOfDay(for: now)
+        let next = calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0),
+                                     matchingPolicy: .nextTime, repeatedTimePolicy: .first)
+        guard let next else { return [] }
+        let startOffset = calendar.isDate(next, inSameDayAs: start) ? 0 : 1
+        return (startOffset..<(startOffset + daysToSchedule)).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: start),
+                  let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) else { return nil }
+            let count = snapshot?.display(at: fire, calendar: calendar)?.dueToday
+            let content = UNMutableNotificationContent()
+            content.title = NSLocalizedString("Time to study Japanese", comment: "Daily study reminder title")
+            if let count {
+                content.body = String(format: NSLocalizedString("You have %lld cards due today", comment: "Daily reminder with due count"),
+                                      locale: AppLanguage.current.locale, count)
+            } else {
+                content.body = NSLocalizedString("A few minutes of review today will help you remember more.", comment: "Daily study reminder message")
+            }
+            if soundEnabled { content.sound = .default }
+            content.userInfo = ["url": StudyDeepLink.reviewDue.url.absoluteString]
+            let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            let dateKey = AccountStreak.dayKey(fire, calendar: calendar)
+            return UNNotificationRequest(identifier: "\(identifier).\(dateKey)", content: content,
+                                         trigger: UNCalendarNotificationTrigger(dateMatching: fields, repeats: false))
+        }
     }
 
-    static func makeRequest(hour: Int, soundEnabled: Bool) -> UNNotificationRequest {
-        let content = UNMutableNotificationContent()
-        content.title = NSLocalizedString("Time to study Japanese", comment: "Daily study reminder title")
-        content.body = NSLocalizedString("A few minutes of review today will help you remember more.", comment: "Daily study reminder message")
-        if soundEnabled { content.sound = .default }
-        let trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: 0), repeats: true)
-        return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-    }
-
-    static func needsRescheduling(existing: UNNotificationRequest?, hour: Int, soundEnabled: Bool) -> Bool {
+    static func needsRescheduling(existing: UNNotificationRequest?, desired: UNNotificationRequest) -> Bool {
         guard let existing,
-              existing.identifier == identifier,
-              let trigger = existing.trigger as? UNCalendarNotificationTrigger else { return true }
-        let desired = makeRequest(hour: hour, soundEnabled: soundEnabled)
-        return !trigger.repeats || trigger.dateComponents.hour != hour || trigger.dateComponents.minute != 0
+              let old = existing.trigger as? UNCalendarNotificationTrigger,
+              let new = desired.trigger as? UNCalendarNotificationTrigger else { return true }
+        return old.repeats != new.repeats || old.dateComponents != new.dateComponents
             || existing.content.title != desired.content.title
             || existing.content.body != desired.content.body
             || (existing.content.sound == nil) != (desired.content.sound == nil)
     }
 
-    static func schedule(hour: Int, soundEnabled: Bool, completion: @escaping (Error?) -> Void) {
-        let request = makeRequest(hour: hour, soundEnabled: soundEnabled)
-        requestQueue.async {
-            UNUserNotificationCenter.current().add(request) { error in
-                DispatchQueue.main.async { completion(error) }
-            }
-        }
+    static func schedule(hour: Int, soundEnabled: Bool, snapshot: StudySnapshot? = StudySnapshotStore().load(),
+                         completion: @escaping (Error?) -> Void) {
+        update(requests(hour: hour, soundEnabled: soundEnabled, snapshot: snapshot), completion: completion)
     }
 
     static func cancel() {
-        // UserNotifications can block synchronously on XPC during app launch; keep it off the UI thread.
+        update([], completion: { _ in })
+    }
+
+    // Serialize reconciliation including XPC completions so a Settings change supersedes any in-flight restore.
+    private static func update(_ desired: [UNNotificationRequest], completion: @escaping (Error?) -> Void) {
         requestQueue.async {
             let center = UNUserNotificationCenter.current()
-            center.removePendingNotificationRequests(withIdentifiers: [identifier])
-            center.removeDeliveredNotifications(withIdentifiers: [identifier])
+            let finished = DispatchSemaphore(value: 0)
+            Task {
+                let ids = Set(desired.map(\.identifier))
+                let existing = await center.pendingNotificationRequests().filter { owns($0.identifier) }
+                center.removePendingNotificationRequests(withIdentifiers: existing.map(\.identifier).filter { !ids.contains($0) })
+                let delivered = await center.deliveredNotifications().map(\.request.identifier).filter(owns)
+                if desired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered) }
+                let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.identifier, $0) })
+                var firstError: Error?
+                for request in desired where !delivered.contains(request.identifier)
+                    && needsRescheduling(existing: byID[request.identifier], desired: request) {
+                    do { try await center.add(request) }
+                    catch { if firstError == nil { firstError = error } }
+                }
+                let error = firstError
+                finished.signal()
+                DispatchQueue.main.async { completion(error) }
+            }
+            finished.wait()
         }
     }
 
@@ -199,34 +228,23 @@ enum DailyStudyReminder {
         enabled && [.authorized, .provisional, .ephemeral].contains(authorization)
     }
 
-    static func restoreIfNeeded(preferences: UserPreferencesInterface = UserDefaultsPreferences.shared) {
+    static func restoreIfNeeded(preferences: UserPreferencesInterface = UserDefaultsPreferences.shared,
+                                store: StudySnapshotStoring = StudySnapshotStore()) {
         guard preferences.isNotificationEnabled else {
             cancel()
             return
         }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
-            preferences.notificationAuthorizationStatus = settings.authorizationStatus
-            guard canSchedule(enabled: preferences.isNotificationEnabled,
-                              authorization: settings.authorizationStatus) else {
-                cancel()
-                return
-            }
-            center.getPendingNotificationRequests { requests in
-                DispatchQueue.main.async {
-                    guard canSchedule(enabled: preferences.isNotificationEnabled,
-                                      authorization: preferences.notificationAuthorizationStatus) else {
-                        cancel()
-                        return
-                    }
-                    let hour = preferences.reminderHour
-                    let soundEnabled = preferences.isSoundEnabled
-                    guard needsRescheduling(existing: requests.first(where: { $0.identifier == identifier }),
-                                            hour: hour, soundEnabled: soundEnabled) else { return }
-                    schedule(hour: hour, soundEnabled: soundEnabled) { error in
-                        if let error { NSLog("Could not restore daily study reminder: %@", error.localizedDescription) }
-                        if !preferences.isNotificationEnabled { cancel() }
-                    }
+            DispatchQueue.main.async {
+                preferences.notificationAuthorizationStatus = settings.authorizationStatus
+                guard preferences.isNotificationEnabled else { return }
+                guard canSchedule(enabled: true, authorization: settings.authorizationStatus) else {
+                    cancel()
+                    return
+                }
+                schedule(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled, snapshot: store.load()) { error in
+                    if let error { NSLog("Could not restore daily study reminder: %@", error.localizedDescription) }
                 }
             }
         }

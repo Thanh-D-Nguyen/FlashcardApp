@@ -25,7 +25,21 @@ extension TodayInteractorInterface {
     func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? { nil }
 }
 
-final class TodayInteractor: TodayInteractorInterface {
+/// What the widget, the App Intents and the daily reminder state about the learner's study, from the same plan Today shows.
+struct StudyOverview: Equatable {
+    let counts: DueCounts
+    /// Answers saved today.
+    let reviewedToday: Int
+    let lastStudyDate: Date?
+    /// Today's plan says the due cards were studied (the Day Journey counts that as the review station done).
+    let reviewDoneToday: Bool
+}
+
+protocol StudyOverviewProviding: AnyObject {
+    func studyOverview(ownerKey: String, now: Date) throws -> StudyOverview
+}
+
+final class TodayInteractor: TodayInteractorInterface, StudyOverviewProviding {
     private let decks: DeskRepositoryInterface
     private let schedules: ReviewScheduleStoreInterface
     private let lessonProgress: LessonProgressStoreInterface
@@ -63,6 +77,35 @@ final class TodayInteractor: TodayInteractorInterface {
                                  attemptsToday: schedules.attempts(ownerKey: ownerKey, answeredSince: startOfDay).filter { $0.answeredAt < endOfDay },
                                  budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
                                  now: now, dueBefore: endOfDay)
+    }
+
+    /// Due counts for today and the end of tomorrow, by the planner's own rules. With several decks and none chosen (Today asks the learner
+    /// to choose) every deck is counted, so a widget never shows zero while cards are due.
+    func studyOverview(ownerKey: String, now: Date) throws -> StudyOverview {
+        let todayDecks = decks.getAll().map(Self.todayDeck(from:))
+        try schedules.ensureSchedules(ownerKey: ownerKey)
+        let startOfDay = calendar.startOfDay(for: now)
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
+        let endOfTomorrow = calendar.date(byAdding: .day, value: 2, to: startOfDay) ?? startOfDay.addingTimeInterval(2 * 86_400)
+        let all = schedules.schedules(ownerKey: ownerKey)
+        let attemptsToday = schedules.attempts(ownerKey: ownerKey, answeredSince: startOfDay).filter { $0.answeredAt < endOfToday }
+        let selected = preferences.selectedDeckID(ownerKey: ownerKey)
+        let studyable = todayDecks.filter { !$0.cards.isEmpty }
+        let choices: [String?] = (studyable.contains { $0.id == selected } || studyable.count == 1) ? [selected] : studyable.map(\.id)
+        func plans(before horizon: Date) -> [TodayPlan] {
+            choices.map { choice in
+                TodayPlanner.plan(decks: todayDecks, selectedDeckID: choice, mode: studyPreferences.mode, schedules: all,
+                                  attemptsToday: attemptsToday, budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
+                                  now: now, dueBefore: horizon)
+            }
+        }
+        let today = plans(before: endOfToday)
+        let tomorrow = plans(before: endOfTomorrow)
+        return StudyOverview(
+            counts: DueCounts(byEndOfToday: today.map(\.dueCount).reduce(0, +), byEndOfTomorrow: tomorrow.map(\.dueCount).reduce(0, +)),
+            reviewedToday: today.map(\.progress.saved).reduce(0, +),
+            lastStudyDate: all.map(\.state.lastReview).max(),
+            reviewDoneToday: today.contains { $0.kind == .doneToday } && today.allSatisfy { $0.dueCount == 0 })
     }
 
     func deckChoices() -> [TodayDeckChoice] {

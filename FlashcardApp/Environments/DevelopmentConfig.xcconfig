@@ -2,6 +2,7 @@
 APP_ENVIRONMENT = local
 PRODUCT_DISPLAY_NAME = Flashcard Local
 PRODUCT_BUNDLE_IDENTIFIER = com.ds.FlashcardApp.dev
+APP_GROUP_IDENTIFIER = group.com.ds.FlashcardApp.dev
 PRODUCT_BASE_URL = http:/$()/localhost:18081/api
 // Official Google sample IDs; safe to exercise ad rendering on development builds.
 ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511

@@ -239,6 +239,19 @@ struct DayJourneyInput {
 }
 
 enum DayJourneyAssembler {
+    private static func isWeekend(_ date: Date, calendar: Calendar) -> Bool {
+        let weekday = calendar.component(.weekday, from: date)
+        return weekday == 1 || weekday == 7
+    }
+
+    static func snapshotStations(on date: Date, calendar: Calendar, completed: Set<DayStationID>) -> [StudySnapshot.Station] {
+        let weekend = isWeekend(date, calendar: calendar)
+        return DayStationID.allCases.map {
+            StudySnapshot.Station(id: $0.rawValue, name: $0.localizedName(isWeekend: weekend),
+                                  startMinute: $0.startMinute, isDone: completed.contains($0))
+        }
+    }
+
     static func currentStationID(at date: Date, calendar: Calendar, completed: Set<DayStationID> = []) -> DayStationID {
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
@@ -282,7 +295,7 @@ enum DayJourneyAssembler {
     static func assemble(_ input: DayJourneyInput) -> DayJourneyState {
         let cal = input.calendar, daypart = Daypart.from(date: input.now, calendar: cal)
         let comps = cal.dateComponents([.year, .month, .day, .weekday], from: input.now)
-        let weekdayNum = comps.weekday ?? 2, isWeekend = weekdayNum == 1 || weekdayNum == 7
+        let weekdayNum = comps.weekday ?? 2, isWeekend = Self.isWeekend(input.now, calendar: cal)
         let month = comps.month ?? 12, day = comps.day ?? 1, year = comps.year ?? 2026
 
         var completed = input.storedCompleted
@@ -370,10 +383,11 @@ enum DayJourneyAssembler {
             }
         case .workPM:
             if let deckID, let plan = input.plan {
-                let m = plan.estimatedMinutes ?? 3
+                let practiceCount = activeCards.isEmpty ? plan.cardCount : activeCards.count
+                let m = plan.estimatedMinutes ?? TodayBudget.estimatedMinutes(forItems: practiceCount)
                 let g = plan.dueCount > 0
-                    ? String.localizedStringWithFormat(t("%1$lld min · %2$lld FSRS cards due"), m, sessionCards.count)
-                    : String.localizedStringWithFormat(t("%1$lld min · Practise %2$lld cards"), m, max(activeCards.count, 5))
+                    ? String.localizedStringWithFormat(t("%1$lld min · %2$lld FSRS cards due"), m, plan.dueCount)
+                    : String.localizedStringWithFormat(t("%1$lld min · Practise %2$lld cards"), m, practiceCount)
                 let s = plan.deckName ?? t(plan.dueCount > 0 ? "Main spaced-repetition session" : "Keep your deck fresh")
                 (mins, goal, sub, cta, src, act) = (m, g, s, t(plan.dueCount > 0 ? "Start review" : "Practise this deck"), .realmFSRS, .study(deckID: deckID, cardIDs: activeCards.isEmpty ? nil : activeCards))
             } else {

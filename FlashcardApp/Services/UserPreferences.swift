@@ -64,7 +64,7 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
     var reminderHour: Int {
         get {
             guard let stored = defaults.object(forKey: Keys.reminderHour) as? Int,
-                  (0..<24).contains(stored) else { return 20 }
+                  (0..<24).contains(stored) else { return 19 }
             return stored
         }
         set { if (0..<24).contains(newValue) { defaults.set(newValue, forKey: Keys.reminderHour) } }

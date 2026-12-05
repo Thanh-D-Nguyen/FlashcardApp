@@ -74,18 +74,22 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(app.tables.firstMatch.waitForExistence(timeout: 5))
     }
 
-    func testReminderTapOpensCardsReviewOnColdStart() {
+    func testReminderTapStartsDueStudyOnColdStart() {
         let app = makeApp()
-        app.launchArguments += ["-OpenStudyReminder", "-disableAds"]
+        app.launchArguments += ["-OpenStudyReminder", "-SeedCardsFixture", "-SeedDueReviewFixture", "-disableAds"]
         app.launch()
 
-        let cards = app.tabBars.buttons["tab_cards"]
-        XCTAssertTrue(cards.waitForExistence(timeout: 40))
-        XCTAssertTrue(cards.isSelected)
-        XCTAssertTrue(app.tables["deck_library"].waitForExistence(timeout: 10))
-        let reviewScope = app.buttons.matching(identifier: "cards_scope_review").firstMatch
-        XCTAssertTrue(reviewScope.waitForExistence(timeout: 10))
-        XCTAssertTrue(reviewScope.isSelected, "The reminder must select the Review section regardless of language or login state")
+        XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 40))
+    }
+
+    func testDictionaryLinkOpensSearchOnColdStart() {
+        let app = makeApp()
+        app.launchArguments += ["-OpenDeepLink", "kiokoto://dictionary/search?q=%E6%B0%B4", "-disableAds"]
+        app.launch()
+
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].isSelected)
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "水")
     }
 
     /// K-08: the often-missed list opens from "My decks" and, with no answers recorded, says so instead of showing an empty table.

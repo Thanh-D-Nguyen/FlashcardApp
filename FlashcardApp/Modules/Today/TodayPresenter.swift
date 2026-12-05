@@ -167,6 +167,12 @@ protocol TodayPresenterInterface: AnyObject {
     func startDayStation(_ id: DayStationID)
     func completeDayStation(_ id: DayStationID)
     func selectOnboardingLevel(_ level: String)
+    /// A widget, App Intent, link or the daily reminder asked to start today's due review.
+    func startDueReview()
+}
+
+extension TodayPresenterInterface {
+    func startDueReview() {}
 }
 
 final class TodayPresenter {
@@ -274,6 +280,7 @@ final class TodayPresenter {
                 if didComplete {
                     dayJourneyStore.markCompleted(pending.id, ownerKey: owner, on: date, calendar: cal)
                     justCompletedStationID = pending.id
+                    StudySnapshotRefresher.shared.scheduleRefresh()
                 }
             }
             publish(Self.makeState(plan))
@@ -326,7 +333,7 @@ final class TodayPresenter {
             selectedStationID = nil
         }
         lastCurrentStationID = currentStationNow
-        state.dayJourney = DayJourneyAssembler.assemble(DayJourneyInput(
+        state.dayJourney = state.phase == .failed ? nil : DayJourneyAssembler.assemble(DayJourneyInput(
             now: date,
             calendar: cal,
             language: language(),
@@ -505,7 +512,10 @@ final class TodayPresenter {
 }
 
 extension TodayPresenter: TodayPresenterInterface {
-    func viewWillAppear() { reload() }
+    func viewWillAppear() {
+        reload()
+        StudySnapshotRefresher.shared.scheduleRefresh()
+    }
 
     func refresh() { reload() }
 
@@ -521,11 +531,30 @@ extension TodayPresenter: TodayPresenterInterface {
         }
     }
 
-    func changeDeck() {
-        wireframe.showDeckChooser(interactor.deckChoices(), selectedID: plan?.deckID) { [weak self] id in
+    /// Reads the plan again (the app may have been away since Today last loaded), then starts the due session. With several decks and none
+    /// chosen the learner is asked which deck; with nothing due Today simply stays on screen.
+    func startDueReview() {
+        reload()
+        guard let plan else { return }
+        switch plan.kind {
+        case .due, .returning:
+            guard let deckID = plan.deckID else { return }
+            wireframe.showStudy(deckId: deckID, cardIDs: plan.sessionCardIDs)
+        case .chooseDeck:
+            chooseDeck(interactor.deckChoices().filter { $0.cardCount > 0 }) { [weak self] in self?.startDueReview() }
+        case .noDeck, .practice, .nothingDue, .doneToday:
+            break
+        }
+    }
+
+    func changeDeck() { chooseDeck(interactor.deckChoices()) { [weak self] in self?.reload() } }
+
+    private func chooseDeck(_ choices: [TodayDeckChoice], then selection: @escaping () -> Void) {
+        wireframe.showDeckChooser(choices, selectedID: plan?.deckID) { [weak self] id in
             guard let self else { return }
             self.interactor.selectDeck(id: id, ownerKey: self.ownerKey())
-            self.reload()
+            selection()
+            StudySnapshotRefresher.shared.scheduleRefresh()
         }
     }
 
@@ -710,6 +739,7 @@ extension TodayPresenter: TodayPresenterInterface {
         let date = now()
         let cal = calendar()
         dayJourneyStore.markCompleted(id, ownerKey: owner, on: date, calendar: cal)
+        StudySnapshotRefresher.shared.scheduleRefresh()
         justCompletedStationID = id
         if let current = state { publish(current) }
     }
