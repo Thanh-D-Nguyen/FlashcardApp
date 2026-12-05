@@ -8,6 +8,28 @@
 
 import Foundation
 
+/// The local study day shared by Day Journey and its completion sources.
+enum TodayBusinessDay {
+    static let startHour = 4
+
+    /// The calendar date shown on the Date Line and used in persisted keys.
+    static func date(for instant: Date, calendar: Calendar) -> Date {
+        let midnight = calendar.startOfDay(for: instant)
+        guard calendar.component(.hour, from: instant) < startHour else { return midnight }
+        let previous = calendar.date(byAdding: .day, value: -1, to: midnight) ?? midnight
+        return calendar.startOfDay(for: previous)
+    }
+
+    static func range(containing instant: Date, calendar: Calendar) -> Range<Date> {
+        let day = date(for: instant, calendar: calendar)
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
+        func boundary(on date: Date) -> Date {
+            calendar.date(bySettingHour: startHour, minute: 0, second: 0, of: date) ?? date
+        }
+        return boundary(on: day)..<boundary(on: nextDay)
+    }
+}
+
 /// A card as Today sees it: its identity and the wording (`StudyCard.contentVersion`) its schedule must match.
 struct TodayCard: Equatable {
     let id: String
@@ -123,7 +145,7 @@ enum TodayPlanner {
         // Only schedules of the wording each card has now, made by this algorithm, count at all.
         let current = schedules.filter { versions[$0.cardID] == $0.state.contentVersion && $0.state.algorithm == FSRSParameters.algorithm }
         let forSkill = current.filter { $0.skill == skill }
-        // Due by the learner's calendar day when a horizon is given (the end of today); otherwise at this very instant.
+        // Due before the supplied end of day, or at this instant when no horizon is given.
         let isDue: (ReviewSchedule) -> Bool = { schedule in dueBefore.map { schedule.state.due < $0 } ?? scheduler.isDue(schedule.state, at: now) }
         let due = forSkill.filter(isDue)
             .sorted { ($0.state.due, $0.cardID) < ($1.state.due, $1.cardID) }

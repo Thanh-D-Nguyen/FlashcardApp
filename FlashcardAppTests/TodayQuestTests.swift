@@ -212,7 +212,7 @@ final class TodayQuestTests: XCTestCase {
         XCTAssertEqual(item.detail, [sessionCards, estimate, waiting].joined(separator: " · "))
     }
 
-    func test_questCompletionResetsAcrossMidnightIntoNewCalendarDayInPresenter() throws {
+    func test_questCompletionSurvivesMidnightAndResetsAtFourInPresenter() throws {
         let previousRealm = RealmService.shared.realm
         RealmService.shared.realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: UUID().uuidString, objectTypes: RealmService.storedTypes))
         defer { RealmService.shared.realm = previousRealm }
@@ -246,14 +246,23 @@ final class TodayQuestTests: XCTestCase {
 
         XCTAssertEqual(view.last?.quest?.completedCount, 3)
         XCTAssertEqual(view.last?.quest?.isAllDone, true)
+        let previousJourney = try XCTUnwrap(view.last?.dayJourney)
 
-        // Advance past midnight into the next local calendar day
-        currentNow = calendar.startOfDay(for: day).addingTimeInterval(24 * 3600 + 60)
+        let midnight = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)))
+        currentNow = midnight.addingTimeInterval(5 * 60)
+        presenter.refresh()
+        XCTAssertEqual(view.last?.quest?.items.map(\.isDone), [true, true, true])
+        XCTAssertEqual(view.last?.dayJourney?.dateLine, previousJourney.dateLine)
+        XCTAssertEqual(view.last?.dayJourney?.dailyXP, 55)
+
+        currentNow = try XCTUnwrap(calendar.date(bySettingHour: 4, minute: 0, second: 0, of: midnight))
         interactor.result = duePlan(due: 4, minutes: 2)
         presenter.refresh()
 
         XCTAssertEqual(view.last?.quest?.completedCount, 0, "All date-stamped quest completions must reset on the new day")
         XCTAssertEqual(view.last?.quest?.items.map(\.isDone), [false, false, false])
+        XCTAssertNotEqual(view.last?.dayJourney?.dateLine, previousJourney.dateLine)
+        XCTAssertEqual(view.last?.dayJourney?.dailyXP, 0)
     }
 
     func test_questRowTitlesNeverClipVerticallyAtAccessibilityXXL() throws {

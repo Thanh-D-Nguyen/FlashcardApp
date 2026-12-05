@@ -201,22 +201,29 @@ protocol DayJourneyStoreInterface: AnyObject {
 
 final class UserDefaultsDayJourneyStore: DayJourneyStoreInterface {
     static let shared = UserDefaultsDayJourneyStore()
+    private static let morningPracticeStamp = "workAM:practice"
     private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     private func doneKey(_ owner: String, _ date: Date, _ cal: Calendar) -> String {
-        "com.flashcardapp.today.dayjourney.done.\(owner).\(AccountStreak.dayKey(DayJourneyAssembler.logicalJourneyDay(for: date, calendar: cal), calendar: cal))"
+        "com.flashcardapp.today.dayjourney.done.\(owner).\(AccountStreak.dayKey(TodayBusinessDay.date(for: date, calendar: cal), calendar: cal))"
     }
     private func levelKey(_ owner: String) -> String { "com.flashcardapp.today.dayjourney.level.\(owner)" }
 
     func completedStations(ownerKey: String, on date: Date, calendar: Calendar) -> Set<DayStationID> {
-        Set((defaults.stringArray(forKey: doneKey(ownerKey, date, calendar)) ?? []).compactMap(DayStationID.init(rawValue:)))
+        let stamps = defaults.stringArray(forKey: doneKey(ownerKey, date, calendar)) ?? []
+        return Set(stamps.compactMap { stamp in
+            // The old morning stamp could be set without completing the lesson.
+            if stamp == DayStationID.workAM.rawValue { return nil }
+            return stamp == Self.morningPracticeStamp ? .workAM : DayStationID(rawValue: stamp)
+        })
     }
 
     func markCompleted(_ station: DayStationID, ownerKey: String, on date: Date, calendar: Calendar) {
         let key = doneKey(ownerKey, date, calendar)
         var raw = defaults.stringArray(forKey: key) ?? []
-        if !raw.contains(station.rawValue) { raw.append(station.rawValue); defaults.set(raw, forKey: key) }
+        let stamp = station == .workAM ? Self.morningPracticeStamp : station.rawValue
+        if !raw.contains(stamp) { raw.append(stamp); defaults.set(raw, forKey: key) }
     }
 
     func selectedOnboardingLevel(ownerKey: String) -> String? {
@@ -253,17 +260,10 @@ struct DayJourneyInput {
 }
 
 enum DayJourneyAssembler {
-    static func logicalJourneyDay(for date: Date, calendar: Calendar) -> Date {
-        let start = calendar.startOfDay(for: date)
-        guard calendar.component(.hour, from: date) < 4 else { return start }
-        // Move by calendar day so a daylight-saving change does not shift the 04:00 wall-clock boundary.
-        return calendar.date(byAdding: .day, value: -1, to: start).map { calendar.startOfDay(for: $0) } ?? start
-    }
-
     static func currentStationID(at date: Date, calendar: Calendar, completed: Set<DayStationID> = []) -> DayStationID {
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        if m < 240 { return .windDown }
+        if m < TodayBusinessDay.startHour * 60 { return .windDown }
         if m < 360 { return .wake }
         if m >= 420 && m < 510 { return (completed.contains(.wake) || m >= 450) ? .commute : .wake }
         return DayStationID.allCases.first { m >= $0.startMinute && m < $0.endMinute } ?? .windDown
@@ -275,7 +275,7 @@ enum DayJourneyAssembler {
         if station == current { return .current }
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        if m < 240 || m >= station.endMinute { return .missed }
+        if m < TodayBusinessDay.startHour * 60 || m >= station.endMinute { return .missed }
         return .upcoming
     }
 
@@ -300,7 +300,7 @@ enum DayJourneyAssembler {
 
     static func assemble(_ input: DayJourneyInput) -> DayJourneyState {
         let cal = input.calendar, daypart = Daypart.from(date: input.now, calendar: cal)
-        let dayDate = logicalJourneyDay(for: input.now, calendar: cal)
+        let dayDate = TodayBusinessDay.date(for: input.now, calendar: cal)
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = cal.timeZone
         let comps = gregorian.dateComponents([.year, .month, .day, .weekday], from: dayDate)
@@ -310,9 +310,8 @@ enum DayJourneyAssembler {
         let isNonWorkday = isWeekend || holidayName != nil
 
         var completed = input.storedCompleted
-        // Shared stations use the same evidence as Quest, including when a previous build stored a manual stamp.
+        // The main review and Radar use Quest evidence even if an earlier build stored a manual stamp.
         completed.remove(.workPM)
-        if input.lessonSlot != nil { completed.remove(.workAM) }
         if input.radar != nil { completed.remove(.evening) }
         if input.plan?.kind == .doneToday { completed.insert(.workPM) }
         if input.lessonCompletedToday { completed.insert(.workAM) }
@@ -527,7 +526,11 @@ enum DayJourneyAssembler {
         if let streak, streak.days > 0, !streak.countsToday {
             return (headline, String.localizedStringWithFormat(t("Keep your %lld-day streak alive tonight"), streak.days))
         }
-        return (headline, t("Complete a 2-minute station before sleep"))
+        let hasShortStation = stations.contains { station in
+            guard station.status != .done, let minutes = station.estimatedMinutes else { return false }
+            return (1...2).contains(minutes)
+        }
+        return (headline, hasShortStation ? t("Complete a 2-minute station before sleep") : t("Complete a station before sleep"))
     }
 }
 

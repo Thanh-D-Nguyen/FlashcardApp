@@ -28752,6 +28752,29 @@
         }
       }
     },
+    "Complete a station before sleep": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete a station before sleep"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoàn thành một trạm trước khi ngủ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "寝る前にもう1つのステーションを完了しましょう"
+          }
+        }
+      }
+    },
     "DAY LINE · A DAY IN JAPAN": {
       "extractionState": "manual",
       "localizations": {

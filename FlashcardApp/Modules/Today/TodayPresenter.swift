@@ -301,7 +301,7 @@ final class TodayPresenter {
             radarCompletedToday: radarCompletedToday
         )
         if state.phase == .loaded {
-            let journeyDay = DayJourneyAssembler.logicalJourneyDay(for: date, calendar: cal)
+            let journeyDay = TodayBusinessDay.date(for: date, calendar: cal)
             let sameJourney = lastJourneyDay == journeyDay && lastJourneyOwner == owner
             if !sameJourney { selectedStationID = nil }
             let storedCompleted = dayJourneyStore.completedStations(ownerKey: owner, on: date, calendar: cal)
@@ -684,8 +684,7 @@ extension TodayPresenter: TodayPresenterInterface {
             openLifeCard(id: cardID, onPracticeCompleted: markCompleted)
         case .openBundledLesson(let stationID):
             let lesson = DayJourneyPhraseBook.lesson(for: stationID, now: now(), calendar: calendar())
-            let completion = id == .workAM && cachedLessonSlot != nil ? nil : markCompleted
-            wireframe.showLifeLesson(cityID: life?.cityID ?? LifeCity.defaultID, lesson: lesson, onPracticeCompleted: completion)
+            wireframe.showLifeLesson(cityID: life?.cityID ?? LifeCity.defaultID, lesson: lesson, onPracticeCompleted: markCompleted)
         case .openRadar:
             openRadar()
         case .openLevels:

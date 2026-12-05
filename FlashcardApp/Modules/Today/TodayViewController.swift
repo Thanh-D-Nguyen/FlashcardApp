@@ -27,6 +27,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     private let radarCard = TodayRadarCardView()
     private let toast = NoticeToastView()
     private var refreshObservers: [NSObjectProtocol] = []
+    private var businessDayTimer: Timer?
     private var adBanner: AdsBannerView?
 
     override func viewDidLoad() {
@@ -46,6 +47,8 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         presenter.viewWillDisappear()
         refreshObservers.forEach(NotificationCenter.default.removeObserver)
         refreshObservers = []
+        businessDayTimer?.invalidate()
+        businessDayTimer = nil
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -62,8 +65,24 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
                                           UIApplication.significantTimeChangeNotification, NSNotification.Name.NSSystemTimeZoneDidChange,
                                           SyncCoordinator.didSyncNotification]
         refreshObservers = names.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.presenter.refresh() }
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.presenter.refresh()
+                self?.scheduleBusinessDayRefresh()
+            }
         }
+        scheduleBusinessDayRefresh()
+    }
+
+    private func scheduleBusinessDayRefresh() {
+        businessDayTimer?.invalidate()
+        let nextBoundary = TodayBusinessDay.range(containing: Date(), calendar: .autoupdatingCurrent).upperBound
+        let timer = Timer(fire: nextBoundary, interval: 0, repeats: false) { [weak self] _ in
+            guard let self, !self.refreshObservers.isEmpty else { return }
+            self.presenter.refresh()
+            self.scheduleBusinessDayRefresh()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        businessDayTimer = timer
     }
 
     func subscribe() {}

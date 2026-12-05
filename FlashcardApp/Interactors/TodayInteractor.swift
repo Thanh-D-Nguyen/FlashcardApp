@@ -52,19 +52,16 @@ final class TodayInteractor: TodayInteractorInterface {
         // Schedules are derived from the saved attempts; make sure they exist before reading them (a store that came from a
         // version before schedules, or from another algorithm).
         try schedules.ensureSchedules(ownerKey: ownerKey)
-        // "Today" is the learner's local calendar day, not the last 24 hours.
-        let startOfDay = calendar.startOfDay(for: now)
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
-        let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? startOfDay
+        let day = TodayBusinessDay.range(containing: now, calendar: calendar)
+        let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? day.lowerBound
         let attempts = schedules.attempts(ownerKey: ownerKey, answeredSince: recent)
         return TodayPlanner.plan(decks: todayDecks,
                                  selectedDeckID: preferences.selectedDeckID(ownerKey: ownerKey),
                                  mode: studyPreferences.mode,
                                  schedules: schedules.schedules(ownerKey: ownerKey),
-                                 // Answers stamped later than today (a clock that was set forward) are not today's.
-                                 attemptsToday: attempts.filter { $0.answeredAt >= startOfDay && $0.answeredAt < endOfDay },
+                                 attemptsToday: attempts.filter { day.contains($0.answeredAt) && $0.answeredAt <= now },
                                  budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
-                                 now: now, dueBefore: endOfDay, recentAttempts: attempts)
+                                 now: now, dueBefore: day.upperBound, recentAttempts: attempts)
     }
 
     func deckChoices() -> [TodayDeckChoice] {

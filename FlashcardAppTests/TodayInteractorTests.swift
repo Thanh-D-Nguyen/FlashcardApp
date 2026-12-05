@@ -121,14 +121,22 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertEqual(try plan().kind, .practice)
     }
 
-    func test_todaysProgressIsCountedFromTheLearnersLocalDayNotTheLast24Hours() throws {
+    func test_todaysProgressIsCountedFromFourAMNotTheLast24Hours() throws {
         try addDeck("d", cards: 3)
-        // now = 12:00 on the 15th in Tokyo; the local day began at 00:00 on the 15th.
-        let startOfDay = calendar.startOfDay(for: now)
-        try answer("d", 1, .correct, at: startOfDay.addingTimeInterval(-60))      // 23:59 yesterday
-        try answer("d", 2, .correct, at: startOfDay)                               // 00:00 today
-        try answer("d", 3, .incorrect, at: now.addingTimeInterval(-3_600))
+        let midnight = calendar.startOfDay(for: now)
+        let boundary = try XCTUnwrap(calendar.date(bySettingHour: 4, minute: 0, second: 0, of: midnight))
+        try answer("d", 1, .correct, at: midnight.addingTimeInterval(-60))
+        try answer("d", 2, .correct, at: midnight)
         study.mode = .quiz
+        for time in [midnight.addingTimeInterval(-1), boundary.addingTimeInterval(-1)] {
+            let overnight = try self.plan(at: time)
+            XCTAssertEqual(overnight.kind, .doneToday)
+            XCTAssertEqual(overnight.progress.saved, time < midnight ? 1 : 2)
+        }
+        XCTAssertEqual(try self.plan(at: boundary).progress.saved, 0)
+
+        try answer("d", 2, .correct, at: boundary)
+        try answer("d", 3, .incorrect, at: now.addingTimeInterval(-3_600))
         let plan = try plan(at: now.addingTimeInterval(day * 400))                 // far later: nothing today at all
         XCTAssertEqual(plan.progress.saved, 0)
 

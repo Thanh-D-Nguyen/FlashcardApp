@@ -43,7 +43,7 @@ final class UserDefaultsTodayQuestCompletionStore: TodayQuestCompletionStoreInte
     }
 
     private func storageKey(ownerKey: String, on date: Date, calendar: Calendar) -> String {
-        let day = AccountStreak.dayKey(date, calendar: calendar)
+        let day = AccountStreak.dayKey(TodayBusinessDay.date(for: date, calendar: calendar), calendar: calendar)
         return "com.flashcardapp.today.quest.radar.\(ownerKey).\(day)"
     }
 

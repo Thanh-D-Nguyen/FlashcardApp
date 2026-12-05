@@ -289,6 +289,30 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertEqual(view.last?.quest?.items.first?.isDone, true)
     }
 
+    func test_suggestedMorningPhraseLessonStampsAfterPracticeWithALessonSlot() throws {
+        for slot: TodayLessonSlot in [.start, .finishedOpened(completed: 1)] {
+            let wireframe = StubWireframe()
+            let view = StubView()
+            let clock = FixedDaypartProvider(date: date(hour: 10, minute: 30), calendar: calendar)
+            let owner = UUID().uuidString
+            let lessons = JourneyLessons(unfinishedSlot: slot)
+            let presenter = TodayPresenter(interactor: StubInteractor(), wireframe: wireframe, ownerKey: { owner },
+                                           daypartProvider: clock, lessons: lessons, dayJourneyStore: store)
+            presenter.view = view
+            presenter.viewWillAppear()
+            presenter.startDayStation(.workAM)
+            XCTAssertEqual(wireframe.lifeLessonsOpened.count, 1)
+            presenter.viewWillAppear()
+            XCTAssertEqual(view.last?.dayJourney?.focusedStation.status, .current)
+
+            let complete = try XCTUnwrap(wireframe.practiceCompleted)
+            complete()
+            presenter.viewWillAppear()
+            XCTAssertEqual(view.last?.dayJourney?.focusedStation.status, .done)
+            XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .workAM)
+        }
+    }
+
     func test_afternoonShowsBacklogAndOpensChooserWhenNeeded() {
         let interactor = StubInteractor()
         interactor.result = TodayPlan(kind: .chooseDeck)
@@ -698,8 +722,14 @@ private final class StubInteractor: TodayInteractorInterface {
 
 private final class JourneyLessons: TodayLessonSlotProviding {
     var completed = false
+    let unfinishedSlot: TodayLessonSlot
+
+    init(unfinishedSlot: TodayLessonSlot = .continueLesson(slug: "lesson", title: "N5", levelCode: "J5", answered: 1, total: 2)) {
+        self.unfinishedSlot = unfinishedSlot
+    }
+
     func slot(ownerKey: String) -> TodayLessonSlot {
-        completed ? .finishedOpened(completed: 1) : .continueLesson(slug: "lesson", title: "N5", levelCode: "J5", answered: 1, total: 2)
+        completed ? .finishedOpened(completed: 1) : unfinishedSlot
     }
     func completedToday(ownerKey: String, now: Date, calendar: Calendar) -> Bool { completed }
 }
