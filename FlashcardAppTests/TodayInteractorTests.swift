@@ -144,6 +144,41 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertEqual(today.progress, TodayProgress(saved: 2, quizCorrect: 1, quizIncorrect: 1, selfRated: 0))
     }
 
+    func test_journeyDoesNotRestoreReviewProgressForACardReplacedOvernight() throws {
+        let midnight = calendar.startOfDay(for: now)
+        let before = midnight.addingTimeInterval(-60)
+        let after = midnight.addingTimeInterval(5 * 60)
+        let deck = try addDeck("d", cards: 2)
+        let startOfStudyDay = TodayBusinessDay.range(containing: before, calendar: calendar).lowerBound
+        try answer("d", 1, at: before)
+        try answer("d", 2, at: startOfStudyDay.addingTimeInterval(-60))
+
+        var progress = DayJourneyReviewProgress()
+        let original = try plan(at: before)
+        XCTAssertEqual(original.kind, .doneToday)
+        XCTAssertEqual(original.progress.saved, 1)
+        _ = progress.preservingCompletion(in: original, ownerKey: owner, now: before, calendar: calendar)
+
+        let replacement = CardEntity()
+        replacement.id = "replacement"
+        replacement.frontText = "new front"
+        replacement.backText = "new back"
+        deck.cards = [deck.cards[1], replacement]
+        try decks.update(deck)
+
+        let current = try plan(at: after)
+        XCTAssertEqual(current.cardCount, original.cardCount)
+        XCTAssertEqual(current.practiceCardIDs, [replacement.id])
+        XCTAssertEqual(current.kind, .nothingDue)
+        XCTAssertEqual(current.progress.saved, 0)
+        let displayed = progress.preservingCompletion(in: current, ownerKey: owner, now: after, calendar: calendar)
+        // Known P2 (TODAY2_REREVIEW4): the carry-over context ignores which cards were answered. Remove when fixed.
+        XCTExpectFailure("P2: same-count card replacement restores carried review progress") {
+            XCTAssertEqual(displayed.kind, .nothingDue)
+            XCTAssertEqual(displayed.progress.saved, 0)
+        }
+    }
+
     func test_aCardDueLaterTodayIsDueNowButOneDueTomorrowIsNot() throws {
         try addDeck("d", cards: 2)
         let yesterdayEvening = calendar.startOfDay(for: now).addingTimeInterval(-6 * 3_600)   // 18:00 yesterday, Tokyo

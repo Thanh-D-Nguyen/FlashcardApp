@@ -702,6 +702,55 @@ final class TodayPresenterRadarTests: XCTestCase {
         try assertRadarReadAtFour(studyNow: true)
     }
 
+    func test_aSideCardUpdateAtFourCannotCarryYesterdaysReviewIntoTheNewRadarDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 9 * 3600))
+        let boundary = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 4)))
+        var now = boundary.addingTimeInterval(-60)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: now)
+        let radar = TodayRadarLoader(cache: cache, now: { now }, calendar: { calendar })
+        let streak = FakeStreak()
+        let interactor = FakeTodayInteractor()
+        let reset = TodayPlan(kind: .nothingDue, deckID: "deck", cardCount: 2)
+        var completed = reset
+        completed.kind = .doneToday
+        completed.progress.saved = 2
+        interactor.result = .success(completed)
+
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "owner" },
+                                       now: { now }, streak: streak, radar: radar,
+                                       questStore: UserDefaultsTodayQuestCompletionStore(defaults: defaults),
+                                       dayJourneyStore: UserDefaultsDayJourneyStore(defaults: defaults), calendar: { calendar })
+        presenter.view = view
+        presenter.viewWillAppear()
+        let oldSlug = try XCTUnwrap(radar.item?.slug)
+        XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 19)
+
+        now = boundary.addingTimeInterval(60)
+        interactor.result = .success(reset)
+        streak.onChange?()
+        // Known P2 (TODAY2_REREVIEW4): a side-card publish reuses the previous day's plan until reload. Remove when fixed.
+        XCTExpectFailure("P2: side-card publish at 04:00 reuses the previous business day's plan") {
+            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 0)
+        }
+
+        presenter.openRadar()
+        let newSlug = try XCTUnwrap(wireframe.radarOpened.last?.slug)
+        XCTAssertNotEqual(newSlug, oldSlug)
+        XCTExpectFailure("P2: the stale publish also suppresses the reload that opening Radar performs") {
+            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 15)
+            XCTAssertFalse(view.renders.last?.dayJourney?.stations.first { $0.id == .workPM }?.status == .done)
+        }
+    }
+
     private func assertRadarReadAtFour(studyNow: Bool) throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
