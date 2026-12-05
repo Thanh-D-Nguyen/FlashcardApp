@@ -152,6 +152,60 @@ final class TodayDayJourneyTests: XCTestCase {
         }
     }
 
+    func test_adversarial_officialHolidayCalendarHasNoMissingOrExtraDatesIn2026And2027() throws {
+        // Cabinet Office annual calendar: https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html
+        let expected: [Int: [Int: [Int]]] = [
+            2026: [1: [1, 12], 2: [11, 23], 3: [20], 4: [29], 5: [3, 4, 5, 6],
+                   7: [20], 8: [11], 9: [21, 22, 23], 10: [12], 11: [3, 23]],
+            2027: [1: [1, 11], 2: [11, 23], 3: [21, 22], 4: [29], 5: [3, 4, 5],
+                   7: [19], 8: [11], 9: [20, 23], 10: [11], 11: [3, 23]]
+        ]
+        for year in [2026, 2027] {
+            for month in 1...12 {
+                let first = date(year: year, month: month, day: 1, hour: 12, minute: 0)
+                let days = try XCTUnwrap(calendar.range(of: .day, in: .month, for: first))
+                let holidays = days.filter { day in
+                    let when = date(year: year, month: month, day: day, hour: 12, minute: 0)
+                    return JapaneseCalendar.holidayName(on: when, calendar: calendar) != nil
+                }
+                XCTAssertEqual(holidays, expected[year]?[month] ?? [], "\(year)-\(month)")
+            }
+        }
+    }
+
+    func test_adversarial_historicalOneOffHolidaysInCabinetOfficeCalendar() {
+        // Cabinet Office CSV also includes statutory one-off holidays.
+        let holidays = [(1959, 4, 10), (1989, 2, 24), (1990, 11, 12), (1993, 6, 9)]
+        for (year, month, day) in holidays {
+            let when = date(year: year, month: month, day: day, hour: 12, minute: 0)
+            XCTAssertNotNil(JapaneseCalendar.holidayName(on: when, calendar: calendar), "\(year)-\(month)-\(day)")
+        }
+    }
+
+    func test_adversarial_footerDoesNotPromiseTwoMinutesWhenOnlyLongerStationRemains() throws {
+        let plan = TodayPlan(kind: .nothingDue, deckID: "d1", deckName: "N4", cardCount: 30, skill: .selfRecall)
+        let completed = Set(DayStationID.allCases).subtracting([.workPM])
+        let journey = DayJourneyAssembler.assemble(makeInput(at: date(hour: 22, minute: 0), plan: plan, completed: completed))
+        let remaining = journey.stations.filter { $0.status != .done }
+        XCTAssertEqual(remaining.map(\.id), [.workPM])
+        XCTAssertGreaterThan(try XCTUnwrap(remaining.first?.estimatedMinutes), 2)
+        XCTAssertNotEqual(journey.footerHint, NSLocalizedString("Complete a 2-minute station before sleep", comment: ""))
+    }
+
+    func test_adversarial_midnightKeepsSharedReviewStampUntilJourneyDayEnds() {
+        var beforeMidnightPlan = TodayPlan(kind: .doneToday, deckID: "d1", deckName: "N4", cardCount: 2)
+        beforeMidnightPlan.progress = TodayProgress(saved: 2)
+        let before = DayJourneyAssembler.assemble(makeInput(at: date(hour: 23, minute: 55), plan: beforeMidnightPlan))
+
+        // At civil midnight the daily plan resets, although the displayed journey is still yesterday.
+        let afterMidnightPlan = TodayPlan(kind: .nothingDue, deckID: "d1", deckName: "N4", cardCount: 2)
+        let after = DayJourneyAssembler.assemble(makeInput(at: date(day: 4, hour: 0, minute: 5), plan: afterMidnightPlan))
+        XCTAssertEqual(after.dateLine, before.dateLine)
+        XCTAssertEqual(before.stations.first { $0.id == .workPM }?.status, .done)
+        XCTAssertEqual(after.stations.first { $0.id == .workPM }?.status, .done)
+        XCTAssertEqual(after.dailyXP, before.dailyXP)
+    }
+
     func test_sundayHolidayKeepsWeekendPresentationAndSubstituteShowsIdentity() {
         let sunday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 21, hour: 7, minute: 30)))
         let monday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 22, hour: 7, minute: 30)))
