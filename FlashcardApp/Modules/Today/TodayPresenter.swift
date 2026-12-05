@@ -132,6 +132,7 @@ extension TodayViewInterface {
 
 protocol TodayPresenterInterface: AnyObject {
     func viewWillAppear()
+    func viewWillDisappear()
     /// The screen is still open but the world moved on (the app came back to the foreground, the day changed).
     func refresh()
     func primaryAction()
@@ -165,7 +166,6 @@ protocol TodayPresenterInterface: AnyObject {
     func retryLife()
     func selectDayStation(_ id: DayStationID)
     func startDayStation(_ id: DayStationID)
-    func completeDayStation(_ id: DayStationID)
     func selectOnboardingLevel(_ level: String)
 }
 
@@ -189,6 +189,7 @@ final class TodayPresenter {
     private let language: () -> AppLanguage
     private let calendar: () -> Calendar
 
+    private var isVisible = false
     private var plan: TodayPlan?
     private var state: TodayViewState?
     private var cachedLessonSlot: TodayLessonSlot?
@@ -198,9 +199,8 @@ final class TodayPresenter {
     private var cachedWeakSkill: LearnerWeakSkill?
     private var selectedStationID: DayStationID?
     private var lastCurrentStationID: DayStationID?
-    private var pendingLaunchedStation: (id: DayStationID, savedBefore: Int, requiresCardSave: Bool)?
-    private var justCompletedStationID: DayStationID?
-    private var syncObserver: NSObjectProtocol?
+    private var lastJourneyDay: Date?
+    private var lastJourneyOwner: String?
 
     /// `life` is optional so that the review block can be exercised alone: without it Today shows no lesson offer.
     init(interactor: TodayInteractorInterface, wireframe: TodayWireframeInterface,
@@ -238,19 +238,11 @@ final class TodayPresenter {
         life?.onChange = { [weak self] in self?.lifeChanged() }
         streak?.onChange = { [weak self] in self?.lifeChanged() }
         radar?.onChange = { [weak self] in self?.lifeChanged() }
-        syncObserver = NotificationCenter.default.addObserver(forName: SyncCoordinator.didSyncNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.state != nil else { return }
-            self.reload()
-        }
-    }
-
-    deinit {
-        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
     }
 
     /// The life hub or the streak changed on their own: everything else on screen stays as it is.
     private func lifeChanged() {
-        guard let current = state else { return }
+        guard isVisible, let current = state else { return }
         publish(current)
     }
 
@@ -268,14 +260,6 @@ final class TodayPresenter {
         do {
             let plan = try interactor.plan(ownerKey: owner, now: date)
             self.plan = plan
-            if let pending = pendingLaunchedStation {
-                pendingLaunchedStation = nil
-                let didComplete = !pending.requiresCardSave || plan.progress.saved > pending.savedBefore
-                if didComplete {
-                    dayJourneyStore.markCompleted(pending.id, ownerKey: owner, on: date, calendar: cal)
-                    justCompletedStationID = pending.id
-                }
-            }
             publish(Self.makeState(plan))
             life?.refresh()
             streak?.refresh()
@@ -316,36 +300,32 @@ final class TodayPresenter {
             radar: radarItem,
             radarCompletedToday: radarCompletedToday
         )
-        let storedCompleted = dayJourneyStore.completedStations(ownerKey: owner, on: date, calendar: cal)
-        var effectiveCompleted = storedCompleted
-        if plan?.kind == .doneToday { effectiveCompleted.insert(.workPM) }
-        if lessonCompletedToday { effectiveCompleted.insert(.workAM) }
-        if radarCompletedToday { effectiveCompleted.insert(.evening) }
-        let currentStationNow = DayJourneyAssembler.currentStationID(at: date, calendar: cal, completed: effectiveCompleted)
-        if let last = lastCurrentStationID, last != currentStationNow {
-            selectedStationID = nil
+        if state.phase == .loaded {
+            let journeyDay = DayJourneyAssembler.logicalJourneyDay(for: date, calendar: cal)
+            let sameJourney = lastJourneyDay == journeyDay && lastJourneyOwner == owner
+            if !sameJourney { selectedStationID = nil }
+            let storedCompleted = dayJourneyStore.completedStations(ownerKey: owner, on: date, calendar: cal)
+            let currentStation = DayJourneyAssembler.currentStationID(at: date, calendar: cal, completed: storedCompleted)
+            if lastCurrentStationID != currentStation { selectedStationID = nil }
+            lastCurrentStationID = currentStation
+            var journey = DayJourneyAssembler.assemble(DayJourneyInput(
+                now: date, calendar: cal, language: language(), displayName: displayName(), plan: plan,
+                deckChoices: cachedDeckChoices, lessonSlot: lessonSlot, lessonCompletedToday: lessonCompletedToday,
+                radar: radarItem, radarCompletedToday: radarCompletedToday, lifeSection: life?.section,
+                streak: streak?.streak, onboardingLevel: dayJourneyStore.selectedOnboardingLevel(ownerKey: owner),
+                weakSkill: cachedWeakSkill, storedCompleted: storedCompleted, selectedStationID: selectedStationID,
+                justCompletedStationID: nil
+            ))
+            if sameJourney, let previous = self.state?.dayJourney {
+                let done = Set(previous.stations.filter { $0.status == .done }.map(\.id))
+                journey.justCompletedStationID = journey.stations.first { $0.status == .done && !done.contains($0.id) }?.id
+            }
+            lastJourneyDay = journeyDay
+            lastJourneyOwner = owner
+            state.dayJourney = journey
+        } else {
+            state.dayJourney = nil
         }
-        lastCurrentStationID = currentStationNow
-        state.dayJourney = DayJourneyAssembler.assemble(DayJourneyInput(
-            now: date,
-            calendar: cal,
-            language: language(),
-            displayName: displayName(),
-            plan: plan,
-            deckChoices: cachedDeckChoices,
-            lessonSlot: lessonSlot,
-            lessonCompletedToday: lessonCompletedToday,
-            radar: radarItem,
-            radarCompletedToday: radarCompletedToday,
-            lifeSection: life?.section,
-            streak: streak?.streak,
-            onboardingLevel: dayJourneyStore.selectedOnboardingLevel(ownerKey: owner),
-            weakSkill: cachedWeakSkill,
-            storedCompleted: storedCompleted,
-            selectedStationID: selectedStationID,
-            justCompletedStationID: justCompletedStationID
-        ))
-        justCompletedStationID = nil
         self.state = state
         view?.render(state)
     }
@@ -505,7 +485,12 @@ final class TodayPresenter {
 }
 
 extension TodayPresenter: TodayPresenterInterface {
-    func viewWillAppear() { reload() }
+    func viewWillAppear() {
+        isVisible = true
+        reload()
+    }
+
+    func viewWillDisappear() { isVisible = false }
 
     func refresh() { reload() }
 
@@ -618,11 +603,15 @@ extension TodayPresenter: TodayPresenterInterface {
     func retry() { reload() }
 
     func openLifeCard(id: String) {
+        openLifeCard(id: id, onPracticeCompleted: nil)
+    }
+
+    private func openLifeCard(id: String, onPracticeCompleted: (() -> Void)?) {
         guard let life, let card = state?.life?.cards.first(where: { $0.id == id }) else { return }
         switch card.status {
         case .ready:
             guard let lesson = life.lesson(forCard: id) else { return }
-            wireframe.showLifeLesson(cityID: life.cityID, lesson: lesson)
+            wireframe.showLifeLesson(cityID: life.cityID, lesson: lesson, onPracticeCompleted: onPracticeCompleted)
         case .needsLocation: life.requestLocation()
         case .locationDenied: wireframe.openAppSettings()
         case .failed: life.retry()
@@ -680,38 +669,32 @@ extension TodayPresenter: TodayPresenterInterface {
 
     func startDayStation(_ id: DayStationID) {
         guard let station = state?.dayJourney?.stations.first(where: { $0.id == id }) else { return }
-        let savedNow = plan?.progress.saved ?? 0
+        let owner = ownerKey()
+        let markCompleted = { [weak self] in
+            guard let self, self.ownerKey() == owner else { return }
+            self.dayJourneyStore.markCompleted(id, ownerKey: owner, on: self.now(), calendar: self.calendar())
+        }
         switch station.action {
         case .study(let deckID, let cardIDs):
-            pendingLaunchedStation = (id, savedNow, true)
-            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs)
+            // The main review station and Quest share the plan's completed-review state.
+            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs, onFirstSavedAttempt: id == .workPM ? nil : markCompleted)
         case .openLesson(let slug, let title):
-            pendingLaunchedStation = (id, savedNow, false)
             wireframe.showLesson(slug: slug, title: title)
         case .openLifeLesson(let cardID):
-            pendingLaunchedStation = (id, savedNow, false)
-            openLifeCard(id: cardID)
+            openLifeCard(id: cardID, onPracticeCompleted: markCompleted)
         case .openBundledLesson(let stationID):
-            pendingLaunchedStation = (id, savedNow, false)
             let lesson = DayJourneyPhraseBook.lesson(for: stationID, now: now(), calendar: calendar())
-            wireframe.showLifeLesson(cityID: life?.cityID ?? LifeCity.defaultID, lesson: lesson)
+            let completion = id == .workAM && cachedLessonSlot != nil ? nil : markCompleted
+            wireframe.showLifeLesson(cityID: life?.cityID ?? LifeCity.defaultID, lesson: lesson, onPracticeCompleted: completion)
         case .openRadar:
-            pendingLaunchedStation = (id, savedNow, false)
             openRadar()
         case .openLevels:
             wireframe.showLevels()
         case .createDeck:
             wireframe.showCreateDeck { [weak self] in self?.reload() }
+        case .chooseDeck:
+            changeDeck()
         }
-    }
-
-    func completeDayStation(_ id: DayStationID) {
-        let owner = ownerKey()
-        let date = now()
-        let cal = calendar()
-        dayJourneyStore.markCompleted(id, ownerKey: owner, on: date, calendar: cal)
-        justCompletedStationID = id
-        if let current = state { publish(current) }
     }
 
     func selectOnboardingLevel(_ level: String) {

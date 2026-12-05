@@ -85,13 +85,23 @@ enum DayStationID: String, Equatable, CaseIterable, Hashable {
     var startTimeText: String { String(format: "%02d:%02d", startMinute / 60, startMinute % 60) }
     var timeRangeText: String { String(format: "%02d:%02d–%02d:%02d", startMinute / 60, startMinute % 60, endMinute / 60, endMinute % 60) }
 
-    func localizedName(isWeekend: Bool) -> String {
+    func nonWorkdayNameKey() -> String? {
+        switch self {
+        case .commute: return "Outing"
+        case .workAM: return "Morning study"
+        case .workPM: return "Afternoon review"
+        default: return nil
+        }
+    }
+
+    func localizedName(isNonWorkday: Bool) -> String {
+        if isNonWorkday, let key = nonWorkdayNameKey() { return NSLocalizedString(key, comment: "") }
         switch self {
         case .wake:     return NSLocalizedString("Wake up", comment: "")
-        case .commute:  return NSLocalizedString(isWeekend ? "Weekend outing" : "Commute", comment: "")
-        case .workAM:   return NSLocalizedString(isWeekend ? "Morning study" : "Work & Study AM", comment: "")
+        case .commute:  return NSLocalizedString("Commute", comment: "")
+        case .workAM:   return NSLocalizedString("Work & Study AM", comment: "")
         case .lunch:    return NSLocalizedString("Lunch", comment: "")
-        case .workPM:   return NSLocalizedString(isWeekend ? "Afternoon review" : "Work & Study PM", comment: "")
+        case .workPM:   return NSLocalizedString("Work & Study PM", comment: "")
         case .shopping: return NSLocalizedString("Shopping", comment: "")
         case .evening:  return NSLocalizedString("Dinner & Home", comment: "")
         case .windDown: return NSLocalizedString("Wind-down", comment: "")
@@ -107,7 +117,7 @@ enum DayStationAction: Equatable {
     case openLesson(slug: String, title: String)
     case openLifeLesson(cardID: String)
     case openBundledLesson(DayStationID)
-    case openRadar, openLevels, createDeck
+    case openRadar, openLevels, createDeck, chooseDeck
 }
 
 enum LearnerWeakSkill: String, Equatable {
@@ -148,7 +158,7 @@ struct DayStationItem: Equatable {
     let status: DayStationStatus
     let japaneseTitle, railLabel, localizedTitle, timeRange, startTime, symbolName: String
     let microGoal, subtitle, ctaTitle: String
-    let estimatedMinutes: Int
+    let estimatedMinutes: Int?
     let recommendationTag: String?
     let source: DayStationSource
     let action: DayStationAction
@@ -159,6 +169,10 @@ struct DayJourneyState: Equatable {
 
     let daypart: Daypart
     let isWeekend: Bool
+    let isHoliday: Bool
+    let holidayName: String?
+
+    var showsHolidayIdentity: Bool { isHoliday && !isWeekend }
     let greetingJapanese, greetingLocalized, dateLine, seasonBadge, rhythmBadge: String
     let inferredLevel: String?
     let showsLevelOnboarding: Bool
@@ -169,7 +183,7 @@ struct DayJourneyState: Equatable {
     let streakDays: Int?
     let streakProtectedToday: Bool
     let footerHeadline, footerHint: String
-    let justCompletedStationID: DayStationID?
+    var justCompletedStationID: DayStationID?
 
     var focusedStation: DayStationItem {
         stations.first { $0.id == focusedStationID } ?? stations.first { $0.id == currentStationID } ?? stations[0]
@@ -191,7 +205,7 @@ final class UserDefaultsDayJourneyStore: DayJourneyStoreInterface {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     private func doneKey(_ owner: String, _ date: Date, _ cal: Calendar) -> String {
-        "com.flashcardapp.today.dayjourney.done.\(owner).\(AccountStreak.dayKey(date, calendar: cal))"
+        "com.flashcardapp.today.dayjourney.done.\(owner).\(AccountStreak.dayKey(DayJourneyAssembler.logicalJourneyDay(for: date, calendar: cal), calendar: cal))"
     }
     private func levelKey(_ owner: String) -> String { "com.flashcardapp.today.dayjourney.level.\(owner)" }
 
@@ -239,6 +253,13 @@ struct DayJourneyInput {
 }
 
 enum DayJourneyAssembler {
+    static func logicalJourneyDay(for date: Date, calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: date)
+        guard calendar.component(.hour, from: date) < 4 else { return start }
+        // Move by calendar day so a daylight-saving change does not shift the 04:00 wall-clock boundary.
+        return calendar.date(byAdding: .day, value: -1, to: start).map { calendar.startOfDay(for: $0) } ?? start
+    }
+
     static func currentStationID(at date: Date, calendar: Calendar, completed: Set<DayStationID> = []) -> DayStationID {
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
@@ -254,9 +275,7 @@ enum DayJourneyAssembler {
         if station == current { return .current }
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-        let all = DayStationID.allCases
-        let idx = all.firstIndex(of: station) ?? 0, curIdx = all.firstIndex(of: current) ?? 0
-        if (m >= 240 && (m >= station.endMinute || idx < curIdx)) || (m < 240 && idx < curIdx) { return .missed }
+        if m < 240 || m >= station.endMinute { return .missed }
         return .upcoming
     }
 
@@ -281,11 +300,20 @@ enum DayJourneyAssembler {
 
     static func assemble(_ input: DayJourneyInput) -> DayJourneyState {
         let cal = input.calendar, daypart = Daypart.from(date: input.now, calendar: cal)
-        let comps = cal.dateComponents([.year, .month, .day, .weekday], from: input.now)
+        let dayDate = logicalJourneyDay(for: input.now, calendar: cal)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = cal.timeZone
+        let comps = gregorian.dateComponents([.year, .month, .day, .weekday], from: dayDate)
         let weekdayNum = comps.weekday ?? 2, isWeekend = weekdayNum == 1 || weekdayNum == 7
         let month = comps.month ?? 12, day = comps.day ?? 1, year = comps.year ?? 2026
+        let holidayName = JapaneseCalendar.holidayName(on: dayDate, calendar: gregorian)
+        let isNonWorkday = isWeekend || holidayName != nil
 
         var completed = input.storedCompleted
+        // Shared stations use the same evidence as Quest, including when a previous build stored a manual stamp.
+        completed.remove(.workPM)
+        if input.lessonSlot != nil { completed.remove(.workAM) }
+        if input.radar != nil { completed.remove(.evening) }
         if input.plan?.kind == .doneToday { completed.insert(.workPM) }
         if input.lessonCompletedToday { completed.insert(.workAM) }
         if input.radarCompletedToday { completed.insert(.evening) }
@@ -295,7 +323,7 @@ enum DayJourneyAssembler {
         let hasDeck = !input.deckChoices.isEmpty || input.plan?.deckID != nil
         let stations = DayStationID.allCases.map {
             buildStation($0, status: stationStatus(for: $0, current: currentID, at: input.now, calendar: cal, completed: completed),
-                         isWeekend: isWeekend, level: level, input: input)
+                         isNonWorkday: isNonWorkday, level: level, input: input)
         }
 
         let doneCount = stations.filter { $0.status == .done }.count, total = stations.count
@@ -310,9 +338,11 @@ enum DayJourneyAssembler {
                                                 dailyXP: dailyXP, streak: input.streak, isEndOfDay: isEndOfDay)
 
         return DayJourneyState(
-            daypart: daypart, isWeekend: isWeekend, greetingJapanese: greetJa, greetingLocalized: greetLoc,
+            daypart: daypart, isWeekend: isWeekend, isHoliday: holidayName != nil, holidayName: holidayName,
+            greetingJapanese: isWeekend ? greetJa : holidayName.map { "\(greetJa)\n\($0)" } ?? greetJa,
+            greetingLocalized: greetLoc,
             dateLine: "\(month)月\(day)日（\(w)）· \(era)", seasonBadge: seasonalContext(month: month),
-            rhythmBadge: NSLocalizedString(isWeekend ? "Weekend rhythm" : "Weekday rhythm", comment: ""),
+            rhythmBadge: NSLocalizedString(isWeekend ? "Weekend rhythm" : (isNonWorkday ? "Holiday rhythm" : "Weekday rhythm"), comment: ""),
             inferredLevel: level, showsLevelOnboarding: !hasDeck && level == nil,
             stations: stations, currentStationID: currentID, focusedStationID: input.selectedStationID ?? currentID,
             completedCount: doneCount, totalCount: total, completionPercent: percent, dailyXP: dailyXP,
@@ -322,7 +352,7 @@ enum DayJourneyAssembler {
         )
     }
 
-    private static func buildStation(_ id: DayStationID, status: DayStationStatus, isWeekend: Bool,
+    private static func buildStation(_ id: DayStationID, status: DayStationStatus, isNonWorkday: Bool,
                                      level: String?, input: DayJourneyInput) -> DayStationItem {
         let t = { (k: String) in NSLocalizedString(k, comment: "") }
         let recTag = (input.weakSkill?.targetStation == id ? input.weakSkill?.badgeText : nil)
@@ -334,63 +364,102 @@ enum DayJourneyAssembler {
             input.lifeSection?.cards.first { $0.topic == topic && $0.status == .ready && $0.provenance == .live }
         }
 
-        let goal: String, sub: String, cta: String, mins: Int, src: DayStationSource, act: DayStationAction
+        let goal: String, sub: String, cta: String, mins: Int?, src: DayStationSource, act: DayStationAction
+        let format = { (key: String, values: [CVarArg]) in
+            String(format: t(key), locale: input.language.locale, arguments: values)
+        }
         switch id {
         case .wake:
             if let deckID, !activeCards.isEmpty {
                 let ids = Array(activeCards.prefix(3))
-                (mins, goal, sub, cta, src, act) = (1, String.localizedStringWithFormat(t("%1$lld min · %2$lld warm-up cards"), 1, ids.count),
+                let m = TodayBudget.estimatedMinutes(forItems: ids.count)
+                (mins, goal, sub, cta, src, act) = (m, format("%1$lld min · %2$lld warm-up cards", [m, ids.count]),
                                                     input.plan?.deckName ?? t("Gentle start from your active deck"), t("Warm up now"), .realmFSRS, .study(deckID: deckID, cardIDs: ids))
             } else {
                 (mins, goal, sub, cta, src, act) = (2, t("2 min · Seasonal morning greeting"), t("おはようございます + winter morning phrase"),
                                                     t("Start morning phrase"), .bundledPhrases, .openBundledLesson(.wake))
             }
         case .commute:
-            if let card = liveCard(.transit) {
-                (mins, goal, sub, cta, src, act) = (2, t("2 min · Live train Japanese"), card.headlineJapanese, t("Listen & shadow"), .lifeHub, .openLifeLesson(cardID: card.id))
+            if isNonWorkday {
+                let dueIDs = (input.plan?.dueCount ?? 0) > 0 ? sessionCards : []
+                let weakIDs = input.plan?.weakCardIDs ?? []
+                let ids = Array((dueIDs.isEmpty ? weakIDs : dueIDs).prefix(5))
+                if let deckID, !ids.isEmpty {
+                    let m = TodayBudget.estimatedMinutes(forItems: ids.count)
+                    let key = dueIDs.isEmpty ? "Outing · %lld cards to revisit" : "Outing · %lld due cards"
+                    (mins, goal, sub, cta, src, act) = (m, format(key, [ids.count]),
+                        input.plan?.deckName ?? t("Study deck"), t("Start review"), .realmFSRS, .study(deckID: deckID, cardIDs: ids))
+                } else if input.plan?.kind == .chooseDeck {
+                    (mins, goal, sub, cta, src, act) = (nil, t("Choose the deck to study."), t("You have several decks. Choose one to see what is due."),
+                        t("Choose a deck"), .onboarding, .chooseDeck)
+                } else {
+                    (mins, goal, sub, cta, src, act) = (nil, t("No cards to review on this outing"), t("Study by level"),
+                        t("Choose a level"), .onboarding, .openLevels)
+                }
+            } else if let card = liveCard(.transit) {
+                (mins, goal, sub, cta, src, act) = (card.lesson?.estimatedMinutes, t("Live train Japanese"), card.headlineJapanese, t("Listen & shadow"), .lifeHub, .openLifeLesson(cardID: card.id))
             } else {
-                (mins, goal, sub, cta, src, act) = (3, t(isWeekend ? "3 min · Train & station shadowing" : "3 min · Yamanote announcement shadowing"),
-                                                    "次は〜、まもなくドアが開きます", t("Shadow on train"), .bundledPhrases, .openBundledLesson(.commute))
+                (mins, goal, sub, cta, src, act) = (3, t("3 min · Yamanote announcement shadowing"),
+                    "次は〜、まもなくドアが開きます", t("Shadow on train"), .bundledPhrases, .openBundledLesson(.commute))
             }
         case .workAM:
             if case .continueLesson(let slug, let title, let lvl, _, _) = input.lessonSlot {
-                (mins, goal, sub, cta, src, act) = (3, String(format: t("3 min · Continue %@ lesson"), lvl), title ?? slug, t("Continue"), .lessonProgress, .openLesson(slug: slug, title: title ?? slug))
+                (mins, goal, sub, cta, src, act) = (nil, String(format: t("Continue %@ lesson"), lvl), title ?? slug, t("Continue"), .lessonProgress, .openLesson(slug: slug, title: title ?? slug))
             } else if case .next(let slug, let title, let lvl) = input.lessonSlot {
-                (mins, goal, sub, cta, src, act) = (3, String(format: t("3 min · Next %@ lesson"), lvl), title, t("Start lesson"), .lessonProgress, .openLesson(slug: slug, title: title))
+                (mins, goal, sub, cta, src, act) = (nil, String(format: t("Next %@ lesson"), lvl), title, t("Start lesson"), .lessonProgress, .openLesson(slug: slug, title: title))
             } else {
-                (mins, goal, sub, cta, src, act) = (2, t(isWeekend ? "2 min · Focused vocabulary" : "2 min · Workplace keigo"),
+                (mins, goal, sub, cta, src, act) = (2, t(isNonWorkday ? "2 min · Focused vocabulary" : "2 min · Workplace keigo"),
                                                     "お疲れ様です · ご確認いただけますか", t("Practise phrases"), .bundledPhrases, .openBundledLesson(.workAM))
             }
         case .lunch:
             if let card = liveCard(.food) {
-                (mins, goal, sub, cta, src, act) = (2, t("2 min · Today's food phrase"), card.headlineJapanese, t("Learn phrase"), .lifeHub, .openLifeLesson(cardID: card.id))
+                (mins, goal, sub, cta, src, act) = (card.lesson?.estimatedMinutes, t("Today's food phrase"), card.headlineJapanese, t("Learn phrase"), .lifeHub, .openLifeLesson(cardID: card.id))
             } else {
                 (mins, goal, sub, cta, src, act) = (2, t("2 min · Konbini & lunch ordering"), "温めますか · こちらでお召し上がりですか",
                                                     t("Order at konbini"), .bundledPhrases, .openBundledLesson(.lunch))
             }
         case .workPM:
-            if let deckID, let plan = input.plan {
-                let m = plan.estimatedMinutes ?? 3
-                let g = plan.dueCount > 0
-                    ? String.localizedStringWithFormat(t("%1$lld min · %2$lld FSRS cards due"), m, sessionCards.count)
-                    : String.localizedStringWithFormat(t("%1$lld min · Practise %2$lld cards"), m, max(activeCards.count, 5))
-                let s = plan.deckName ?? t(plan.dueCount > 0 ? "Main spaced-repetition session" : "Keep your deck fresh")
-                (mins, goal, sub, cta, src, act) = (m, g, s, t(plan.dueCount > 0 ? "Start review" : "Practise this deck"), .realmFSRS, .study(deckID: deckID, cardIDs: activeCards.isEmpty ? nil : activeCards))
-            } else {
-                (mins, goal, sub, cta, src, act) = (3, t("3 min · Create your first FSRS deck"), t("Save words from Japan daily life to review here"),
-                                                    t("Create a deck"), .onboarding, .createDeck)
+            switch input.plan?.kind {
+            case .chooseDeck:
+                (mins, goal, sub, cta, src, act) = (nil, t("Which deck today?"), t("You have several decks. Choose one to see what is due."),
+                    t("Choose a deck"), .onboarding, .chooseDeck)
+            case .noDeck, nil:
+                (mins, goal, sub, cta, src, act) = (nil, t("Start with your own deck"), t("Save words from Japan daily life to review here"),
+                    t("Create a deck"), .onboarding, .createDeck)
+            case .practice, .due, .returning, .nothingDue, .doneToday:
+                guard let deckID, let plan = input.plan else {
+                    (mins, goal, sub, cta, src, act) = (nil, t("Which deck today?"), t("Choose the deck to study."),
+                        t("Choose a deck"), .onboarding, .chooseDeck)
+                    break
+                }
+                let isReview = plan.kind == .due || plan.kind == .returning
+                let ids = isReview ? sessionCards : activeCards
+                let count = ids.isEmpty && !isReview ? plan.cardCount : ids.count
+                let m = count > 0 ? TodayBudget.estimatedMinutes(forItems: count) : nil
+                let summary: String
+                if isReview && plan.backlog > 0 {
+                    let counts = format("%1$lld of %2$lld due cards", [sessionCards.count, plan.dueCount])
+                    summary = [m.map { format("%lld minutes", [$0]) }, counts].compactMap { $0 }.joined(separator: " · ")
+                } else if let m {
+                    summary = format(isReview ? "%1$lld min · %2$lld FSRS cards due" : "%1$lld min · Practise %2$lld cards",
+                                     [m, isReview ? plan.dueCount : count])
+                } else {
+                    summary = t("Practise this deck")
+                }
+                (mins, goal, sub, cta, src, act) = (m, summary, plan.deckName ?? t("Study deck"),
+                    t(isReview ? "Start review" : "Practise this deck"), .realmFSRS, .study(deckID: deckID, cardIDs: ids.isEmpty ? nil : ids))
             }
         case .shopping:
             if let card = liveCard(.shopping) {
-                (mins, goal, sub, cta, src, act) = (2, t("2 min · Checkout Japanese"), card.headlineJapanese, t("Practise checkout"), .lifeHub, .openLifeLesson(cardID: card.id))
+                (mins, goal, sub, cta, src, act) = (card.lesson?.estimatedMinutes, t("Checkout Japanese"), card.headlineJapanese, t("Practise checkout"), .lifeHub, .openLifeLesson(cardID: card.id))
             } else {
                 (mins, goal, sub, cta, src, act) = (2, t("2 min · Checkout keigo & prices"), "ポイントカードはお持ちですか · 税込",
                                                     t("Practise checkout"), .bundledPhrases, .openBundledLesson(.shopping))
             }
         case .evening:
             if let radar = input.radar, let expr = radar.expressions.first?.japanese {
-                let m = radar.minutes ?? 3
-                (mins, goal, sub, cta, src, act) = (m, String.localizedStringWithFormat(t("%lld min · Daily Radar expression"), m),
+                let goalText = radar.minutes.map { format("%lld min · Daily Radar expression", [$0]) } ?? t("Daily Radar expression")
+                (mins, goal, sub, cta, src, act) = (radar.minutes, goalText,
                                                     "\(expr) — \(radar.title)", t("Read the card"), .dailyRadar, .openRadar)
             } else {
                 (mins, goal, sub, cta, src, act) = (2, t("2 min · Evening home phrases"), "ただいま · おかえりなさい · お風呂が沸きました",
@@ -399,16 +468,18 @@ enum DayJourneyAssembler {
         case .windDown:
             if let deckID, !activeCards.isEmpty {
                 let ids = Array(activeCards.prefix(5))
-                (mins, goal, sub, cta, src, act) = (2, String.localizedStringWithFormat(t("%1$lld min · %2$lld bedtime recap cards"), 2, ids.count),
+                let m = TodayBudget.estimatedMinutes(forItems: ids.count)
+                (mins, goal, sub, cta, src, act) = (m, format("%1$lld min · %2$lld bedtime recap cards", [m, ids.count]),
                                                     t("Seal today's memory and protect your streak"), t("Quick bedtime review"), .realmFSRS, .study(deckID: deckID, cardIDs: ids))
             } else {
                 (mins, goal, sub, cta, src, act) = (2, t("2 min · Bedtime recap & streak"), "今日もお疲れ様でした · おやすみなさい",
                                                     t("Wind down now"), .bundledPhrases, .openBundledLesson(.windDown))
             }
         }
-        let finalCTA = status == .missed ? t("Catch up now") : (status == .done ? t("Review again") : cta)
-        return DayStationItem(id: id, status: status, japaneseTitle: id.japaneseTitle, railLabel: id.railLabel,
-                              localizedTitle: id.localizedName(isWeekend: isWeekend), timeRange: id.timeRangeText,
+        let finalCTA = status == .missed && src != .onboarding ? t("Catch up now") : (status == .done && src != .onboarding ? t("Review again") : cta)
+        let nonWorkdayTitle = isNonWorkday ? id.nonWorkdayNameKey().map(JapaneseCalendar.japaneseText) : nil
+        return DayStationItem(id: id, status: status, japaneseTitle: nonWorkdayTitle ?? id.japaneseTitle, railLabel: nonWorkdayTitle ?? id.railLabel,
+                              localizedTitle: id.localizedName(isNonWorkday: isNonWorkday), timeRange: id.timeRangeText,
                               startTime: id.startTimeText, symbolName: id.symbolName, microGoal: goal, subtitle: sub,
                               ctaTitle: finalCTA, estimatedMinutes: mins, recommendationTag: recTag, source: src, action: act)
     }

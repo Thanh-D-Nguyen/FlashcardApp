@@ -51,6 +51,26 @@ final class LifeLessonPresenterTests: XCTestCase {
 
     // MARK: Story
 
+    func test_completionFiresOnceAfterPracticeAndNeverFromStoryOrPartialPractice() {
+        var completions = 0
+        presenter = LifeLessonPresenter(cityID: "tokyo", lesson: lesson, interactor: interactor, wireframe: wireframe,
+                                        onPracticeCompleted: { completions += 1 })
+        presenter.view = view
+        presenter.viewDidLoad()
+        XCTAssertEqual(completions, 0)
+        presenter.startPractice()
+        presenter.primaryTapped(answer: "あめ")
+        presenter.primaryTapped(answer: "")
+        XCTAssertEqual(completions, 0)
+        presenter.selectChoice(0)
+        presenter.primaryTapped(answer: "")
+        presenter.primaryTapped(answer: "")
+        XCTAssertNotNil(save)
+        XCTAssertEqual(completions, 1)
+        presenter.skipSaving()
+        XCTAssertEqual(completions, 1)
+    }
+
     func test_aLoadedLessonOpensOnTheStoryWithFactsSourceAndTagsStatedAsSuch() throws {
         start(lesson: lesson)
         let story = try XCTUnwrap(self.story)

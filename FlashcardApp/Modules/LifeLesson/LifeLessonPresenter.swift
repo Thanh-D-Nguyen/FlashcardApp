@@ -141,6 +141,7 @@ final class LifeLessonPresenter {
     private let wireframe: LifeLessonWireframeInterface
     private let language: () -> AppLanguage
     private let now: () -> Date
+    private var onPracticeCompleted: (() -> Void)?
     weak var view: LifeLessonViewInterface?
 
     private var lesson: LifeLesson?
@@ -160,13 +161,15 @@ final class LifeLessonPresenter {
     private var saveOutcome: LifeSaveOutcome?
 
     init(cityID: String, lesson: LifeLesson?, interactor: LifeLessonInteractorInterface, wireframe: LifeLessonWireframeInterface,
-         language: @escaping () -> AppLanguage = { AppLanguage.current }, now: @escaping () -> Date = Date.init) {
+         language: @escaping () -> AppLanguage = { AppLanguage.current }, now: @escaping () -> Date = Date.init,
+         onPracticeCompleted: (() -> Void)? = nil) {
         self.cityID = cityID
         self.lesson = lesson
         self.interactor = interactor
         self.wireframe = wireframe
         self.language = language
         self.now = now
+        self.onPracticeCompleted = onPracticeCompleted
         self.phase = lesson == nil ? .loading : .story
         self.selectedWords = Set(lesson?.vocabulary.map(\.id) ?? [])
     }
@@ -375,6 +378,9 @@ extension LifeLessonPresenter: LifeLessonPresenterInterface {
                 selectedChoice = nil
             } else {
                 phase = .save
+                let didComplete = onPracticeCompleted
+                onPracticeCompleted = nil
+                didComplete?()
             }
             publish()
             return

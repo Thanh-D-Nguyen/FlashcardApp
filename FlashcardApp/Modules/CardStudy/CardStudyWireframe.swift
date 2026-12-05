@@ -19,7 +19,7 @@ protocol CardStudyWireframeInterface: AnyObject {
 
 final class CardStudyWireframe: BaseWireframe<CardStudyViewController> {
 
-    init(deckId: String, cardIDs: [String]? = nil) {
+    init(deckId: String, cardIDs: [String]? = nil, onFirstSavedAttempt: (() -> Void)? = nil) {
         let controller = CardStudyViewController()
         super.init(viewController: controller)
         controller.hidesBottomBarWhenPushed = true
@@ -28,7 +28,7 @@ final class CardStudyWireframe: BaseWireframe<CardStudyViewController> {
 #else
         let history: ReviewHistoryStoreInterface = RealmReviewHistoryStore()
 #endif
-        let presenter = CardStudyPresenter(deckId: deckId, cardIDs: cardIDs, interactor: CardStudyInteractor(), wireframe: self, reviewHistory: history)
+        let presenter = CardStudyPresenter(deckId: deckId, cardIDs: cardIDs, interactor: CardStudyInteractor(), wireframe: self, reviewHistory: history, onFirstSavedAttempt: onFirstSavedAttempt)
         presenter.view = controller
         controller.presenter = presenter
     }

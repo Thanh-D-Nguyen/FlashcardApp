@@ -95,4 +95,110 @@ enum JapaneseCalendar {
         default: return (.winter, Phrase(japanese: "冬", reading: "ふゆ", vi: "mùa đông", en: "winter"))
         }
     }
+
+    /// The name for the Gregorian civil day shown to the learner, in Japanese.
+    static func holidayName(on date: Date, calendar: Calendar) -> String? {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let day = gregorian.startOfDay(for: date)
+        let year = gregorian.component(.year, from: day)
+        let holidays = nationalHolidays(in: year, calendar: gregorian)
+        if let key = holidays[day] { return japaneseText(key) }
+
+        func offset(_ date: Date, _ days: Int) -> Date {
+            gregorian.date(byAdding: .day, value: days, to: date).map { gregorian.startOfDay(for: $0) } ?? date
+        }
+        // Article 3(2) skips national holidays, including the three consecutive days in Golden Week.
+        let substituteLaw = gregorian.date(from: DateComponents(year: 1973, month: 4, day: 12))!
+        var previous = offset(day, -1)
+        while holidays[previous] != nil {
+            if previous >= substituteLaw && gregorian.component(.weekday, from: previous) == 1 {
+                return japaneseText("Substitute Holiday")
+            }
+            if year < 2007 { break } // The original rule only covered the next day.
+            previous = offset(previous, -1)
+        }
+        // Article 3(3) considers only the named holidays on either side, never derived holidays.
+        if year >= 1986 && holidays[offset(day, -1)] != nil && holidays[offset(day, 1)] != nil {
+            return japaneseText("Citizens' Holiday")
+        }
+        return nil
+    }
+
+    static func japaneseText(_ key: String) -> String {
+        let bundle = Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:))
+        return NSLocalizedString(key, bundle: bundle ?? .main, comment: "Japanese wording shown alongside localized copy")
+    }
+
+    private static func nationalHolidays(in year: Int, calendar: Calendar) -> [Date: String] {
+        guard year >= 1948 else { return [:] }
+        var holidays: [Date: String] = [:]
+        func add(_ month: Int, _ day: Int, _ name: String) {
+            if let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) {
+                holidays[calendar.startOfDay(for: date)] = name
+            }
+        }
+        func monday(_ month: Int, _ ordinal: Int, _ name: String) {
+            let date = calendar.date(from: DateComponents(year: year, month: month, day: 1))!
+            let weekday = calendar.component(.weekday, from: date)
+            add(month, 1 + (9 - weekday) % 7 + 7 * (ordinal - 1), name)
+        }
+
+        // Holiday Act (Cabinet Office), including the statutory 2020/2021 Olympic moves.
+        if year > 1948 {
+            add(1, 1, "New Year's Day")
+            if year >= 2000 { monday(1, 2, "Coming of Age Day") } else { add(1, 15, "Coming of Age Day") }
+            if year >= 1967 { add(2, 11, "National Foundation Day") }
+            if year >= 2020 { add(2, 23, "Emperor's Birthday") }
+            if let spring = equinox(in: year, spring: true) { add(3, spring, "Vernal Equinox Day") }
+            add(4, 29, year >= 2007 ? "Shōwa Day" : year >= 1989 ? "Greenery Day" : "Emperor's Birthday")
+            add(5, 3, "Constitution Memorial Day")
+            if year >= 2007 { add(5, 4, "Greenery Day") }
+            add(5, 5, "Children's Day")
+        }
+        if year == 2020 || year == 2021 {
+            add(7, year == 2020 ? 23 : 22, "Marine Day")
+            add(7, year == 2020 ? 24 : 23, "Sports Day")
+            add(8, year == 2020 ? 10 : 8, "Mountain Day")
+        } else {
+            if year >= 2003 { monday(7, 3, "Marine Day") } else if year >= 1996 { add(7, 20, "Marine Day") }
+            if year >= 2016 { add(8, 11, "Mountain Day") }
+            if year >= 2000 {
+                monday(10, 2, year >= 2020 ? "Sports Day" : "Health and Sports Day")
+            } else if year >= 1966 {
+                add(10, 10, "Health and Sports Day")
+            }
+        }
+        if year >= 2003 { monday(9, 3, "Respect for the Aged Day") } else if year >= 1966 { add(9, 15, "Respect for the Aged Day") }
+        if let autumn = equinox(in: year, spring: false) { add(9, autumn, "Autumnal Equinox Day") }
+        add(11, 3, "Culture Day")
+        add(11, 23, "Labor Thanksgiving Day")
+        if (1989...2018).contains(year) { add(12, 23, "Emperor's Birthday") }
+        if year == 2019 {
+            add(5, 1, "Enthronement Day")
+            add(10, 22, "Enthronement Ceremony Day")
+        }
+        return holidays
+    }
+
+    /// Standard Japanese equinox approximation (1948–2150). The Gazette publishes the authoritative date.
+    private static func equinox(in year: Int, spring: Bool) -> Int? {
+        let base: Double
+        let leapDays: Int
+        switch year {
+        case 1948...1979:
+            base = spring ? 20.8357 : 23.2588
+            leapDays = (year - 1983) / 4
+        case 1980...2099:
+            base = spring ? 20.8431 : 23.2488
+            leapDays = (year - 1980) / 4
+        case 2100...2150:
+            base = spring ? 21.8510 : 24.2488
+            leapDays = (year - 1980) / 4
+        default:
+            return nil
+        }
+        return Int(base + 0.242194 * Double(year - 1980) - Double(leapDays))
+    }
+
 }

@@ -76,3 +76,33 @@ Thiết bị Simulator thực tế: **iPhone 17** (`AAEE78CE-966D-4502-B637-C4A5
 - **Thu âm shadowing riêng trong trạm Commute**: tái dùng `LifeLessonWireframe` (có đọc mẫu TTS, lưu từ, bài tập recall/choice) thay vì dựng màn hình ghi âm mới, nhằm tôn trọng ràng buộc tái dùng flow hiện có và giữ diff gọn.
 - **Keychain / Live production tests**: 14 test trong `FlashcardAppTests` tự skip khi chạy với `CODE_SIGNING_ALLOWED=NO` (Keychain không khả dụng ở bản build chưa ký và không có server production/local đang bật).
 - **Simulator device**: dùng `iPhone 17` (6.3" cùng thế hệ, iOS 27.2) vì Xcode trên máy chỉ cài `iPhone 17`, `iPhone 17e`, `iPhone Air`, `iPhone 18 Pro`, `iPhone 18 Pro Max` (không có runtime `iPhone 17 Pro`).
+
+## 5. Sửa các finding P0/P1
+
+- **P0-01.** Trạm chiều dùng số thẻ phiên thật, tổng số thẻ đến hạn và ước lượng từ quy mô phiên. Khi có nhiều bộ thẻ, CTA mở bộ chọn. Khi tập cả bộ đã ôn hết, số thẻ lấy từ bộ đó.
+- **P0-02.** Khi không đọc được tiến độ, Today dựng trạng thái lỗi và ẩn Day Journey.
+- **P1-01.** Ngày hiển thị và khóa dấu trạm dùng 04:00 giờ địa phương. Khung giờ chồng lấn vẫn mở cho đến giờ kết thúc trên trạm. Thống kê ngày hiện có của Quest và streak tiếp tục theo ngày lịch.
+- **P1-02.** Bỏ nút tự đóng dấu. Phiên thẻ ngắn gửi tín hiệu sau lượt lưu đầu tiên thành công. Bài Life gửi tín hiệu sau khi người học làm hết bài tập. Bài học có cấu trúc, phiên ôn chính và Radar dùng cùng dữ liệu với Quest. Radar giữ quy ước hiện có của Quest rằng mở bài Radar là đã đọc. Đồng bộ chỉ làm mới màn Today trong lúc màn hình đang hiện.
+- **P1-03.** Ray trung tính với từng trạm có dấu hoàn thành riêng. Khối chọn bộ thẻ và thời lượng nằm trong một panel gọn dưới Life Hub. Banner quảng cáo nằm cuối nội dung cuộn.
+- **GAP — Brief gốc.** Không tìm thấy `/tmp/prompt_flashcard_p19.txt` trong máy. Các hướng sửa và bằng chứng Part 1 được đối chiếu với [TODAY2_REVIEW.md](TODAY2_REVIEW.md). Hai test P0 của reviewer giữ nguyên nội dung.
+
+## HOLIDAY_NOTES
+
+- Tính lịch Gregorian bằng ngày cố định, Happy Monday và công thức xấp xỉ Xuân phân/Thu phân. Khoản 2 xử lý ngày nghỉ bù. Khoản 3 kiểm tra hai ngày lễ liền kề. Công thức Xuân phân/Thu phân có khoảng áp dụng 1948–2150. Ngày chính thức được công bố qua công báo và áp dụng theo lịch Cabinet Office. [Lịch chính thức và Điều 3 Luật Ngày lễ Nhật Bản](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) · [Đài Thiên văn Quốc gia Nhật Bản](https://www.nao.ac.jp/faq/a0302.html).
+- Lịch chính thức ghi Xuân phân 2027 vào Chủ nhật 21/03, nghỉ bù vào thứ Hai 22/03. Lịch 2026 xác nhận nghỉ bù 06/05 và ngày nghỉ giữa hai ngày lễ 22/09.
+- Ngày lễ trong tuần có tên tiếng Nhật ở lời chào và huy hiệu 祝 trên tuyến. Khi ngày lễ trùng cuối tuần, giao diện dùng nhịp cuối tuần như thường lệ.
+- Trạm đi chơi dùng tối đa năm thẻ. Phiên ưu tiên thẻ đến hạn trong kế hoạch FSRS. Khi hết thẻ đến hạn, phiên lấy thẻ có lượt sai hoặc cần ôn gần nhất trong 30 ngày, theo phiên bản nội dung và chế độ học hiện tại. Khi thiếu thẻ phù hợp, app mở chọn bộ thẻ hoặc chọn trình độ.
+
+## 6. Bằng chứng kiểm tra
+
+- iPhone 17, iOS 27.2, scheme `FlashcardApp-Local`, cỡ chữ mặc định. Lượt RED có 15 pass và 4 fail đúng kỳ vọng, gồm hai test P0 và hai test về ranh giới ngày/khung giờ. Lượt tập trung sau sửa có 101 pass, gồm l10n vi/en/ja và các test 祝日.
+- XCUITest đạt 3/3. Kiểm tra CTA của trạm trên màn đầu, huy hiệu ngày Văn hóa và mở bài rồi quay lại, luồng chọn bộ thẻ, đổi thời lượng, lưu lượt trả lời và quay lại Today.
+- Kiểm tra môi trường đạt 26/26. Diff production 876 dòng tính cả phần thêm và xóa, gồm catalog. Không phát sinh file Swift cần thêm vào target.
+- Toàn bộ `FlashcardAppTests` đạt **1643/1657**, 0 fail và 14 skip trên cùng simulator. Lượt cuối dùng `CODE_SIGNING_ALLOWED=NO` và tắt chạy song song như đợt review. Năm skip cần Keychain có signing, chín skip là test hợp đồng hoặc đồng bộ live có điều kiện. Hai lượt full trước đó bị runner dừng bằng `SIGKILL` giữa các suite khác nhau.
+- Hai test P0 giữ nguyên nội dung và đều pass trong bundle cuối `/tmp/djfix-full-final-20261205.xcresult`. Test holiday, ngày nghỉ bù, phiên đi chơi, và `LocalizationTests` cũng pass trong bundle đó. Bundle luồng UI ở `/tmp/djfix-ui-20261205.xcresult`.
+
+### Ảnh từ simulator
+
+- [07:30 bình minh](shots/fix_0730_dawn_light.jpg) · [14:30 chọn bộ thẻ](shots/fix_1430_day_light.jpg)
+- [18:15 hoàng hôn](shots/fix_1815_dusk_light.jpg) · [21:30 giao diện tối](shots/fix_2130_night_dark.jpg)
+- [Ngày Văn hóa, 07:30](shots/fix_0730_holiday_light.jpg) · [Khu điều khiển bộ thẻ sau khi cuộn](shots/fix_deck_controls_scrolled_light.png)

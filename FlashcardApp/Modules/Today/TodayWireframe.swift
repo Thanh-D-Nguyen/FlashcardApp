@@ -2,6 +2,7 @@ import UIKit
 
 protocol TodayWireframeInterface: AnyObject {
     func showStudy(deckId: String, cardIDs: [String]?)
+    func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?)
     /// The whole flow for a new deck (type it or generate it); `onFinish` runs when a deck may have been made or the flow was left.
     func showCreateDeck(onFinish: @escaping () -> Void)
     func showDeckChooser(_ choices: [TodayDeckChoice], selectedID: String?, onSelect: @escaping (String) -> Void)
@@ -15,12 +16,21 @@ protocol TodayWireframeInterface: AnyObject {
     /// Deck chooser for saving words/expressions from a Radar or Life card.
     func showSaveDeckChooser(_ choices: [TodayDeckChoice], newDeckTitle: String?, onSelect: @escaping (DictionaryDeckTarget) -> Void)
     func showLifeLesson(cityID: String, lesson: LifeLesson)
+    func showLifeLesson(cityID: String, lesson: LifeLesson, onPracticeCompleted: (() -> Void)?)
     func showCityChooser(selectedID: String, onSelect: @escaping (String) -> Void)
     /// The system page of this app's settings, where the learner can allow the location again.
     func openAppSettings()
 }
 
 extension TodayWireframeInterface {
+    func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
+        showStudy(deckId: deckId, cardIDs: cardIDs)
+    }
+
+    func showLifeLesson(cityID: String, lesson: LifeLesson, onPracticeCompleted: (() -> Void)?) {
+        showLifeLesson(cityID: cityID, lesson: lesson)
+    }
+
     func showSaveDeckChooser(_ choices: [TodayDeckChoice], newDeckTitle: String?, onSelect: @escaping (DictionaryDeckTarget) -> Void) {}
 }
 
@@ -67,7 +77,11 @@ extension TodayWireframe: TodayWireframeInterface {
     }
 
     func showStudy(deckId: String, cardIDs: [String]?) {
-        navigationController?.pushWireframe(CardStudyWireframe(deckId: deckId, cardIDs: cardIDs))
+        showStudy(deckId: deckId, cardIDs: cardIDs, onFirstSavedAttempt: nil)
+    }
+
+    func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
+        navigationController?.pushWireframe(CardStudyWireframe(deckId: deckId, cardIDs: cardIDs, onFirstSavedAttempt: onFirstSavedAttempt))
     }
 
     func showCreateDeck(onFinish: @escaping () -> Void) {
@@ -110,7 +124,11 @@ extension TodayWireframe: TodayWireframeInterface {
     }
 
     func showLifeLesson(cityID: String, lesson: LifeLesson) {
-        navigationController?.pushWireframe(LifeLessonWireframe(cityID: cityID, lesson: lesson))
+        showLifeLesson(cityID: cityID, lesson: lesson, onPracticeCompleted: nil)
+    }
+
+    func showLifeLesson(cityID: String, lesson: LifeLesson, onPracticeCompleted: (() -> Void)?) {
+        navigationController?.pushWireframe(LifeLessonWireframe(cityID: cityID, lesson: lesson, onPracticeCompleted: onPracticeCompleted))
     }
 
     func showCityChooser(selectedID: String, onSelect: @escaping (String) -> Void) {

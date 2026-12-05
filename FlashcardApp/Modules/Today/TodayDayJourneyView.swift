@@ -211,10 +211,9 @@ final class TodayDayLineView: UIView {
     private static let nodeWidth: CGFloat = 82
 
     private let countLabel = UILabel()
+    private let holidayBadge = InsetPillLabel()
     private let scrollView = UIScrollView()
     private let canvas = UIView()
-    private let railProgress = UIView()
-    private var railProgressWidth: NSLayoutConstraint?
     private let trainBadge = UIView()
     private var trainCenterX: NSLayoutConstraint?
     private var nodeViews: [DayStationID: TodayStationNodeView] = [:]
@@ -237,8 +236,17 @@ final class TodayDayLineView: UIView {
         countLabel.apply(.figure); countLabel.numberOfLines = 1; countLabel.textColor = Self.yamanoteGreen
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
 
+        holidayBadge.apply(.eyebrow)
+        holidayBadge.text = NSLocalizedString("Holiday badge", comment: "Short Japanese symbol for a national holiday")
+        holidayBadge.textColor = Design.Color.error
+        holidayBadge.backgroundColor = Design.Color.statusFill(Design.Color.error)
+        holidayBadge.layer.cornerRadius = Design.Radius.badge
+        holidayBadge.clipsToBounds = true
+        holidayBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
+        holidayBadge.accessibilityIdentifier = "today_holiday_badge"
+        holidayBadge.isHidden = true
         let headerSpacer = UIView(); headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let header = UIStackView(arrangedSubviews: [badge, titleLabel, headerSpacer, countLabel])
+        let header = UIStackView(arrangedSubviews: [badge, titleLabel, holidayBadge, headerSpacer, countLabel])
         header.alignment = .center; header.spacing = Design.Spacing.s; header.translatesAutoresizingMaskIntoConstraints = false
         addSubview(header)
 
@@ -250,8 +258,7 @@ final class TodayDayLineView: UIView {
 
         let railTrack = UIView()
         railTrack.backgroundColor = Design.Color.surfaceTint; railTrack.layer.cornerRadius = 3; railTrack.translatesAutoresizingMaskIntoConstraints = false
-        railProgress.backgroundColor = Self.yamanoteGreen; railProgress.layer.cornerRadius = 3; railProgress.translatesAutoresizingMaskIntoConstraints = false
-        canvas.addSubview(railTrack); canvas.addSubview(railProgress)
+        canvas.addSubview(railTrack)
 
         trainBadge.backgroundColor = Self.yamanoteGreen; trainBadge.layer.cornerRadius = 11; trainBadge.translatesAutoresizingMaskIntoConstraints = false
         let trainIcon = UIImageView(image: UIImage(systemName: "tram.fill"))
@@ -270,7 +277,6 @@ final class TodayDayLineView: UIView {
             nodeViews[id] = node; nodesStack.addArrangedSubview(node)
         }
 
-        let progW = railProgress.widthAnchor.constraint(equalToConstant: 40); railProgressWidth = progW
         let trainX = trainBadge.centerXAnchor.constraint(equalTo: canvas.leadingAnchor, constant: Self.nodeWidth / 2); trainCenterX = trainX
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
@@ -291,9 +297,6 @@ final class TodayDayLineView: UIView {
             railTrack.leadingAnchor.constraint(equalTo: nodesStack.leadingAnchor, constant: Self.nodeWidth / 2),
             railTrack.trailingAnchor.constraint(equalTo: nodesStack.trailingAnchor, constant: -Self.nodeWidth / 2),
             railTrack.heightAnchor.constraint(equalToConstant: 6),
-            railProgress.centerYAnchor.constraint(equalTo: railTrack.centerYAnchor),
-            railProgress.leadingAnchor.constraint(equalTo: railTrack.leadingAnchor),
-            railProgress.heightAnchor.constraint(equalToConstant: 6), progW,
             trainBadge.topAnchor.constraint(equalTo: canvas.topAnchor),
             trainBadge.widthAnchor.constraint(equalToConstant: 26), trainBadge.heightAnchor.constraint(equalToConstant: 22), trainX,
             trainIcon.centerXAnchor.constraint(equalTo: trainBadge.centerXAnchor), trainIcon.centerYAnchor.constraint(equalTo: trainBadge.centerYAnchor)
@@ -304,17 +307,17 @@ final class TodayDayLineView: UIView {
 
     func configure(_ state: DayJourneyState) {
         countLabel.text = "\(state.completedCount)/\(state.totalCount) 済"
+        holidayBadge.isHidden = !state.showsHolidayIdentity
+        holidayBadge.accessibilityLabel = state.holidayName
         for item in state.stations {
             nodeViews[item.id]?.configure(item, isFocused: item.id == state.focusedStationID, bounceStamp: item.id == state.justCompletedStationID)
         }
         let step = Self.nodeWidth + 4
         let fIdx = DayStationID.allCases.firstIndex(of: state.focusedStationID) ?? 0
-        let cIdx = DayStationID.allCases.firstIndex(of: state.currentStationID) ?? 0
         let targetX = Self.nodeWidth / 2 + CGFloat(fIdx) * step
         let animate = hasPositionedOnce && !UIAccessibility.isReduceMotionEnabled && window != nil
         hasPositionedOnce = true
         trainCenterX?.constant = targetX
-        railProgressWidth?.constant = max(8, CGFloat(cIdx) * step)
         if animate {
             UIView.animate(withDuration: 0.45, delay: 0, usingSpringWithDamping: 0.72, initialSpringVelocity: 0.4) { self.canvas.layoutIfNeeded() }
         }
@@ -434,7 +437,9 @@ private final class TodayStationNodeView: UIControl {
             stampLabel.layer.add(pop, forKey: "stampPop")
         }
         jpLabel.textColor = isFocused ? Design.Color.accent : Design.Color.textPrimary
-        accessibilityLabel = "\(item.japaneseTitle), \(item.localizedTitle), \(item.timeRange)"
+        accessibilityLabel = [item.japaneseTitle, item.localizedTitle == item.japaneseTitle ? nil : item.localizedTitle, item.timeRange]
+            .compactMap { $0 }.joined(separator: ", ")
+        accessibilityValue = item.status == .done ? NSLocalizedString("DONE · 済", comment: "") : nil
     }
 }
 
@@ -442,12 +447,11 @@ private final class TodayStationNodeView: UIControl {
 
 final class TodayStationActionCardView: UIView {
     var onStart: ((DayStationID) -> Void)?
-    var onMarkDone: ((DayStationID) -> Void)?
 
     private var stationID: DayStationID = .wake
     private let statusBadge = InsetPillLabel(), timeLabel = UILabel(), recTag = InsetPillLabel()
     private let titleLabel = UILabel(), goalLabel = UILabel(), subtitleLabel = UILabel()
-    private let primaryButton = UIButton(type: .system), markDoneButton = UIButton(type: .system)
+    private let primaryButton = UIButton(type: .system)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -474,12 +478,7 @@ final class TodayStationActionCardView: UIView {
         primaryButton.enableAdaptiveCornerStyle(); primaryButton.accessibilityIdentifier = "today_station_cta"
         primaryButton.addAction(UIAction { [weak self] _ in guard let self else { return }; self.onStart?(self.stationID) }, for: .primaryActionTriggered)
 
-        markDoneButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
-        markDoneButton.setContentHuggingPriority(.required, for: .horizontal); markDoneButton.accessibilityIdentifier = "today_station_mark_done"
-        markDoneButton.addAction(UIAction { [weak self] _ in guard let self else { return }; self.onMarkDone?(self.stationID) }, for: .primaryActionTriggered)
-
-        let buttonRow = UIStackView(arrangedSubviews: [primaryButton, markDoneButton]); buttonRow.spacing = Design.Spacing.s
-        let stack = UIStackView(arrangedSubviews: [topRow, titleLabel, goalLabel, subtitleLabel, buttonRow])
+        let stack = UIStackView(arrangedSubviews: [topRow, titleLabel, goalLabel, subtitleLabel, primaryButton])
         stack.axis = .vertical; stack.spacing = Design.Spacing.xs
         stack.setCustomSpacing(Design.Spacing.s, after: topRow); stack.setCustomSpacing(Design.Spacing.m, after: subtitleLabel)
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
@@ -511,8 +510,6 @@ final class TodayStationActionCardView: UIView {
         goalLabel.text = item.microGoal; subtitleLabel.text = item.subtitle
         var cfg = Design.Button.primary(title: item.ctaTitle, systemImage: "arrow.right", traits: traitCollection)
         cfg.imagePlacement = .trailing; primaryButton.configuration = cfg
-        markDoneButton.isHidden = item.status == .done
-        markDoneButton.configuration = Design.Button.surfaceChip(title: "済", systemImage: "checkmark", traits: traitCollection)
     }
 }
 

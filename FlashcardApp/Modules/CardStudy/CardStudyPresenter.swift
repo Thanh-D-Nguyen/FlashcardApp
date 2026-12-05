@@ -186,6 +186,7 @@ final class CardStudyPresenter {
     /// The server's sentences for the card on screen. Prefetched when the card appears, shown once its answer is.
     private var lookup: (cardId: String, term: String, state: ServerSentences)?
     private let lookupRequest = SerialDisposable()
+    private var onFirstSavedAttempt: (() -> Void)?
 
     init(deckId: String,
          cardIDs: [String]? = nil,
@@ -197,7 +198,8 @@ final class CardStudyPresenter {
          examples: CardExamplesInteractorInterface = CardExamplesInteractor(),
          exampleStore: CardExampleStoreInterface = RealmCardExampleStore(),
          reviewHistory: ReviewHistoryStoreInterface = RealmReviewHistoryStore(),
-         ownerKey: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" }) {
+         ownerKey: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" },
+         onFirstSavedAttempt: (() -> Void)? = nil) {
         self.deckId = deckId
         self.cardIDs = cardIDs
         self.interactor = interactor
@@ -209,6 +211,7 @@ final class CardStudyPresenter {
         self.exampleStore = exampleStore
         self.reviewHistory = reviewHistory
         self.ownerKey = ownerKey
+        self.onFirstSavedAttempt = onFirstSavedAttempt
     }
 
     // MARK: Loading
@@ -269,9 +272,14 @@ final class CardStudyPresenter {
     private func save(_ attempt: ReviewAttempt) {
         guard ownerKey() == sessionOwner else { return endSessionForAccountChange() }
         do {
-            _ = try reviewHistory.save(attempt, ownerKey: sessionOwner)
+            let inserted = try reviewHistory.save(attempt, ownerKey: sessionOwner)
             savedAttemptIds.insert(attempt.id)
             if unsavedAttempt?.id == attempt.id { unsavedAttempt = nil }
+            if inserted {
+                let didSave = onFirstSavedAttempt
+                onFirstSavedAttempt = nil
+                didSave?()
+            }
         } catch {
             logger.error("Saving a study attempt failed: \(error.localizedDescription)")
             unsavedAttempt = attempt

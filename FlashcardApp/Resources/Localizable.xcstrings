@@ -29132,13 +29132,13 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Học sáng cuối tuần"
+            "value": "Học buổi sáng"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "週末の朝学習"
+            "value": "朝の学習"
           }
         }
       }
@@ -29716,6 +29716,278 @@
             "value": "おはようございます＋冬の朝のひとこと"
           }
         }
+      }
+    },
+    "New Year's Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "New Year's Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tết Dương lịch"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "元日"}}
+      }
+    },
+    "Coming of Age Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Coming of Age Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Lễ Thành Nhân"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "成人の日"}}
+      }
+    },
+    "National Foundation Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "National Foundation Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Kiến Quốc"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "建国記念の日"}}
+      }
+    },
+    "Emperor's Birthday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Emperor's Birthday"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Sinh nhật Thiên hoàng"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "天皇誕生日"}}
+      }
+    },
+    "Vernal Equinox Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Vernal Equinox Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Xuân phân"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "春分の日"}}
+      }
+    },
+    "Shōwa Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Shōwa Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Chiêu Hòa"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "昭和の日"}}
+      }
+    },
+    "Constitution Memorial Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Constitution Memorial Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Kỷ niệm Hiến pháp"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "憲法記念日"}}
+      }
+    },
+    "Greenery Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Greenery Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Cây Xanh"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "みどりの日"}}
+      }
+    },
+    "Children's Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Children's Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Thiếu nhi"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "こどもの日"}}
+      }
+    },
+    "Marine Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Marine Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày của Biển"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "海の日"}}
+      }
+    },
+    "Mountain Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Mountain Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày của Núi"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "山の日"}}
+      }
+    },
+    "Respect for the Aged Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Respect for the Aged Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Kính lão"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "敬老の日"}}
+      }
+    },
+    "Autumnal Equinox Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Autumnal Equinox Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Thu phân"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "秋分の日"}}
+      }
+    },
+    "Sports Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Sports Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Thể thao"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "スポーツの日"}}
+      }
+    },
+    "Health and Sports Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Health and Sports Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Sức khỏe và Thể thao"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "体育の日"}}
+      }
+    },
+    "Culture Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Culture Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Văn hóa"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "文化の日"}}
+      }
+    },
+    "Labor Thanksgiving Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Labor Thanksgiving Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Tạ ơn Lao động"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "勤労感謝の日"}}
+      }
+    },
+    "Substitute Holiday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Substitute Holiday"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày nghỉ bù"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "振替休日"}}
+      }
+    },
+    "Citizens' Holiday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Citizens' Holiday"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày nghỉ giữa hai ngày lễ"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "国民の休日"}}
+      }
+    },
+    "Enthronement Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Enthronement Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Thiên hoàng lên ngôi"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "天皇の即位の日"}}
+      }
+    },
+    "Enthronement Ceremony Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Enthronement Ceremony Day"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ngày Lễ Đăng quang"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "即位礼正殿の儀の行われる日"}}
+      }
+    },
+    "Holiday rhythm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Holiday rhythm"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Nhịp ngày lễ"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "祝日のリズム"}}
+      }
+    },
+    "Holiday badge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "祝"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "祝"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "祝"}}
+      }
+    },
+    "Outing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Outing"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đi chơi"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "お出かけ"}}
+      }
+    },
+    "Outing · %lld cards to revisit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Outing · %lld cards to revisit"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đi chơi · Ôn lại %lld thẻ"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "お出かけ・復習したいカード%lld枚"}}
+      }
+    },
+    "Outing · %lld due cards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Outing · %lld due cards"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Đi chơi · %lld thẻ đến hạn"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "お出かけ・復習期限のカード%lld枚"}}
+      }
+    },
+    "No cards to review on this outing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No cards to review on this outing"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Chuyến đi này chưa có thẻ để ôn"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "お出かけで復習するカードはありません"}}
+      }
+    },
+    "Live train Japanese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Live train Japanese"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tiếng Nhật trên tàu hôm nay"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "今日の電車で使う日本語"}}
+      }
+    },
+    "Continue %@ lesson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Continue %@ lesson"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Học tiếp bài %@"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "%@のレッスンを続ける"}}
+      }
+    },
+    "Next %@ lesson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Next %@ lesson"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bài tiếp theo của %@"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "%@の次のレッスン"}}
+      }
+    },
+    "Today's food phrase": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Today's food phrase"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mẫu câu ăn uống hôm nay"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "今日の食事フレーズ"}}
+      }
+    },
+    "Checkout Japanese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Checkout Japanese"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tiếng Nhật khi thanh toán"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "会計の日本語"}}
+      }
+    },
+    "Daily Radar expression": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Daily Radar expression"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mẫu câu Daily Radar"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "デイリーレーダー表現"}}
+      }
+    },
+    "%1$lld of %2$lld due cards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "%1$lld of %2$lld due cards"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "%1$lld trong số %2$lld thẻ đến hạn"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "期限が来た%2$lld枚中%1$lld枚"}}
       }
     }
   },

@@ -17,7 +17,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     private let progressGroup = UIStackView()
     private let progressTitle = UILabel()
     private let progressDetail = UILabel()
-    private let heroView = TodayHeroView()
+    private let deckControls = TodayDeckControlsView()
     private let failureView = TodayFailureView()
     private let hubView = TodayLifeHubView()
     private let scenarioBanner = TodayScenarioBannerView()
@@ -43,6 +43,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        presenter.viewWillDisappear()
         refreshObservers.forEach(NotificationCenter.default.removeObserver)
         refreshObservers = []
     }
@@ -58,7 +59,8 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     private func observeRefreshes() {
         guard refreshObservers.isEmpty else { return }
         let names: [Notification.Name] = [UIApplication.willEnterForegroundNotification, .NSCalendarDayChanged,
-                                          UIApplication.significantTimeChangeNotification, NSNotification.Name.NSSystemTimeZoneDidChange]
+                                          UIApplication.significantTimeChangeNotification, NSNotification.Name.NSSystemTimeZoneDidChange,
+                                          SyncCoordinator.didSyncNotification]
         refreshObservers = names.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.presenter.refresh() }
         }
@@ -100,7 +102,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         questView.isHidden = true
         hubView.isHidden = true
         hubView.accessibilityIdentifier = "today_life_hub"
-        [dayHeroView, dayLineView, stationActionCard, failureView, dateHeader, resumeCard, streakView, questView, heroView, progressGroup, radarCard, hubView, scenarioBanner, lessonSlot, levelsRow, dayFooterView].forEach(stack.addArrangedSubview)
+        [dayHeroView, dayLineView, stationActionCard, failureView, dateHeader, resumeCard, streakView, questView, radarCard, hubView, deckControls, progressGroup, scenarioBanner, lessonSlot, levelsRow, dayFooterView].forEach(stack.addArrangedSubview)
         stack.setCustomSpacing(Design.Spacing.m, after: dayHeroView)
         stack.setCustomSpacing(Design.Spacing.m, after: dayLineView)
         stack.setCustomSpacing(Design.Spacing.l, after: stationActionCard)
@@ -111,7 +113,6 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         streakView.isHidden = true
         stack.setCustomSpacing(Design.Spacing.m, after: hubView)
         stack.setCustomSpacing(Design.Spacing.l, after: scenarioBanner)
-        stack.setCustomSpacing(Design.Spacing.l, after: heroView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -126,26 +127,16 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
 
         let banner = AdsBannerView(owner: self)
         adBanner = banner
-        banner.onHeightChange = { [weak self] height in
-            self?.scrollView.contentInset.bottom = height
-            self?.scrollView.verticalScrollIndicatorInsets.bottom = height
-        }
-        view.addSubview(banner)
-        NSLayoutConstraint.activate([
-            banner.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            banner.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            banner.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
-        ])
+        stack.addArrangedSubview(banner)
 
         dayHeroView.onSelectLevel = { [weak self] level in self?.presenter.selectOnboardingLevel(level) }
         dayLineView.onSelectStation = { [weak self] id in self?.presenter.selectDayStation(id) }
         stationActionCard.onStart = { [weak self] id in self?.presenter.startDayStation(id) }
-        stationActionCard.onMarkDone = { [weak self] id in self?.presenter.completeDayStation(id) }
         resumeCard.addAction(UIAction { [weak self] _ in self?.presenter.openResume() }, for: .touchUpInside)
         questView.onSelectItem = { [weak self] action in self?.presenter.openQuestItem(action) }
-        heroView.onPrimary = { [weak self] in self?.presenter.primaryAction() }
-        heroView.onChangeDeck = { [weak self] in self?.presenter.changeDeck() }
-        heroView.onChangeBudget = { [weak self] in self?.presenter.changeBudget() }
+        deckControls.onPrimary = { [weak self] in self?.presenter.primaryAction() }
+        deckControls.onChangeDeck = { [weak self] in self?.presenter.changeDeck() }
+        deckControls.onChangeBudget = { [weak self] in self?.presenter.changeBudget() }
         failureView.onRetry = { [weak self] in self?.presenter.retry() }
         hubView.onCardAction = { [weak self] id in self?.presenter.openLifeCard(id: id) }
         hubView.onCardSpeak = { [weak self] id in self?.presenter.speakLifeCard(id: id) }
@@ -167,13 +158,13 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     func render(_ state: TodayViewState) {
         switch state.phase {
         case .failed:
-            heroView.isHidden = true
+            deckControls.isHidden = true
             failureView.isHidden = false
             failureView.configure(title: state.failureTitle ?? "", message: state.failureMessage ?? "")
         case .loaded:
             failureView.isHidden = true
-            heroView.isHidden = state.hero == nil
-            if let hero = state.hero { heroView.configure(hero, rows: state.rows) }
+            deckControls.isHidden = state.hero == nil
+            if let hero = state.hero { deckControls.configure(hero, rows: state.rows) }
         }
         lessonSlot.isHidden = state.lessonCard == nil
         if let card = state.lessonCard { lessonSlot.configure(card) }
@@ -217,42 +208,33 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     }
 }
 
-/// The raised indigo block of Today: the deck being studied, what is due in it, and its session length. The play icon at the top right
-/// studies the deck; the title opens the deck choice; the session length is changed on its chip. Without a deck there is nothing to play,
-/// so the one action is a text button.
-final class TodayHeroView: UIView {
+/// Compact deck controls below the daily content. The title changes the deck and the chip changes the session length.
+final class TodayDeckControlsView: UIView {
     var onPrimary: (() -> Void)?
     var onChangeDeck: (() -> Void)?
     var onChangeBudget: (() -> Void)?
 
-    private let eyebrow = UILabel()
     private let titleControl = UIControl()
     private let titleLabel = UILabel()
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
-    private let playButton = UIButton(configuration: Design.Button.heroIcon())
+    private let playButton = UIButton(configuration: .tinted())
     private let figureLabel = UILabel()
     private let captionLabel = UILabel()
     private let figureSpacer = UIView()
     private let figureRow = UIStackView()
-    private let linesStack = UIStackView()
-    private let button = UIButton(configuration: Design.Button.hero(title: ""))
-    private let sessionButton = UIButton(configuration: Design.Button.heroChip(title: ""))
+    private let button = UIButton(configuration: .tinted())
+    private let sessionButton = UIButton(configuration: .tinted())
     private var buttonTitle = ""
     private var sessionTitle = ""
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = Design.Color.hero
-        layer.cornerRadius = Design.Radius.panel
-        layer.cornerCurve = .continuous
-
-        eyebrow.apply(.eyebrow)
-        eyebrow.textColor = Design.Color.onHeroSecondary
-        titleLabel.apply(.title)
-        titleLabel.textColor = Design.Color.onHero
+        applyCardSurface(radius: Design.Radius.card)
+        titleLabel.apply(.headword)
+        titleLabel.textColor = Design.Color.textPrimary
         titleLabel.accessibilityTraits = .header
         titleLabel.accessibilityIdentifier = "today_hero_title"
-        chevron.tintColor = Design.Color.onHeroSecondary
+        chevron.tintColor = Design.Color.textSecondary
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote)
         chevron.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -274,6 +256,7 @@ final class TodayHeroView: UIView {
             titleRow.trailingAnchor.constraint(equalTo: titleControl.trailingAnchor)
         ])
 
+        playButton.configuration?.image = UIImage(systemName: "play.fill")
         playButton.accessibilityIdentifier = "today_primary"
         playButton.addAction(UIAction { [weak self] _ in self?.onPrimary?() }, for: .primaryActionTriggered)
         playButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -282,22 +265,20 @@ final class TodayHeroView: UIView {
             playButton.heightAnchor.constraint(equalToConstant: 44)
         ])
 
-        figureLabel.apply(.heroFigure)
+        figureLabel.apply(.meaning)
         figureLabel.numberOfLines = 1
         figureLabel.adjustsFontSizeToFitWidth = true
         figureLabel.minimumScaleFactor = 0.5
         figureLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         figureLabel.accessibilityIdentifier = "today_figure"
         captionLabel.apply(.meaning)
-        captionLabel.textColor = Design.Color.onHeroSecondary
+        captionLabel.textColor = Design.Color.textSecondary
         figureRow.alignment = .lastBaseline
         figureRow.spacing = Design.Spacing.m
         // The session length sits on the figure's row, at its trailing edge: one line instead of a row of its own.
         figureSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         sessionButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         [figureLabel, captionLabel, figureSpacer, sessionButton].forEach(figureRow.addArrangedSubview)
-        linesStack.axis = .vertical
-        linesStack.spacing = Design.Spacing.xs
 
         button.accessibilityIdentifier = "today_primary"
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
@@ -307,18 +288,14 @@ final class TodayHeroView: UIView {
         sessionButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         sessionButton.setContentHuggingPriority(.required, for: .horizontal)
 
-        let titleBlock = UIStackView(arrangedSubviews: [eyebrow, titleControl])
-        titleBlock.axis = .vertical
-        titleBlock.spacing = Design.Spacing.xs
-        let header = UIStackView(arrangedSubviews: [titleBlock, playButton])
-        header.alignment = .top
+        let header = UIStackView(arrangedSubviews: [titleControl, playButton])
+        header.alignment = .center
         header.spacing = Design.Spacing.m
 
-        let stack = UIStackView(arrangedSubviews: [header, figureRow, linesStack, button])
+        let stack = UIStackView(arrangedSubviews: [header, figureRow, button])
         stack.axis = .vertical
         stack.spacing = Design.Spacing.s
         stack.setCustomSpacing(Design.Spacing.xs, after: figureRow)
-        stack.setCustomSpacing(Design.Spacing.m, after: linesStack)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -327,7 +304,7 @@ final class TodayHeroView: UIView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
         ])
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TodayHeroView, _) in
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TodayDeckControlsView, _) in
             view.updateFigureAxis()
             view.updateButton()
             view.updateSessionButton()
@@ -345,16 +322,15 @@ final class TodayHeroView: UIView {
     }
 
     private func updateButton() {
-        button.configuration = Design.Button.hero(title: buttonTitle, traits: traitCollection)
+        button.configuration?.title = buttonTitle
     }
 
     private func updateSessionButton() {
-        sessionButton.configuration = Design.Button.heroChip(title: sessionTitle, traits: traitCollection)
+        sessionButton.configuration?.title = sessionTitle
     }
 
     func configure(_ hero: TodayHero, rows: TodayRows?) {
         let deckState = rows != nil
-        eyebrow.text = hero.eyebrow
         titleLabel.text = hero.title
         // Only a deck can be changed from its title: without one the title is plain text, read on its own.
         titleControl.isUserInteractionEnabled = deckState
@@ -369,16 +345,6 @@ final class TodayHeroView: UIView {
         captionLabel.isHidden = hero.caption == nil
         // The row stays for the session length even when there is no count to show (nothing due, done for today).
         figureRow.isHidden = hero.figure == nil && rows == nil
-        linesStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for line in hero.lines {
-            let label = UILabel()
-            label.apply(.meaning)
-            label.textColor = Design.Color.onHeroSecondary
-            label.text = line
-            linesStack.addArrangedSubview(label)
-        }
-        linesStack.isHidden = hero.lines.isEmpty
-
         playButton.isHidden = !deckState
         playButton.accessibilityLabel = hero.ctaTitle
         button.isHidden = deckState
@@ -392,14 +358,14 @@ final class TodayHeroView: UIView {
             sessionButton.accessibilityLabel = "\(NSLocalizedString("Session length", comment: "")), \(rows.sessionLength)"
         }
 
-        // VoiceOver reads the number with its caption as one thing, then each line, then the actions.
+        // VoiceOver reads the number with its caption as one thing.
         figureLabel.accessibilityLabel = [hero.figure, hero.caption].compactMap { $0 }.joined(separator: " ")
         captionLabel.isAccessibilityElement = false
         let figure: [UIView] = hero.figure == nil ? [] : [figureLabel]
         if deckState {
-            accessibilityElements = [titleControl] + figure + linesStack.arrangedSubviews + [playButton, sessionButton]
+            accessibilityElements = [titleControl] + figure + [playButton, sessionButton]
         } else {
-            accessibilityElements = [eyebrow, titleLabel] + figure + linesStack.arrangedSubviews + [button]
+            accessibilityElements = [titleLabel] + figure + [button]
         }
     }
 }

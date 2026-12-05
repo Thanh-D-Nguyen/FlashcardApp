@@ -55,14 +55,16 @@ final class TodayInteractor: TodayInteractorInterface {
         // "Today" is the learner's local calendar day, not the last 24 hours.
         let startOfDay = calendar.startOfDay(for: now)
         let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
+        let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? startOfDay
+        let attempts = schedules.attempts(ownerKey: ownerKey, answeredSince: recent)
         return TodayPlanner.plan(decks: todayDecks,
                                  selectedDeckID: preferences.selectedDeckID(ownerKey: ownerKey),
                                  mode: studyPreferences.mode,
                                  schedules: schedules.schedules(ownerKey: ownerKey),
                                  // Answers stamped later than today (a clock that was set forward) are not today's.
-                                 attemptsToday: schedules.attempts(ownerKey: ownerKey, answeredSince: startOfDay).filter { $0.answeredAt < endOfDay },
+                                 attemptsToday: attempts.filter { $0.answeredAt >= startOfDay && $0.answeredAt < endOfDay },
                                  budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
-                                 now: now, dueBefore: endOfDay)
+                                 now: now, dueBefore: endOfDay, recentAttempts: attempts)
     }
 
     func deckChoices() -> [TodayDeckChoice] {

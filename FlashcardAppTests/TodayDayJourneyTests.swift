@@ -70,6 +70,27 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertEqual(DayJourneyAssembler.currentStationID(at: t, calendar: calendar, completed: [.wake]), .commute)
     }
 
+    func test_logicalDayKeepsMidnightCompletionUntilFourAM() {
+        store.markCompleted(.wake, ownerKey: "u", on: date(hour: 7, minute: 0), calendar: calendar)
+        let afterMidnight = date(day: 4, hour: 0, minute: 30)
+        XCTAssertEqual(store.completedStations(ownerKey: "u", on: afterMidnight, calendar: calendar), [.wake])
+        let beforeMidnight = DayJourneyAssembler.assemble(makeInput(at: date(hour: 23, minute: 0)))
+        XCTAssertEqual(DayJourneyAssembler.assemble(makeInput(at: afterMidnight)).dateLine, beforeMidnight.dateLine)
+        store.markCompleted(.windDown, ownerKey: "u", on: afterMidnight, calendar: calendar)
+        XCTAssertEqual(store.completedStations(ownerKey: "u", on: date(hour: 23, minute: 0), calendar: calendar), [.wake, .windDown])
+        XCTAssertTrue(store.completedStations(ownerKey: "u", on: date(day: 4, hour: 4, minute: 0), calendar: calendar).isEmpty)
+    }
+
+    func test_wakeWindowRemainsAvailableUntilEightThirty() {
+        for (hour, minute) in [(7, 30), (8, 29)] {
+            let journey = DayJourneyAssembler.assemble(makeInput(at: date(hour: hour, minute: minute)))
+            XCTAssertEqual(journey.currentStationID, .commute)
+            XCTAssertNotEqual(journey.stations.first { $0.id == .wake }?.status, .missed)
+        }
+        let closed = DayJourneyAssembler.assemble(makeInput(at: date(hour: 8, minute: 30)))
+        XCTAssertEqual(closed.stations.first { $0.id == .wake }?.status, .missed)
+    }
+
     // MARK: 2. Station States (done / current / upcoming / missed) & Weekend / Season
 
     func test_stationStatusesDistinguishDoneMissedCurrentAndUpcomingAtLunch() {
@@ -99,7 +120,7 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertTrue(sat.isWeekend)
         XCTAssertEqual(sat.rhythmBadge, NSLocalizedString("Weekend rhythm", comment: ""))
         let commute = sat.stations.first { $0.id == .commute }
-        XCTAssertEqual(commute?.localizedTitle, NSLocalizedString("Weekend outing", comment: ""))
+        XCTAssertEqual(commute?.localizedTitle, NSLocalizedString("Outing", comment: ""))
     }
 
     func test_completingAllEightStationsShowsFullDayCelebration() {
@@ -111,6 +132,143 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertEqual(state.dailyXP, 8 * 15 + 5 * 2)
         XCTAssertTrue(state.isEndOfDaySummary)
         XCTAssertEqual(state.footerHeadline, NSLocalizedString("Full day in Japan complete!", comment: ""))
+    }
+
+    func test_holidayNamesMatchCabinetOfficeCalendar() {
+        let dates: [(Int, Int, Int, String?)] = [
+            (2026, 1, 12, "成人の日"), (2026, 2, 11, "建国記念の日"), (2026, 2, 23, "天皇誕生日"),
+            (2026, 3, 20, "春分の日"),
+            (2026, 5, 3, "憲法記念日"), (2026, 5, 4, "みどりの日"), (2026, 5, 5, "こどもの日"),
+            (2026, 5, 6, "振替休日"), (2026, 5, 7, nil), (2026, 7, 20, "海の日"),
+            (2026, 8, 11, "山の日"), (2026, 9, 21, "敬老の日"), (2026, 9, 22, "国民の休日"),
+            (2026, 9, 23, "秋分の日"), (2026, 10, 12, "スポーツの日"), (2026, 11, 3, "文化の日"),
+            // The Cabinet Office lists the equinox on Sunday the 21st and its substitute on Monday the 22nd.
+            (2027, 3, 20, nil), (2027, 3, 21, "春分の日"), (2027, 3, 22, "振替休日"), (2027, 9, 22, nil),
+            (2021, 8, 8, "山の日"), (2021, 8, 9, "振替休日"), (2021, 8, 11, nil)
+        ]
+        for (year, month, day, name) in dates {
+            let when = date(year: year, month: month, day: day, hour: 12, minute: 0)
+            XCTAssertEqual(JapaneseCalendar.holidayName(on: when, calendar: calendar), name, "\(year)-\(month)-\(day)")
+        }
+    }
+
+    func test_sundayHolidayKeepsWeekendPresentationAndSubstituteShowsIdentity() {
+        let sunday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 21, hour: 7, minute: 30)))
+        let monday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 22, hour: 7, minute: 30)))
+        XCTAssertTrue(sunday.isWeekend)
+        XCTAssertTrue(sunday.isHoliday)
+        XCTAssertEqual(sunday.holidayName, "春分の日")
+        XCTAssertFalse(sunday.showsHolidayIdentity)
+        XCTAssertFalse(sunday.greetingJapanese.contains("春分の日"))
+        XCTAssertFalse(monday.isWeekend)
+        XCTAssertTrue(monday.showsHolidayIdentity)
+        XCTAssertEqual(monday.holidayName, "振替休日")
+        XCTAssertTrue(monday.greetingJapanese.contains("振替休日"))
+        XCTAssertEqual(monday.stations.map(\.localizedTitle), sunday.stations.map(\.localizedTitle))
+        XCTAssertEqual(monday.stations.map(\.timeRange), sunday.stations.map(\.timeRange))
+        XCTAssertEqual(monday.focusedStation.action, .openLevels)
+    }
+
+    func test_holidayOutingLaunchesRealDueCardsAndStampsAfterSave() {
+        let interactor = StubInteractor()
+        interactor.result = TodayPlan(kind: .due, deckID: "deck", deckName: "N5", cardCount: 10, dueCount: 7,
+                                      sessionCardIDs: ["a", "b", "c", "d", "e", "f"], weakCardIDs: ["weak"])
+        let wireframe = StubWireframe()
+        let view = StubView()
+        let clock = FixedDaypartProvider(date: date(month: 11, day: 3, hour: 7, minute: 30), calendar: calendar)
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u" },
+                                       daypartProvider: clock, dayJourneyStore: store)
+        presenter.view = view
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.dayJourney?.holidayName, "文化の日")
+        presenter.startDayStation(.commute)
+        XCTAssertEqual(wireframe.studiedCards, ["a", "b", "c", "d", "e"])
+        presenter.refresh()
+        XCTAssertEqual(view.last?.dayJourney?.completedCount, 0)
+        wireframe.savedAttempt?()
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .commute)
+
+        interactor.result.kind = .nothingDue
+        interactor.result.dueCount = 0
+        interactor.result.sessionCardIDs = []
+        presenter.refresh()
+        presenter.startDayStation(.commute)
+        XCTAssertEqual(wireframe.studiedCards, ["weak"])
+    }
+
+    func test_weakCardsUseLatestAttemptForCurrentVersionAndMode() {
+        let now = date(hour: 9, minute: 45)
+        let ids = ["weak", "recovered", "edited", "other-mode"]
+        let deck = TodayDeck(id: "d1", name: "N5", cards: ids.map { TodayCard(id: $0, version: "v2") }, canQuiz: true)
+        func attempt(_ id: String, _ result: ReviewResult, minute: Int, version: String = "v2") -> ReviewAttempt {
+            ReviewAttempt(id: "\(id)-\(minute)", cardID: id, result: result, hints: [], contentVersion: version,
+                          answeredAt: date(hour: 9, minute: minute))
+        }
+        let recent = [attempt("weak", .needsReview, minute: 33), attempt("recovered", .needsReview, minute: 30),
+                      attempt("recovered", .remembered, minute: 32), attempt("edited", .needsReview, minute: 34, version: "v1"),
+                      attempt("other-mode", .incorrect, minute: 35), attempt("weak", .remembered, minute: 50)]
+        let plan = TodayPlanner.plan(decks: [deck], selectedDeckID: "d1", mode: .flip, schedules: [],
+                                     attemptsToday: [], budget: TodayBudget(minutes: 3), now: now, recentAttempts: recent)
+        XCTAssertEqual(plan.weakCardIDs, ["weak"])
+    }
+
+    func test_structuredLessonOnlyStampsOnceItsProgressShowsCompletion() {
+        let interactor = StubInteractor()
+        let wireframe = StubWireframe()
+        let view = StubView()
+        let lessons = JourneyLessons()
+        let clock = FixedDaypartProvider(date: date(hour: 10, minute: 30), calendar: calendar)
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u" },
+                                       daypartProvider: clock, lessons: lessons, dayJourneyStore: store)
+        presenter.view = view
+        presenter.viewWillAppear()
+        presenter.startDayStation(.workAM)
+        XCTAssertEqual(wireframe.lessonSlug, "lesson")
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.dayJourney?.completedCount, 0)
+        XCTAssertEqual(view.last?.quest?.items.first?.isDone, false)
+        presenter.openResume()
+        lessons.completed = true
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .workAM)
+        XCTAssertEqual(view.last?.quest?.items.first?.isDone, true)
+    }
+
+    func test_afternoonShowsBacklogAndOpensChooserWhenNeeded() {
+        let interactor = StubInteractor()
+        interactor.result = TodayPlan(kind: .chooseDeck)
+        let wireframe = StubWireframe()
+        let view = StubView()
+        let clock = FixedDaypartProvider(date: date(hour: 15, minute: 0), calendar: calendar)
+        store.markCompleted(.workPM, ownerKey: "u", on: clock.now(), calendar: calendar) // A legacy manual stamp.
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u" },
+                                       daypartProvider: clock, dayJourneyStore: store)
+        presenter.view = view
+        presenter.viewWillAppear()
+        presenter.startDayStation(.workPM)
+        XCTAssertTrue(wireframe.chooserOpened)
+        XCTAssertNil(view.last?.dayJourney?.focusedStation.estimatedMinutes)
+
+        interactor.result = TodayPlan(kind: .returning, deckID: "d1", deckName: "N5", cardCount: 40,
+                                      dueCount: 40, sessionCardIDs: (1...9).map(String.init))
+        presenter.refresh()
+        let goal = view.last?.dayJourney?.focusedStation.microGoal
+        XCTAssertTrue(goal?.contains("9") == true)
+        XCTAssertTrue(goal?.contains("40") == true)
+        presenter.startDayStation(.workPM)
+        XCTAssertEqual(wireframe.studiedCards, interactor.result.sessionCardIDs)
+        XCTAssertNil(wireframe.savedAttempt)
+        XCTAssertEqual(view.last?.quest?.items.first?.isDone, false)
+        XCTAssertEqual(view.last?.dayJourney?.focusedStation.status, .current)
+
+        interactor.result.kind = .doneToday
+        interactor.result.progress.saved = 9
+        interactor.result.dueCount = 0
+        interactor.result.sessionCardIDs = []
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.quest?.items.first?.isDone, true)
+        XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .workPM)
     }
 
     // MARK: 3. Real Data Content Selection & Personalization
@@ -203,7 +361,7 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertNil(store.selectedOnboardingLevel(ownerKey: "u2"))
     }
 
-    func test_presenterHandlesStationSelectCompleteOnboardingAndLaunch() {
+    func test_presenterStampsOnlyAfterRealPracticeCompletion() {
         let interactor = StubInteractor()
         let wireframe = StubWireframe()
         let view = StubView()
@@ -223,12 +381,20 @@ final class TodayDayJourneyTests: XCTestCase {
         presenter.selectDayStation(.lunch)
         XCTAssertEqual(view.last?.dayJourney?.focusedStationID, .lunch)
 
-        presenter.completeDayStation(.commute)
-        XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .commute)
-        XCTAssertEqual(view.last?.dayJourney?.completedCount, 1)
-
         presenter.startDayStation(.commute)
         XCTAssertEqual(wireframe.lifeLessonsOpened.count, 1)
+        presenter.viewWillAppear() // Open and back.
+        XCTAssertEqual(view.last?.dayJourney?.completedCount, 0)
+        XCTAssertNil(view.last?.dayJourney?.justCompletedStationID)
+
+        presenter.startDayStation(.commute)
+        presenter.refresh() // An intervening refresh cannot consume the completion callback.
+        wireframe.practiceCompleted?()
+        presenter.viewWillAppear()
+        XCTAssertEqual(view.last?.dayJourney?.justCompletedStationID, .commute)
+        XCTAssertEqual(view.last?.dayJourney?.completedCount, 1)
+        presenter.refresh()
+        XCTAssertNil(view.last?.dayJourney?.justCompletedStationID)
     }
 
     func test_dayJourneyViewsRenderAllDaypartsWithoutError() {
@@ -265,7 +431,8 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertEqual(byID[.lunch]?.status, .done)
         for missedID in [DayStationID.commute, .workAM, .workPM, .shopping, .evening] {
             XCTAssertEqual(byID[missedID]?.status, .missed, "\(missedID) must be .missed at 00:30")
-            XCTAssertEqual(byID[missedID]?.ctaTitle, NSLocalizedString("Catch up now", comment: ""))
+            let action = missedID == .workPM ? "Create a deck" : "Catch up now"
+            XCTAssertEqual(byID[missedID]?.ctaTitle, NSLocalizedString(action, comment: ""))
         }
         XCTAssertEqual(byID[.windDown]?.status, .current)
     }
@@ -319,7 +486,11 @@ final class TodayDayJourneyTests: XCTestCase {
                 XCTAssertFalse(station.microGoal.isEmpty)
                 XCTAssertFalse(station.subtitle.isEmpty)
                 XCTAssertFalse(station.ctaTitle.isEmpty)
-                XCTAssertGreaterThan(station.estimatedMinutes, 0)
+                if station.source == .onboarding {
+                    XCTAssertNil(station.estimatedMinutes)
+                } else if let estimate = station.estimatedMinutes {
+                    XCTAssertGreaterThan(estimate, 0)
+                }
                 presenter.selectDayStation(station.id)
                 presenter.startDayStation(station.id)
             }
@@ -463,22 +634,46 @@ final class TodayDayJourneyTests: XCTestCase {
 }
 
 private final class StubInteractor: TodayInteractorInterface {
-    func plan(ownerKey: String, now: Date) throws -> TodayPlan { TodayPlan(kind: .noDeck) }
+    var result = TodayPlan(kind: .noDeck)
+    func plan(ownerKey: String, now: Date) throws -> TodayPlan { result }
     func deckChoices() -> [TodayDeckChoice] { [] }
     func selectDeck(id: String, ownerKey: String) {}
     func budgetMinutes(ownerKey: String) -> Int { 5 }
     func setBudgetMinutes(_ minutes: Int, ownerKey: String) {}
 }
 
+private final class JourneyLessons: TodayLessonSlotProviding {
+    var completed = false
+    func slot(ownerKey: String) -> TodayLessonSlot {
+        completed ? .finishedOpened(completed: 1) : .continueLesson(slug: "lesson", title: "N5", levelCode: "J5", answered: 1, total: 2)
+    }
+    func completedToday(ownerKey: String, now: Date, calendar: Calendar) -> Bool { completed }
+}
+
 private final class StubWireframe: TodayWireframeInterface {
     var lifeLessonsOpened: [LifeLesson] = []
+    var practiceCompleted: (() -> Void)?
+    var savedAttempt: (() -> Void)?
+    var studiedCards: [String]?
+    var chooserOpened = false
+    var lessonSlug: String?
+
+    func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
+        studiedCards = cardIDs
+        savedAttempt = onFirstSavedAttempt
+    }
+
+    func showLifeLesson(cityID: String, lesson: LifeLesson, onPracticeCompleted: (() -> Void)?) {
+        showLifeLesson(cityID: cityID, lesson: lesson)
+        practiceCompleted = onPracticeCompleted
+    }
     func showStudy(deckId: String, cardIDs: [String]?) {}
     func showCreateDeck(onFinish: @escaping () -> Void) {}
-    func showDeckChooser(_ choices: [TodayDeckChoice], selectedID: String?, onSelect: @escaping (String) -> Void) {}
+    func showDeckChooser(_ choices: [TodayDeckChoice], selectedID: String?, onSelect: @escaping (String) -> Void) { chooserOpened = true }
     func showBudgetChooser(current: Int, onSelect: @escaping (Int) -> Void) {}
     func showLevels() {}
     func showScenarios() {}
-    func showLesson(slug: String, title: String) {}
+    func showLesson(slug: String, title: String) { lessonSlug = slug }
     func showRadarCard(_ item: DailyRadarItem) {}
     func showLifeLesson(cityID: String, lesson: LifeLesson) { lifeLessonsOpened.append(lesson) }
     func showCityChooser(selectedID: String, onSelect: @escaping (String) -> Void) {}

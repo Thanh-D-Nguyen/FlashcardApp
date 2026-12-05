@@ -85,6 +85,8 @@ struct TodayPlan: Equatable {
     /// What "practise more" studies: the cards never studied, in deck order, up to the budget. Empty when every card has been
     /// studied; the caller then studies the whole deck.
     var practiceCardIDs: [String] = []
+    /// Recently missed cards for the current wording and study mode, newest first.
+    var weakCardIDs: [String] = []
     var estimatedMinutes: Int?
     var budgetMinutes = TodayBudget.defaultMinutes
     var progress = TodayProgress()
@@ -100,6 +102,7 @@ enum TodayPlanner {
 
     static func plan(decks: [TodayDeck], selectedDeckID: String?, mode: StudyMode, schedules: [ReviewSchedule],
                      attemptsToday: [ReviewAttempt], budget: TodayBudget, now: Date, dueBefore: Date? = nil,
+                     recentAttempts: [ReviewAttempt] = [],
                      scheduler: ReviewScheduler = ReviewScheduler()) -> TodayPlan {
         // A deck without cards cannot be studied, so it is not offered.
         let decks = decks.filter { !$0.cards.isEmpty }
@@ -142,6 +145,18 @@ enum TodayPlanner {
         let unseen = deck.cards.filter { !scheduled.contains($0.id) }
         plan.unseenCount = unseen.count
         plan.practiceCardIDs = unseen.prefix(budget.itemLimit).map(\.id)
+        var seen = Set<String>()
+        for attempt in recentAttempts.sorted(by: { ($0.answeredAt, $0.id) > ($1.answeredAt, $1.id) }) {
+            guard attempt.answeredAt <= now, attempt.skill == skill, versions[attempt.cardID] == attempt.contentVersion,
+                  seen.insert(attempt.cardID).inserted else { continue }
+            switch attempt.result {
+            case .incorrect, .typedIncorrect, .needsReview:
+                plan.weakCardIDs.append(attempt.cardID)
+            case .correct, .typedCorrect, .remembered:
+                break
+            }
+            if plan.weakCardIDs.count == limit { break }
+        }
         plan.budgetMinutes = budget.minutes
         plan.progress = progress
         if !due.isEmpty {

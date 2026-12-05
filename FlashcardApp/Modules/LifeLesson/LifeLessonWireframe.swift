@@ -11,10 +11,12 @@ protocol LifeLessonWireframeInterface: AnyObject {
 }
 
 final class LifeLessonWireframe: BaseWireframe<LifeLessonViewController> {
-    init(cityID: String, lesson: LifeLesson?, interactor: LifeLessonInteractorInterface = LifeLessonInteractor()) {
+    init(cityID: String, lesson: LifeLesson?, interactor: LifeLessonInteractorInterface = LifeLessonInteractor(),
+         onPracticeCompleted: (() -> Void)? = nil) {
         let controller = LifeLessonViewController()
         super.init(viewController: controller)
-        let presenter = LifeLessonPresenter(cityID: cityID, lesson: lesson, interactor: interactor, wireframe: self)
+        let presenter = LifeLessonPresenter(cityID: cityID, lesson: lesson, interactor: interactor, wireframe: self,
+                                            onPracticeCompleted: onPracticeCompleted)
         presenter.view = controller
         controller.presenter = presenter
     }
