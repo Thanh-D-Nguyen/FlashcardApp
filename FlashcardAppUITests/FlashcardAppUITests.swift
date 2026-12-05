@@ -994,6 +994,85 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(app.tables["deck_library"].waitForExistence(timeout: 5), "Closing the generator returns to the library")
     }
 
+    func testContentTermsCanBeReadFromSettings() {
+        let app = makeApp(language: "en", locale: "en_US")
+        app.launchArguments += ["-InitialTab", "4", "-disableAds"]
+        app.launch()
+        XCTAssertTrue(app.tables["settings_list"].waitForExistence(timeout: 40))
+        let terms = app.cells["setting_terms"]
+        let list = app.tables["settings_list"]
+        for _ in 0..<5 where !terms.isHittable { list.swipeUp() }
+        XCTAssertTrue(terms.isHittable)
+        terms.tap()
+        let body = app.staticTexts["content_terms_text"]
+        XCTAssertTrue(body.waitForExistence(timeout: 5))
+        XCTAssertTrue(body.label.contains("zero tolerance"))
+        attachScreenshot(app, name: "terms-screen")
+    }
+
+    /// Uses a disposable local account with one own deck and a public deck by another account.
+    func testLiveDeckModerationAndSharingConsent() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let email = environment["FLASHCARD_UGC_EMAIL"], let password = environment["FLASHCARD_UGC_PASSWORD"],
+              let publicID = environment["FLASHCARD_UGC_PUBLIC_DECK"], let ownID = environment["FLASHCARD_UGC_OWN_DECK"]
+        else { throw XCTSkip("No disposable local moderation fixtures supplied") }
+
+        let app = makeApp(language: "en", locale: "en_US")
+        app.launchArguments += ["-InitialTab", "4", "-disableAds"]
+        app.launch()
+        XCTAssertTrue(app.tables["settings_list"].waitForExistence(timeout: 40))
+        if app.buttons["setting_sign_in"].waitForExistence(timeout: 8) {
+            app.buttons["setting_sign_in"].tap()
+            submitLogin(app, email: email, password: password)
+            XCTAssertTrue(app.tabBars.buttons["tab_cards"].waitForExistence(timeout: 20))
+        }
+
+        openCards(app)
+        app.buttons.matching(identifier: "cards_scope_publicDecks").firstMatch.tap()
+        let publicDeck = app.cells["remote_deck_row_" + publicID]
+        XCTAssertTrue(publicDeck.waitForExistence(timeout: 15))
+        publicDeck.tap()
+        let menu = app.buttons["remote_deck_menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        menu.tap()
+        app.buttons["Report deck"].tap()
+        let report = app.alerts["Report this deck"]
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "report-sheet")
+        report.buttons["Cancel"].tap()
+
+        menu.tap()
+        app.buttons["Block author"].tap()
+        let block = app.alerts["Block this author?"]
+        XCTAssertTrue(block.waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "block-confirmation")
+        block.buttons["Cancel"].tap()
+        app.navigationBars.buttons.firstMatch.tap()
+
+        app.buttons.matching(identifier: "cards_scope_recent").firstMatch.tap()
+        let ownDeck = app.cells["remote_deck_row_" + ownID]
+        XCTAssertTrue(ownDeck.waitForExistence(timeout: 15))
+        ownDeck.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        menu.tap()
+        app.buttons["Share link"].tap()
+        let share = app.buttons["content_terms_share"]
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+        XCTAssertFalse(share.isEnabled)
+        app.buttons["content_terms_link"].tap()
+        XCTAssertTrue(app.staticTexts["content_terms_text"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let accept = app.buttons["content_terms_accept"]
+        accept.tap()
+        XCTAssertTrue(share.isEnabled)
+        attachScreenshot(app, name: "sharing-consent")
+        accept.tap()
+        XCTAssertFalse(share.isEnabled)
+        let sheetNavigation = app.navigationBars["Share link"]
+        sheetNavigation.buttons["Cancel"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    }
+
     /// Needs a disposable local account (TEST_RUNNER_FLASHCARD_E2E_EMAIL / _PASSWORD) and a signed (ad-hoc) build for the Keychain.
     /// The real server creates the deck and the app imports its real cards: the editor opens with filled-in cards and the
     /// deck is in the library. Generation is not idempotent, so this runs once per tap and the deck is deleted afterwards.

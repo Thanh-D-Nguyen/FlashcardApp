@@ -641,12 +641,12 @@ private extension SettingPresenter {
                 )),
                 .navigation(NavigationConfig(
                     id: "terms",
-                    title: NSLocalizedString("Terms of Service", comment: ""),
+                    title: NSLocalizedString("Terms of Use", comment: ""),
                     iconName: "doc.text"
                 )),
                 .navigation(NavigationConfig(
                     id: "support",
-                    title: NSLocalizedString("Contact Support", comment: ""),
+                    title: NSLocalizedString("Contact", comment: ""),
                     iconName: "bubble.left"
                 )),
                 .navigation(NavigationConfig(

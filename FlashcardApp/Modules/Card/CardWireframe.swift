@@ -24,7 +24,7 @@ protocol CardWireframeInterface: AnyObject {
     /// Starts a review of these due cards.
     func showReview(cards: [DueCard])
     /// Opens a deck of the account (cards, save to device, study).
-    func showRemoteDeck(deckId: String)
+    func showRemoteDeck(deckId: String, onAuthorBlocked: @escaping () -> Void)
     func showSignIn(onFinish: @escaping () -> Void)
     func confirmDelete(deckName: String, onConfirm: @escaping () -> Void)
     func confirmUpload(deckName: String, cardCount: Int, pictureCount: Int, onConfirm: @escaping () -> Void)
@@ -77,8 +77,8 @@ extension CardWireframe: CardWireframeInterface {
         navigationController?.pushWireframe(CardReviewWireframe(initialCards: cards))
     }
 
-    func showRemoteDeck(deckId: String) {
-        navigationController?.pushWireframe(RemoteDeckWireframe(deckId: deckId))
+    func showRemoteDeck(deckId: String, onAuthorBlocked: @escaping () -> Void) {
+        navigationController?.pushWireframe(RemoteDeckWireframe(deckId: deckId, onAuthorBlocked: onAuthorBlocked))
     }
 
     func askForSharedDeckLink(onSubmit: @escaping (String) -> Void) {

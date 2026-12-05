@@ -8,6 +8,7 @@ protocol RemoteDeckWireframeInterface: AnyObject {
     func chooseReportReason(onSelect: @escaping (String) -> Void)
     func confirmBlockAuthor(onConfirm: @escaping () -> Void)
     func leave()
+    func requestSharingTerms(onAccept: @escaping () -> Void)
     /// The system share sheet with the deck's link.
     func shareLink(_ url: URL)
     func confirmStopSharing(onConfirm: @escaping () -> Void)
@@ -15,11 +16,12 @@ protocol RemoteDeckWireframeInterface: AnyObject {
 
 final class RemoteDeckWireframe: BaseWireframe<RemoteDeckViewController> {
 
-    init(deckId: String) {
+    init(deckId: String, onAuthorBlocked: @escaping () -> Void = {}) {
         let controller = RemoteDeckViewController()
         super.init(viewController: controller)
         controller.hidesBottomBarWhenPushed = true
-        let presenter = RemoteDeckPresenter(deckId: deckId, interactor: CardLibraryServerInteractor(), wireframe: self)
+        let presenter = RemoteDeckPresenter(deckId: deckId, interactor: CardLibraryServerInteractor(), wireframe: self,
+                                            onAuthorBlocked: onAuthorBlocked)
         presenter.view = controller
         controller.presenter = presenter
     }
@@ -54,7 +56,7 @@ extension RemoteDeckWireframe: RemoteDeckWireframeInterface {
             ("spam", NSLocalizedString("Spam or advertising", comment: "")),
             ("abuse", NSLocalizedString("Harassment or hateful content", comment: "")),
             ("sexual", NSLocalizedString("Sexual or inappropriate content", comment: "")),
-            ("other", NSLocalizedString("Other concern", comment: ""))
+            ("other", NSLocalizedString("Incorrect content or another concern", comment: ""))
         ] {
             alert.addAction(UIAlertAction(title: title, style: .default) { _ in onSelect(reason) })
         }
@@ -71,6 +73,11 @@ extension RemoteDeckWireframe: RemoteDeckWireframeInterface {
 
     func leave() {
         navigationController?.popViewController(animated: true)
+    }
+
+    func requestSharingTerms(onAccept: @escaping () -> Void) {
+        let terms = ContentTermsViewController(onAccept: onAccept)
+        viewController.present(UINavigationController(rootViewController: terms), animated: true)
     }
 
     func shareLink(_ url: URL) {

@@ -474,7 +474,11 @@ extension CardPresenter: CardPresenterInterface {
 
     func openAccountDeck(id: String) {
         decksChanged = true
-        wireframe.showRemoteDeck(deckId: id)
+        wireframe.showRemoteDeck(deckId: id) { [weak self] in
+            // The server filters by author. Discard the older snapshot before returning to the library.
+            self?.decksRequest.disposable = Disposables.create()
+            self?.decksLoad = .idle
+        }
     }
 
     func signIn() {
