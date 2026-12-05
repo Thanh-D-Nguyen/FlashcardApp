@@ -58,8 +58,9 @@ struct DailyRadarItem: Equatable {
         case "weather_japanese":
             return (.weather(.partlyCloudy, temperatureC: nil), .weather)
         case "japan_today":
-            let day = calendar.component(.day, from: date)
-            let weekday = JapaneseCalendar.weekday(calendar.component(.weekday, from: date))?.japanese ?? ""
+            let journeyDate = TodayBusinessDay.date(for: date, calendar: calendar)
+            let day = calendar.component(.day, from: journeyDate)
+            let weekday = JapaneseCalendar.weekday(calendar.component(.weekday, from: journeyDate))?.japanese ?? ""
             return (.date(day: day, weekday: String(weekday.prefix(1))), .date)
         case "news_bjt", "market_watch":
             return (.news, .news)
@@ -97,11 +98,11 @@ enum DailyRadarPicker {
                               minutes: card.estimatedMinutes.flatMap { $0 > 0 ? $0 : nil }, level: card.levelLabel.nonEmpty)
     }
 
-    /// The same card all day, another one the next day: the usable cards in slug order, indexed by the learner's day number.
+    /// Rotates the usable cards in slug order at the learner's 04:00 business-day boundary.
     static func pick(_ cards: [BJTRadarCardDTO], on date: Date, calendar: Calendar, language: AppLanguage) -> DailyRadarItem? {
         let items = cards.compactMap { item(from: $0, language: language) }.sorted { $0.slug < $1.slug }
         guard !items.isEmpty else { return nil }
-        let start = calendar.startOfDay(for: date)
+        let start = TodayBusinessDay.date(for: date, calendar: calendar)
         let epoch = calendar.startOfDay(for: Date(timeIntervalSince1970: 0))
         let day = calendar.dateComponents([.day], from: epoch, to: start).day ?? 0
         return items[((day % items.count) + items.count) % items.count]

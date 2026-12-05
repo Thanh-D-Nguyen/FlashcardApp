@@ -118,6 +118,39 @@ struct TodayPlan: Equatable {
     var backlog: Int { max(0, dueCount - sessionCardIDs.count) }
 }
 
+/// Keeps observed completion across a civil-midnight reset within an open business day.
+/// A fresh plan with its own progress or a changed review context takes precedence.
+struct DayJourneyReviewProgress {
+    private struct Context: Equatable {
+        let owner: String
+        let businessDay: Date
+        let deckID: String
+        let cardCount: Int
+        let skill: ReviewSkill?
+    }
+
+    private var completion: (context: Context, observedAt: Date, progress: TodayProgress)?
+
+    mutating func preservingCompletion(in plan: TodayPlan, ownerKey: String, now: Date, calendar: Calendar) -> TodayPlan {
+        guard let deckID = plan.deckID else {
+            completion = nil
+            return plan
+        }
+        let context = Context(owner: ownerKey, businessDay: TodayBusinessDay.date(for: now, calendar: calendar),
+                              deckID: deckID, cardCount: plan.cardCount, skill: plan.skill)
+        if plan.kind == .nothingDue, plan.progress.saved == 0,
+           let completion, completion.context == context, completion.observedAt < now,
+           !calendar.isDate(completion.observedAt, inSameDayAs: now) {
+            var carried = plan
+            carried.kind = .doneToday
+            carried.progress = completion.progress
+            return carried
+        }
+        completion = plan.kind == .doneToday && plan.progress.saved > 0 ? (context, now, plan.progress) : nil
+        return plan
+    }
+}
+
 enum TodayPlanner {
     /// A break of this many days or more counts as coming back.
     static let longBreak: TimeInterval = 7 * ReviewScheduler.secondsPerDay

@@ -29909,6 +29909,30 @@
         "ja": {"stringUnit": {"state": "translated", "value": "即位礼正殿の儀の行われる日"}}
       }
     },
+    "Imperial Wedding Ceremony": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Imperial Wedding Ceremony"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Lễ cưới Hoàng gia"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "結婚の儀"}}
+      }
+    },
+    "State Funeral of Emperor Shōwa": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "State Funeral of Emperor Shōwa"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Quốc tang Thiên hoàng Chiêu Hòa"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "大喪の礼"}}
+      }
+    },
+    "Ceremony of Enthronement at the Seiden": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Ceremony of Enthronement at the Seiden"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Lễ đăng quang tại Chính điện"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "即位礼正殿の儀"}}
+      }
+    },
     "Holiday rhythm": {
       "extractionState": "manual",
       "localizations": {

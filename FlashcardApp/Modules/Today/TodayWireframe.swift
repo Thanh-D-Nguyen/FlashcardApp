@@ -35,18 +35,20 @@ extension TodayWireframeInterface {
 }
 
 final class TodayWireframe: BaseWireframe<TodayViewController> {
+    private let clock = SystemDaypartProvider()
+
     init() {
         let controller = TodayViewController()
         super.init(viewController: controller)
         controller.title = MainTabbarName.today.title
         controller.tabBarItem = MainTabbarName.today.tabBarItem
-        let clock = SystemDaypartProvider()
+        let clock = self.clock
         let presenter = TodayPresenter(interactor: TodayInteractor(calendar: clock.calendar), wireframe: self,
                                     daypartProvider: clock,
                                     life: TodayLifeHubLoader(weather: TodayLifeLoader(), now: { clock.now() }, calendar: clock.calendar),
                                     lessons: TodayLessonSlotProvider(),
                                     streak: TodayStreakLoader(now: { clock.now() }, calendar: { clock.calendar }),
-                                    radar: TodayRadarLoader())
+                                    radar: TodayRadarLoader(now: { clock.now() }, calendar: { clock.calendar }))
         presenter.view = controller
         controller.presenter = presenter
     }
@@ -54,7 +56,7 @@ final class TodayWireframe: BaseWireframe<TodayViewController> {
 
 extension TodayWireframe: TodayWireframeInterface {
     func showRadarCard(_ item: DailyRadarItem) {
-        let detail = DailyRadarCardViewController(item: item) { [weak self] destination in
+        let detail = DailyRadarCardViewController(item: item, date: clock.now(), calendar: clock.calendar) { [weak self] destination in
             switch destination {
             case .scenarios: self?.showScenarios()
             case .levels: self?.showLevels()

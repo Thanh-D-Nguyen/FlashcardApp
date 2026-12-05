@@ -84,6 +84,17 @@ final class DailyRadarPickerTests: XCTestCase {
         XCTAssertNil(DailyRadarPicker.pick([cards[1]], on: noon, calendar: calendar, language: .vietnamese))
     }
 
+    func test_thePickerRotatesAtFourInsteadOfCivilMidnight() throws {
+        let cards = try sampleCards()
+        let calendar = gregorian()
+        let midnight = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: noon)))
+        let yesterday = try XCTUnwrap(DailyRadarPicker.pick(cards, on: noon, calendar: calendar, language: .vietnamese))
+        let beforeFour = midnight.addingTimeInterval(239 * 60)
+        let four = midnight.addingTimeInterval(240 * 60)
+        XCTAssertEqual(DailyRadarPicker.pick(cards, on: beforeFour, calendar: calendar, language: .vietnamese)?.slug, yesterday.slug)
+        XCTAssertNotEqual(DailyRadarPicker.pick(cards, on: four, calendar: calendar, language: .vietnamese)?.slug, yesterday.slug)
+    }
+
     func test_radarItemMapsRealDeepLinksAndLifeSceneVisuals() throws {
         let cards = try sampleCards()
         let scenarioItem = try XCTUnwrap(DailyRadarPicker.item(from: cards[0], language: .vietnamese))

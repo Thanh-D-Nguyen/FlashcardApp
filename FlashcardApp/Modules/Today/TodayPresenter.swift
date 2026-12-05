@@ -182,6 +182,7 @@ final class TodayPresenter {
     private let radar: TodayRadarLoading?
     private let questStore: TodayQuestCompletionStoreInterface
     private let dayJourneyStore: DayJourneyStoreInterface
+    private var reviewProgress = DayJourneyReviewProgress()
     private let displayName: () -> String?
     private let speech: SpeechServiceInterface
     private let wordSaver: LessonWordSaverInterface
@@ -258,7 +259,8 @@ final class TodayPresenter {
         cachedDeckChoices = interactor.deckChoices()
         cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
         do {
-            let plan = try interactor.plan(ownerKey: owner, now: date)
+            let latest = try interactor.plan(ownerKey: owner, now: date)
+            let plan = reviewProgress.preservingCompletion(in: latest, ownerKey: owner, now: date, calendar: cal)
             self.plan = plan
             publish(Self.makeState(plan))
             life?.refresh()
@@ -266,6 +268,7 @@ final class TodayPresenter {
             radar?.refresh()
         } catch {
             logger.error("Reading today's plan failed: \(error.localizedDescription)")
+            reviewProgress = DayJourneyReviewProgress()
             plan = nil
             publish(TodayViewState(phase: .failed, subtitle: "", hero: nil, rows: nil, progress: nil,
                                    failureTitle: NSLocalizedString("Couldn't read your progress", comment: ""),
@@ -540,9 +543,7 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func openRadar() {
-        guard state?.radar != nil, let item = radar?.item else { return }
-        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: now(), calendar: calendar())
-        if let current = state { publish(current) }
+        guard state?.radar != nil, let item = readCurrentRadar() else { return }
         wireframe.showRadarCard(item)
     }
 
@@ -579,9 +580,7 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func studyRadarNow() {
-        guard let item = radar?.item else { return }
-        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: now(), calendar: calendar())
-        if let current = state { publish(current) }
+        guard let item = readCurrentRadar() else { return }
         if let destination = item.deepLink {
             switch destination {
             case .scenarios: wireframe.showScenarios()
@@ -590,6 +589,22 @@ extension TodayPresenter: TodayPresenterInterface {
         } else {
             wireframe.showRadarCard(item)
         }
+    }
+
+    private func readCurrentRadar() -> DailyRadarItem? {
+        guard let radar else { return nil }
+        let date = now()
+        let cal = calendar()
+        // A tap at the day boundary may arrive before Today's refresh timer.
+        if state?.phase == .loaded, lastJourneyDay != TodayBusinessDay.date(for: date, calendar: cal) {
+            reload()
+        } else {
+            radar.refresh()
+        }
+        guard let item = radar.item else { return nil }
+        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: date, calendar: cal)
+        if let current = state { publish(current) }
+        return item
     }
 
     func openQuestItem(_ action: TodayQuestAction) {

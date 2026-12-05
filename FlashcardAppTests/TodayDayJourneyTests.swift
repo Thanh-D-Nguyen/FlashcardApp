@@ -8,6 +8,7 @@ final class TodayDayJourneyTests: XCTestCase {
     private var suiteName = ""
     private var defaults: UserDefaults!
     private var store: UserDefaultsDayJourneyStore!
+    private var reviewProgress = DayJourneyReviewProgress()
 
     override func setUp() {
         super.setUp()
@@ -34,11 +35,14 @@ final class TodayDayJourneyTests: XCTestCase {
                            life: TodayHubSection? = nil, streak: AccountStreak? = nil,
                            onboardingLevel: String? = nil, weakSkill: LearnerWeakSkill? = nil,
                            completed: Set<DayStationID> = [], selected: DayStationID? = nil) -> DayJourneyInput {
-        DayJourneyInput(now: date, calendar: calendar, language: .vietnamese, displayName: displayName,
-                        plan: plan, deckChoices: decks, lessonSlot: lessonSlot, lessonCompletedToday: lessonDone,
-                        radar: radar, radarCompletedToday: radarDone, lifeSection: life, streak: streak,
-                        onboardingLevel: onboardingLevel, weakSkill: weakSkill, storedCompleted: completed,
-                        selectedStationID: selected, justCompletedStationID: nil)
+        let journeyPlan = plan.map {
+            reviewProgress.preservingCompletion(in: $0, ownerKey: "u", now: date, calendar: calendar)
+        }
+        return DayJourneyInput(now: date, calendar: calendar, language: .vietnamese, displayName: displayName,
+                               plan: journeyPlan, deckChoices: decks, lessonSlot: lessonSlot, lessonCompletedToday: lessonDone,
+                               radar: radar, radarCompletedToday: radarDone, lifeSection: life, streak: streak,
+                               onboardingLevel: onboardingLevel, weakSkill: weakSkill, storedCompleted: completed,
+                               selectedStationID: selected, justCompletedStationID: nil)
     }
 
     // MARK: 1. Time -> Daypart & Station Mapping

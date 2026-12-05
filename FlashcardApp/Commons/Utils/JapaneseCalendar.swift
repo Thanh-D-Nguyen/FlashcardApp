@@ -102,6 +102,7 @@ enum JapaneseCalendar {
         gregorian.timeZone = calendar.timeZone
         let day = gregorian.startOfDay(for: date)
         let year = gregorian.component(.year, from: day)
+        if let key = historicalHoliday(in: year, on: day, calendar: gregorian) { return japaneseText(key) }
         let holidays = nationalHolidays(in: year, calendar: gregorian)
         if let key = holidays[day] { return japaneseText(key) }
 
@@ -128,6 +129,17 @@ enum JapaneseCalendar {
     static func japaneseText(_ key: String) -> String {
         let bundle = Bundle.main.path(forResource: "ja", ofType: "lproj").flatMap(Bundle.init(path:))
         return NSLocalizedString(key, bundle: bundle ?? .main, comment: "Japanese wording shown alongside localized copy")
+    }
+
+    /// One-off holidays enacted separately from the recurring Holiday Act rules.
+    private static func historicalHoliday(in year: Int, on date: Date, calendar: Calendar) -> String? {
+        let components = calendar.dateComponents([.month, .day], from: date)
+        switch (year, components.month, components.day) {
+        case (1959, 4, 10), (1993, 6, 9): return "Imperial Wedding Ceremony"
+        case (1989, 2, 24): return "State Funeral of Emperor Shōwa"
+        case (1990, 11, 12): return "Ceremony of Enthronement at the Seiden"
+        default: return nil
+        }
     }
 
     private static func nationalHolidays(in year: Int, calendar: Calendar) -> [Date: String] {
