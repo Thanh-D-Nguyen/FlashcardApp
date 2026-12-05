@@ -100,6 +100,7 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
         view.addSubview(scrollView)
+        setContentScrollView(scrollView, for: .bottom)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),

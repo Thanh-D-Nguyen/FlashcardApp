@@ -101,6 +101,7 @@
 		43A5E88DAED44EB6B50458E6 /* TodayPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3013332AF3A84AF1A334EC97 /* TodayPresenterTests.swift */; };
 		43C2DDE1E76ECCA5F5282FD3 /* DictionaryEntryPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F802830A3FC214B952ECC223 /* DictionaryEntryPresenterTests.swift */; };
 		448E5AD33E33A2027A240E58 /* RemoteDeckWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBE125BAA1B1DA138A039267 /* RemoteDeckWireframe.swift */; };
+		A1B2C3D4E5F60718293A4B5D /* MainTabbarControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* MainTabbarControllerTests.swift */; };
 		4C4E02B3B529B296ACE1BBBE /* DictionaryViewControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13332F0A49AB37D7AE69AF1D /* DictionaryViewControllerTests.swift */; };
 		4D2EE12D11D8338888E09709 /* RetiredDictionaryTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = A696A35C7485A1FC9D31516F /* RetiredDictionaryTables.swift */; };
 		4DA0A4903AD1236206790933 /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B083C077D5C5F2A240A228 /* DebugFixtures.swift */; };
@@ -519,6 +520,7 @@
 		59C120260000000000000006 /* SyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncCoordinator.swift; sourceTree = "<group>"; };
 		12659E8088253FFDCC6F11F4 /* CardLibraryViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardLibraryViews.swift; sourceTree = "<group>"; };
 		12A28EC0D989511B7F733297 /* NoticeToastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeToastView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5C /* MainTabbarControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabbarControllerTests.swift; sourceTree = "<group>"; };
 		13332F0A49AB37D7AE69AF1D /* DictionaryViewControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryViewControllerTests.swift; sourceTree = "<group>"; };
 		1349716F3450468B69CADAE0 /* DeckDirectionCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeckDirectionCell.swift; sourceTree = "<group>"; };
 		138D30B83AE6F5AC267278E0 /* LifeHubTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LifeHubTests.swift; sourceTree = "<group>"; };
@@ -1340,6 +1342,7 @@
 				097F8E03642C8AB393C89FE7 /* DictionarySavedTests.swift */,
 				E2C5A3A6755C011DBF2AD5B2 /* DictionaryScanPresenterTests.swift */,
 				13332F0A49AB37D7AE69AF1D /* DictionaryViewControllerTests.swift */,
+				A1B2C3D4E5F60718293A4B5C /* MainTabbarControllerTests.swift */,
 				C8AC5BAD56065226E4319819 /* DictionaryVoicePresenterTests.swift */,
 				E5D03A273364A6065F86C6DD /* DiscoverPresenterTests.swift */,
 				E5A40DB45DA41C353B9FAA34 /* GoogleSignInTests.swift */,
@@ -2547,6 +2550,7 @@
 				E4F82A80A268DD0E0BD1727E /* DiscoverPresenterTests.swift in Sources */,
 				E0FBD1B35422D74C4F3AD452 /* DictionaryVoicePresenterTests.swift in Sources */,
 				4C4E02B3B529B296ACE1BBBE /* DictionaryViewControllerTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5D /* MainTabbarControllerTests.swift in Sources */,
 				C6C393D6C864FAF2D9E6E1E2 /* DictionaryScanPresenterTests.swift in Sources */,
 				FAC6028E50854688F0E0C3A9 /* DictionarySavedTests.swift in Sources */,
 				8896E5913EAACBAEB5502071 /* DictionaryQueryTests.swift in Sources */,

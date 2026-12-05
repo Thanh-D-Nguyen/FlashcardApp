@@ -11,7 +11,7 @@ import UIKit
 protocol DictionaryWireframeInterface: AnyObject {
     func showEntry(_ item: DictionaryItem)
     func showSaved()
-    func showScanner()
+    func showScanner(fromNavigationBar: Bool)
     func showVoice()
     func showHandwriting()
     func showKanjiGroups()
@@ -41,13 +41,16 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
         navigationController?.pushWireframe(DictionarySavedWireframe(lookUp: lookUpHandler))
     }
 
-    func showScanner() {
+    func showScanner(fromNavigationBar: Bool) {
         let scanner = DictionaryScanWireframe(onLookUp: { [weak self] text in self?.presenter?.beginSearch(text) })
         // Read once: the wireframe hands out its only strong reference to the controller on first access.
         let controller = scanner.viewController
         let container = BaseNavigationController(rootViewController: controller)
         container.isNavigationBarHidden = false
         container.navigationBar.prefersLargeTitles = false
+        if fromNavigationBar, let source = viewController.scanBarButtonItem {
+            container.preferredTransition = .zoom { [weak source] _ in source }
+        }
         viewController.present(container, animated: true)
     }
 

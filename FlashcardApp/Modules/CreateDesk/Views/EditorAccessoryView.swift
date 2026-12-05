@@ -28,8 +28,9 @@ final class EditorAccessoryView: UIInputView {
         positionLabel.minimumScaleFactor = 0.6
         positionLabel.accessibilityIdentifier = "deck_position"
 
-        func style(_ button: UIButton, symbol: String, label: String, identifier: String, action: @escaping () -> Void) {
-            var configuration = UIButton.Configuration.plain()
+        func style(_ button: UIButton, symbol: String, label: String, identifier: String,
+                   configuration: UIButton.Configuration = .glass(), action: @escaping () -> Void) {
+            var configuration = configuration
             configuration.image = UIImage(systemName: symbol)
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
             button.configuration = configuration
@@ -40,7 +41,7 @@ final class EditorAccessoryView: UIInputView {
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         }
         style(nextButton, symbol: "arrow.right.to.line", label: NSLocalizedString("Next field", comment: ""), identifier: "deck_next_field") { [weak self] in self?.onNext?() }
-        style(addButton, symbol: "plus.rectangle.on.rectangle", label: NSLocalizedString("Add card", comment: ""), identifier: "deck_add_card_toolbar") { [weak self] in self?.onAddCard?() }
+        style(addButton, symbol: "plus.rectangle.on.rectangle", label: NSLocalizedString("Add card", comment: ""), identifier: "deck_add_card_toolbar", configuration: .prominentGlass()) { [weak self] in self?.onAddCard?() }
         style(dismissButton, symbol: "keyboard.chevron.compact.down", label: NSLocalizedString("Hide keyboard", comment: ""), identifier: "deck_dismiss_keyboard") { [weak self] in self?.onDismissKeyboard?() }
 
         let toolbar = UIStackView(arrangedSubviews: [positionLabel, UIView(), nextButton, addButton, dismissButton])

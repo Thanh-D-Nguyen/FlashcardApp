@@ -275,6 +275,25 @@ enum Design {
             return configuration
         }
 
+        /// The one primary action on a control layer (a bottom bar next to glass controls): accent-tinted
+        /// Liquid Glass. Content-embedded buttons keep `primary`; glass never goes on cards or rows.
+        static func controlPrimary(title: String,
+                                   systemImage: String? = nil,
+                                   traits: UITraitCollection = .current) -> UIButton.Configuration {
+            var configuration = UIButton.Configuration.prominentGlass()
+            configuration.title = title
+            configuration.titleAlignment = .center
+            configuration.cornerStyle = cornerStyle(for: traits)
+            configuration.buttonSize = .large
+            configuration.baseBackgroundColor = Color.accent
+            configuration.baseForegroundColor = Color.onAccent
+            if let systemImage {
+                configuration.image = UIImage(systemName: systemImage)
+                configuration.imagePadding = Design.Spacing.s
+            }
+            return configuration
+        }
+
         /// Secondary action on paper: raised white/dark surface with hairline border and accent ink.
         static func secondary(title: String,
                               systemImage: String? = nil,

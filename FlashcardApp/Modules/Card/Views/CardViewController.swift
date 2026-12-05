@@ -35,8 +35,8 @@ final class CardViewController: BaseViewController, CardViewInterface {
     private var content: CardLibraryContent = .empty
     private var scope: CardLibraryScope = .mine
 
-    private lazy var addItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.presenter.createDeck() })
+    private(set) lazy var addItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.presenter.createDeck(fromNavigationBar: true) })
         item.accessibilityLabel = NSLocalizedString("Create Deck", comment: "")
         item.accessibilityIdentifier = "create_deck_button"
         return item
@@ -109,6 +109,7 @@ final class CardViewController: BaseViewController, CardViewInterface {
         refreshControl.addAction(UIAction { [weak self] _ in self?.presenter.refresh() }, for: .valueChanged)
         tableView.refreshControl = refreshControl
         view.addSubview(tableView)
+        setContentScrollView(tableView, for: .bottom)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -157,7 +158,7 @@ final class CardViewController: BaseViewController, CardViewInterface {
                                 title: NSLocalizedString("No decks yet", comment: ""),
                                 message: NSLocalizedString("Make a deck of your own words and study it offline, anywhere.", comment: ""),
                                 actionTitle: NSLocalizedString("Create your first deck", comment: ""))
-            action = { [weak self] in self?.presenter.createDeck() }
+            action = { [weak self] in self?.presenter.createDeck(fromNavigationBar: false) }
         case .noMatches(let query):
             placeholder = .empty(title: NSLocalizedString("No matching decks", comment: ""),
                                  message: String(format: NSLocalizedString("Nothing matches “%@”.", comment: ""), query))

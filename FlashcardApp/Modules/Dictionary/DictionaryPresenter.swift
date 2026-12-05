@@ -48,7 +48,7 @@ protocol DictionaryPresenterInterface: AnyObject {
     func deleteViewedItem(_ item: DictionaryItem)
     func clearViewedItems()
     func showSaved()
-    func showScanner()
+    func showScanner(fromNavigationBar: Bool)
     func showVoice()
     func showHandwriting()
     func showKanjiGroups()
@@ -208,7 +208,7 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     func deleteViewedItem(_ item: DictionaryItem) { interactor.removeItem(item); refreshHome() }
     func clearViewedItems() { interactor.clearItems(); refreshHome() }
     func showSaved() { wireframe.showSaved() }
-    func showScanner() { wireframe.showScanner() }
+    func showScanner(fromNavigationBar: Bool) { wireframe.showScanner(fromNavigationBar: fromNavigationBar) }
     func showVoice() { wireframe.showVoice() }
     func showHandwriting() { wireframe.showHandwriting() }
     func showKanjiGroups() { wireframe.showKanjiGroups() }
