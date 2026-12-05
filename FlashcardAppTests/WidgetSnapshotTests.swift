@@ -439,6 +439,36 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         XCTAssertEqual(trigger?.dateComponents.hour, 21)
     }
 
+    func test_upgradeBeforeFireWithMatchingSavedHourKeepsOneReminderToday() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+
+        await restore(reminder, preferences: preferences)
+
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier])
+        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 19)
+        XCTAssertEqual(trigger?.repeats, false)
+        XCTAssertEqual(center.pending.count, 14)
+    }
+
+    func test_upgradeBeforeFireThenSettingsHourChangeKeepsOneReminderToday() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+
+        await withCheckedContinuation { continuation in
+            reminder.schedule(hour: 21, soundEnabled: false, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+
+        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 21)
+        XCTAssertEqual(center.pending.count, 14)
+    }
+
     func test_upgradeBeforeLegacyFireKeepsOneReplacementForToday() async throws {
         let (center, preferences, defaults) = try upgradeFixture()
         preferences.reminderHour = 20

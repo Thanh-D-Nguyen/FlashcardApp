@@ -349,11 +349,11 @@ final class DailyStudyReminder {
             // Track today's occurrence until removal is confirmed, like a dated request.
             if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
                 history.scheduled[Self.identifier] = occurrence
-                // shortcut: a replaced legacy trigger has no delivery history after dismissal;
-                // reserve the migration day until durable legacy delivery evidence is available.
-                // Restoring a different saved hour still uses the pending occurrence's cutoff.
-                if restoredHour == nil || legacyTrigger?.dateComponents.hour == restoredHour {
-                    history.reminded[todayID] = history.reminded[todayID] ?? date
+                // shortcut: assume a later legacy hour may replace the old 19:00 default after dismissal, until durable delivery evidence exists.
+                if restoredHour == nil || occurrence.hour == restoredHour,
+                   let legacyDefaultFire = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: date),
+                   let fire = calendar.date(from: occurrence), legacyDefaultFire <= date, date < fire {
+                    history.reminded[todayID] = history.reminded[todayID] ?? legacyDefaultFire
                 }
             }
             // Import pending requests created by an older build before changing or clearing them.
