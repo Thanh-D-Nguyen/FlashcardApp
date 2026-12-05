@@ -206,6 +206,19 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertEqual(after.dailyXP, before.dailyXP)
     }
 
+    func test_roundTwoFooterUsesTheEstimateOfTheRemainingStation() throws {
+        for (cards, minutes) in [(30, 10), (15, 5), (6, 2)] {
+            let plan = TodayPlan(kind: .nothingDue, deckID: "d1", deckName: "N4", cardCount: cards, skill: .selfRecall)
+            let completed = Set(DayStationID.allCases).subtracting([.workPM])
+            let journey = DayJourneyAssembler.assemble(makeInput(at: date(hour: 22, minute: 0), plan: plan, completed: completed))
+            let remaining = journey.stations.filter { $0.status != .done }
+            XCTAssertEqual(remaining.map(\.id), [.workPM])
+            XCTAssertEqual(try XCTUnwrap(remaining.first).estimatedMinutes, minutes)
+            let hint = minutes == 2 ? "Complete a 2-minute station before sleep" : "Complete a station before sleep"
+            XCTAssertEqual(journey.footerHint, NSLocalizedString(hint, comment: ""))
+        }
+    }
+
     func test_sundayHolidayKeepsWeekendPresentationAndSubstituteShowsIdentity() {
         let sunday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 21, hour: 7, minute: 30)))
         let monday = DayJourneyAssembler.assemble(makeInput(at: date(year: 2027, month: 3, day: 22, hour: 7, minute: 30)))

@@ -265,6 +265,56 @@ final class TodayQuestTests: XCTestCase {
         XCTAssertEqual(view.last?.dayJourney?.dailyXP, 0)
     }
 
+    func test_roundTwoDateLineAndEveningStampKeepTheReadRadarUntilFour() throws {
+        let previousRealm = RealmService.shared.realm
+        RealmService.shared.realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: UUID().uuidString, objectTypes: RealmService.storedTypes))
+        defer { RealmService.shared.realm = previousRealm }
+
+        let midnight = calendar.startOfDay(for: day)
+        var clock = midnight.addingTimeInterval(-2 * 3600)
+        let owner = "radar-boundary"
+        let progress = RealmLessonProgressStore()
+        let lessons = TodayLessonSlotProvider(store: progress, cache: SlugCacheStub())
+        let subject = LessonProgressSubject(slug: "l1", lessonId: "id-1", levelCode: "J5", sortOrder: 1, contentVersion: "v1", activityIds: ["a1"])
+        _ = try progress.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: subject, ownerKey: owner, at: clock)
+        _ = try progress.markCompleted(for: subject, ownerKey: owner, at: clock)
+        let stations = UserDefaultsDayJourneyStore(defaults: defaults)
+        stations.markCompleted(.windDown, ownerKey: owner, on: clock, calendar: calendar)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: clock)
+        let radar = TodayRadarLoader(cache: cache, now: { clock }, calendar: { self.calendar }, language: { .vietnamese })
+        let view = QuestSpyView()
+        let presenter = TodayPresenter(
+            interactor: QuestFakeInteractor(plan: TodayPlan(kind: .noDeck)), wireframe: QuestFakeWireframe(),
+            ownerKey: { owner }, now: { clock }, lessons: lessons, radar: radar, questStore: store,
+            dayJourneyStore: stations, calendar: { self.calendar }
+        )
+        presenter.view = view
+        presenter.viewWillAppear()
+        let readSlug = try XCTUnwrap(radar.item?.slug)
+        presenter.openRadar()
+        let baseline = try XCTUnwrap(view.last?.dayJourney)
+        XCTAssertEqual(baseline.dailyXP, 45)
+        XCTAssertEqual(baseline.stations.first { $0.id == .evening }?.status, .done)
+
+        for minutes in [5, 239, 241] {
+            clock = midnight.addingTimeInterval(Double(minutes * 60))
+            presenter.refresh()
+            let journey = try XCTUnwrap(view.last?.dayJourney)
+            let previousDay = minutes < 240
+            XCTAssertEqual(journey.dateLine == baseline.dateLine, previousDay, "Minute \(minutes)")
+            XCTAssertEqual(stations.completedStations(ownerKey: owner, on: clock, calendar: calendar).contains(.windDown), previousDay)
+            XCTAssertEqual(lessons.completedToday(ownerKey: owner, now: clock, calendar: calendar), previousDay)
+            XCTAssertEqual(store.isRadarCompleted(slug: readSlug, ownerKey: owner, on: clock, calendar: calendar), previousDay)
+            XCTAssertEqual(radar.item?.slug == readSlug, previousDay, "Radar selection at minute \(minutes)")
+            XCTAssertEqual(journey.stations.first { $0.id == .evening }?.status == .done, previousDay, "Evening stamp at minute \(minutes)")
+            XCTAssertEqual(journey.dailyXP, previousDay ? 45 : 0, "XP at minute \(minutes)")
+        }
+    }
+
     func test_questRowTitlesNeverClipVerticallyAtAccessibilityXXL() throws {
         let state = try XCTUnwrap(TodayQuestAssembler.make(
             plan: TodayPlan(kind: .noDeck),
