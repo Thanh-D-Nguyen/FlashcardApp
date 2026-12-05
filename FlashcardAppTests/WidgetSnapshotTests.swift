@@ -276,11 +276,14 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
     private final class NotificationCenterStub: StudyReminderNotifications {
         var pending: [String: UNNotificationRequest] = [:]
         var nextAdd: (() async -> Void)?
+        var deliveries: [StudyReminderDelivery] = []
+        var beforeRemoval: (() -> Void)?
 
         func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
         func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(pending.values) }
-        func deliveredStudyReminders() async -> [StudyReminderDelivery] { [] }
+        func deliveredStudyReminders() async -> [StudyReminderDelivery] { deliveries }
         func removePendingNotificationRequests(withIdentifiers ids: [String]) {
+            beforeRemoval?()
             for id in ids { pending.removeValue(forKey: id) }
         }
         func removeDeliveredNotifications(withIdentifiers ids: [String]) {}
@@ -365,6 +368,86 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
 
     private var todayID: String {
         DailyStudyReminder.identifier + "." + AccountStreak.dayKey(noon, calendar: tokyo)
+    }
+
+    private func upgradeFixture(hasLegacySchedule: Bool = true) throws
+        -> (NotificationCenterStub, Preferences, UserDefaults) {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenterStub()
+        if hasLegacySchedule {
+            let id = DailyStudyReminder.identifier
+            center.pending[id] = UNNotificationRequest(identifier: id, content: UNMutableNotificationContent(),
+                trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 19, minute: 0), repeats: true))
+        }
+        return (center, Preferences(), defaults)
+    }
+
+    func test_upgradeAfterDismissedLegacyReminderKeepsTodayConsumedAcrossHourChangeAndToggle() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        let now = noon.addingTimeInterval(7.5 * 3600)
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier])
+
+        preferences.reminderHour = 20
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        preferences.isNotificationEnabled = false
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertTrue(center.pending.isEmpty)
+        preferences.isNotificationEnabled = true
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: now))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertEqual(trigger?.dateComponents.hour, 20)
+    }
+
+    func test_upgradeBeforeLegacyFireKeepsOneReplacementForToday() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        preferences.reminderHour = 20
+        var now = noon
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier])
+        let trigger = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(trigger.dateComponents.hour, 20)
+        XCTAssertEqual(center.pending.count, 14)
+
+        now = noon.addingTimeInterval(7.5 * 3600)
+        preferences.reminderHour = 21
+        await restore(reminder, preferences: preferences)
+        let replacement = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(replacement.dateComponents.hour, 21)
+        XCTAssertEqual(center.pending.count, 14)
+    }
+
+    func test_upgradeWhileRemovingLegacyScheduleCanCrossItsFireTime() async throws {
+        let (center, preferences, defaults) = try upgradeFixture()
+        preferences.reminderHour = 20
+        var now = noon.addingTimeInterval(7 * 3600 - 1)
+        center.beforeRemoval = { now = noon.addingTimeInterval(7 * 3600) }
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier])
+        XCTAssertNil(center.pending[todayID])
+        XCTAssertEqual(center.pending.count, 13)
+    }
+
+    func test_upgradeUsesSameDayDeliveryEvenWithoutTheLegacySchedule() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        center.deliveries = [StudyReminderDelivery(identifier: DailyStudyReminder.identifier, date: noon)]
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+        await restore(reminder, preferences: preferences)
+        XCTAssertNil(center.pending[todayID])
+        XCTAssertEqual(center.pending.count, 13)
     }
 
     func test_dismissedReminderSurvivesCoordinatorRecreationAndAToggleCycle() async {

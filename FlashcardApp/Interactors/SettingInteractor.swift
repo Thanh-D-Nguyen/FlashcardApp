@@ -199,7 +199,9 @@ final class DailyStudyReminder {
             // system evidence. Resolve the stored local trigger in the current time zone.
             for (id, components) in scheduled {
                 guard let fire = calendar.date(from: components), fire <= date else { continue }
-                if reminded[id] == nil { reminded[id] = fire }
+                let dayID = id == DailyStudyReminder.identifier
+                    ? DailyStudyReminder.dayIdentifier(for: fire, calendar: calendar) : id
+                if reminded[dayID] == nil { reminded[dayID] = fire }
                 scheduled.removeValue(forKey: id)
             }
             reminded = reminded.filter { $0.value >= date.addingTimeInterval(-30 * 86_400) }
@@ -217,6 +219,10 @@ final class DailyStudyReminder {
 
     static func owns(_ identifier: String) -> Bool {
         identifier == Self.identifier || identifier.hasPrefix(Self.identifier + ".")
+    }
+
+    private static func dayIdentifier(for date: Date, calendar: Calendar) -> String {
+        "\(identifier).\(AccountStreak.dayKey(date, calendar: calendar))"
     }
 
     static func requests(hour: Int, soundEnabled: Bool, snapshot: StudySnapshot?, now: Date = Date(),
@@ -241,8 +247,7 @@ final class DailyStudyReminder {
             if soundEnabled { content.sound = .default }
             content.userInfo = ["url": StudyDeepLink.reviewDue.url.absoluteString]
             let fields = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-            let dateKey = AccountStreak.dayKey(fire, calendar: calendar)
-            return UNNotificationRequest(identifier: "\(identifier).\(dateKey)", content: content,
+            return UNNotificationRequest(identifier: dayIdentifier(for: fire, calendar: calendar), content: content,
                                          trigger: UNCalendarNotificationTrigger(dateMatching: fields, repeats: false))
         }
     }
@@ -304,7 +309,7 @@ final class DailyStudyReminder {
     private func record(_ deliveries: [StudyReminderDelivery], calendar: Calendar) {
         _ = editHistory { history in
             for delivery in deliveries {
-                let dayID = "\(Self.identifier).\(AccountStreak.dayKey(delivery.date, calendar: calendar))"
+                let dayID = Self.dayIdentifier(for: delivery.date, calendar: calendar)
                 history.reminded[dayID] = delivery.date
                 if delivery.identifier != Self.identifier {
                     history.reminded[delivery.identifier] = delivery.date
@@ -319,6 +324,15 @@ final class DailyStudyReminder {
         return trigger.dateComponents
     }
 
+    private static func legacyOccurrence(_ trigger: UNCalendarNotificationTrigger?, on date: Date,
+                                         calendar: Calendar) -> DateComponents? {
+        guard let trigger, trigger.repeats,
+              let hour = trigger.dateComponents.hour, let minute = trigger.dateComponents.minute,
+              let fire = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date),
+              calendar.isDate(fire, inSameDayAs: date) else { return nil }
+        return calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+    }
+
     @MainActor
     private func update(_ desired: [UNNotificationRequest]) async -> Error? {
         let calendar = calendar()
@@ -327,11 +341,18 @@ final class DailyStudyReminder {
         record(delivered, calendar: calendar)
 
         let date = now()
-        let todayID = "\(Self.identifier).\(AccountStreak.dayKey(date, calendar: calendar))"
+        let todayID = Self.dayIdentifier(for: date, calendar: calendar)
         let existingIDs = Set(existing.map(\.identifier))
+        let legacyTrigger = existing.first { $0.identifier == Self.identifier }?.trigger as? UNCalendarNotificationTrigger
         let history = editHistory { history in
+            // A repeating request survives delivery even if its banner was cleared.
+            // Track today's occurrence until removal is confirmed, like a dated request.
+            if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
+                history.scheduled[Self.identifier] = occurrence
+            }
             // Import pending requests created by an older build before changing or clearing them.
-            for request in existing where history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
+            for request in existing where request.identifier != Self.identifier
+                && history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
                 history.scheduled[request.identifier] = Self.fireComponents(request)
             }
             history.advance(to: date, calendar: calendar)
@@ -363,12 +384,20 @@ final class DailyStudyReminder {
         }
         let pendingByID = Dictionary(uniqueKeysWithValues: pending.map { ($0.identifier, $0) })
         _ = editHistory { history in
-            history.advance(to: now(), calendar: calendar)
-            for id in removals where pendingByID[id] == nil {
+            let confirmedAt = now()
+            // Removal may finish after the legacy reminder's fire time.
+            history.advance(to: confirmedAt, calendar: calendar)
+            if !calendar.isDate(confirmedAt, inSameDayAs: date),
+               let occurrence = Self.legacyOccurrence(legacyTrigger, on: confirmedAt, calendar: calendar) {
+                history.scheduled[Self.identifier] = occurrence
+                history.advance(to: confirmedAt, calendar: calendar)
+            }
+            for id in removals.union([Self.identifier]) where pendingByID[id] == nil {
                 history.scheduled.removeValue(forKey: id)
             }
         }
         if desired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.identifier)) }
+        guard pendingByID[Self.identifier] == nil else { return SchedulingError.pendingRequestNotRemoved }
 
         var firstError: Error?
         for request in eligible {
