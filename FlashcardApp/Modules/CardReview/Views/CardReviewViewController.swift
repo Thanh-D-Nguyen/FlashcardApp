@@ -113,7 +113,7 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
         stateView.translatesAutoresizingMaskIntoConstraints = false
         [header, scrollView, bottomStack, stateView].forEach(view.addSubview)
         let margins = view.layoutMarginsGuide
-        cardMinHeight = cardView.heightAnchor.constraint(greaterThanOrEqualToConstant: 320)
+        cardMinHeight = cardView.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.Button.studyCardMinimumHeight)
         cardMinHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Design.Spacing.s),
@@ -129,7 +129,7 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
             contentStack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Design.Spacing.gutter),
             bottomStack.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
             bottomStack.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
-            bottomStack.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -Design.Spacing.s),
+            bottomStack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -Design.Spacing.s),
             stateView.topAnchor.constraint(equalTo: view.topAnchor),
             stateView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             stateView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -179,23 +179,10 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
     }
 
     private static func makeRatingButton(title: String, symbol: String, identifier: String) -> UIButton {
-        var configuration = UIButton.Configuration.filled()
-        configuration.cornerStyle = .capsule
-        configuration.buttonSize = .large
-        configuration.baseBackgroundColor = Design.Color.surface
-        configuration.baseForegroundColor = Design.Color.textPrimary
-        configuration.background.strokeColor = Design.Color.accent.withAlphaComponent(0.38)
-        configuration.background.strokeWidth = 1.5
-        configuration.image = UIImage(systemName: symbol)
-        configuration.imagePadding = Design.Spacing.s
-        configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in Design.Color.accent }
-        var text = AttributedString(title)
-        text.font = UIFont.preferredFont(forTextStyle: .headline)
-        configuration.attributedTitle = text
-        let button = PressableButton(configuration: configuration)
+        let button = PressableButton(configuration: Design.Button.rating(title: title, symbol: symbol))
         button.enableAdaptiveCornerStyle()
         button.accessibilityIdentifier = identifier
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.Button.largeActionHeight).isActive = true
         return button
     }
 
@@ -348,41 +335,40 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
 
 /// A rating the server did not confirm. The learner chooses: try again, or leave the card (it stays due).
 final class ReviewFailureView: UIStackView {
-    var onRetry: (() -> Void)?
-    var onSkip: (() -> Void)?
+    var onRetry: (() -> Void)? {
+        get { panel.onPrimary }
+        set { panel.onPrimary = newValue }
+    }
+    var onSkip: (() -> Void)? {
+        get { panel.onSecondary }
+        set { panel.onSecondary = newValue }
+    }
 
-    private let messageLabel = UILabel()
-    private let warningLabel = UILabel()
-    private let retryButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Try again", comment: "")))
-    private let skipButton = UIButton(configuration: .plain())
+    private let panel = InlineErrorPanel(configuration: .init(
+        symbol: nil,
+        symbolTint: Design.Color.error,
+        primaryTitle: NSLocalizedString("Try again", comment: ""),
+        primaryIdentifier: "review_retry",
+        primaryHeight: Design.Button.largeActionHeight,
+        secondaryTitle: NSLocalizedString("Skip this card", comment: "Leave a card that could not be rated; it stays due"),
+        secondaryTint: nil,
+        secondaryIdentifier: "review_skip",
+        messageIdentifier: "review_failure_message",
+        messageColor: Design.Color.error,
+        detailText: NSLocalizedString("The connection broke while sending. This rating may already have been saved.", comment: ""),
+        cardSurface: false
+    ))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         axis = .vertical
-        spacing = Design.Spacing.s
-        messageLabel.apply(.reading)
-        messageLabel.textColor = Design.Color.error
-        messageLabel.textAlignment = .center
-        messageLabel.accessibilityIdentifier = "review_failure_message"
-        warningLabel.apply(.metadata)
-        warningLabel.textAlignment = .center
-        warningLabel.text = NSLocalizedString("The connection broke while sending. This rating may already have been saved.", comment: "")
-        retryButton.accessibilityIdentifier = "review_retry"
-        retryButton.enableAdaptiveCornerStyle()
-        retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
-        retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
-        skipButton.configuration?.title = NSLocalizedString("Skip this card", comment: "Leave a card that could not be rated; it stays due")
-        skipButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
-        skipButton.accessibilityIdentifier = "review_skip"
-        skipButton.addAction(UIAction { [weak self] _ in self?.onSkip?() }, for: .primaryActionTriggered)
-        [messageLabel, warningLabel, retryButton, skipButton].forEach(addArrangedSubview)
+        addArrangedSubview(panel)
     }
 
     @available(*, unavailable) required init(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(_ failure: CardReviewState.Failure) {
-        messageLabel.text = failure.message
-        warningLabel.isHidden = !failure.outcomeUnknown
+        panel.update(message: failure.message, showDetail: failure.outcomeUnknown)
     }
 }
 

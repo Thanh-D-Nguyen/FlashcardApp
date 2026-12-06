@@ -143,7 +143,7 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         [controls, ratingView, failureView].forEach(bottomStack.addArrangedSubview)
         [header, scrollView, bottomStack].forEach(view.addSubview)
         let margins = view.layoutMarginsGuide
-        cardMinHeight = cardView.heightAnchor.constraint(greaterThanOrEqualToConstant: 320)
+        cardMinHeight = cardView.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.Button.studyCardMinimumHeight)
         cardMinHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Design.Spacing.s),

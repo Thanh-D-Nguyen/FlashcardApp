@@ -130,50 +130,18 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
     }
 
     private func footer(for list: SavedList) -> UIView? {
-        let width = max(max(tableView.bounds.width, view.bounds.width), 320)
-        func sized(_ content: UIView) -> UIView {
-            let holder = UIView()
-            content.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(content)
-            NSLayoutConstraint.activate([
-                content.topAnchor.constraint(equalTo: holder.topAnchor, constant: Design.Spacing.m),
-                content.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Design.Spacing.m),
-                content.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Design.Spacing.gutter),
-                content.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -Design.Spacing.gutter)
-            ])
-            let height = holder.systemLayoutSizeFitting(
-                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-            holder.frame = CGRect(x: 0, y: 0, width: width, height: max(height, Design.HitTarget.minimum + Design.Spacing.l))
-            return holder
-        }
+        let width = max(tableView.bounds.width, view.bounds.width)
         if list.isLoadingMore {
-            let spinner = UIActivityIndicatorView(style: .medium)
-            spinner.startAnimating()
-            spinner.frame = CGRect(x: 0, y: 0, width: width, height: 56)
-            return spinner
+            return TablePaginationFooter.makeView(for: .loading, width: width)
         }
         if list.loadMoreFailed {
-            let button = UIButton(type: .system)
-            var configuration = UIButton.Configuration.plain()
-            configuration.title = NSLocalizedString("Couldn’t load more. Tap to retry.", comment: "")
-            configuration.titleAlignment = .center
-            configuration.titleLineBreakMode = .byWordWrapping
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.gutter, bottom: Design.Spacing.m, trailing: Design.Spacing.gutter)
-            configuration.baseForegroundColor = Design.Color.accent
-            button.configuration = configuration
-            let fitHeight = button.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            button.frame = CGRect(x: 0, y: 0, width: width, height: max(fitHeight, Design.HitTarget.minimum + Design.Spacing.m))
-            button.addAction(UIAction { [weak self] _ in self?.presenter.loadMore() }, for: .touchUpInside)
-            button.accessibilityIdentifier = "saved_load_more_retry"
-            return button
+            return TablePaginationFooter.makeView(for: .failed(retryIdentifier: "saved_load_more_retry") { [weak self] in
+                self?.presenter.loadMore()
+            }, width: width)
         }
         guard list.missing > 0 else { return nil }
-        let note = UILabel()
-        note.apply(.metadata)
-        note.textAlignment = .center
-        note.text = String.localizedStringWithFormat(NSLocalizedString("%lld saved entries are no longer in the dictionary.", comment: ""), list.missing)
-        return sized(note)
+        let message = String.localizedStringWithFormat(NSLocalizedString("%lld saved entries are no longer in the dictionary.", comment: ""), list.missing)
+        return TablePaginationFooter.makeView(for: .note(message), width: width)
     }
 
     // MARK: Table

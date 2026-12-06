@@ -485,47 +485,35 @@ final class TodayRowView: UIControl {
 
 /// Shown instead of the hero when the saved progress cannot be read.
 final class TodayFailureView: UIView {
-    var onRetry: (() -> Void)?
+    var onRetry: (() -> Void)? {
+        get { panel.onPrimary }
+        set { panel.onPrimary = newValue }
+    }
 
-    private let icon = UIImageView(image: UIImage(systemName: "exclamationmark.triangle"))
-    private let titleLabel = UILabel()
-    private let messageLabel = UILabel()
-    private let retryButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Try again", comment: "")))
+    private let panel = InlineErrorPanel(configuration: .init(
+        symbol: "exclamationmark.triangle",
+        symbolTint: Design.Color.warning,
+        primaryTitle: NSLocalizedString("Try again", comment: ""),
+        primaryIdentifier: "today_retry",
+        primaryHeight: nil,
+        secondaryTitle: nil,
+        secondaryTint: nil,
+        secondaryIdentifier: nil,
+        messageIdentifier: nil,
+        messageColor: Design.Color.textSecondary,
+        detailText: nil,
+        cardSurface: true
+    ))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        applyCardSurface(radius: Design.Radius.card)
-        icon.tintColor = Design.Color.warning
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title1)
-        icon.isAccessibilityElement = false
-        titleLabel.apply(.title)
-        titleLabel.textAlignment = .center
-        titleLabel.accessibilityTraits = .header
-        messageLabel.apply(.reading)
-        messageLabel.textAlignment = .center
-        retryButton.accessibilityIdentifier = "today_retry"
-        retryButton.enableAdaptiveCornerStyle()
-        retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
-        let stack = UIStackView(arrangedSubviews: [icon, titleLabel, messageLabel, retryButton])
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = Design.Spacing.s
-        stack.setCustomSpacing(Design.Spacing.l, after: messageLabel)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.xl),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.xl),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
-        ])
+        fill(with: panel)
         isHidden = true
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(title: String, message: String) {
-        titleLabel.text = title
-        messageLabel.text = message
+        panel.update(title: title, message: message)
     }
 }

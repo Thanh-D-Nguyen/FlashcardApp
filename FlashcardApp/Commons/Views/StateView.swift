@@ -222,3 +222,170 @@ private extension StateView.State {
         return false
     }
 }
+
+/// Shared inline error + retry block used when an operation fails inside an existing screen without replacing the whole view.
+/// Preserves screen-specific retry semantics (local save vs remote rating vs reload) and optional secondary action (leave / skip).
+final class InlineErrorPanel: UIView {
+    struct Configuration {
+        let symbol: String?
+        let symbolTint: UIColor
+        let primaryTitle: String
+        let primaryIdentifier: String
+        let primaryHeight: CGFloat?
+        let secondaryTitle: String?
+        let secondaryTint: UIColor?
+        let secondaryIdentifier: String?
+        let messageIdentifier: String?
+        let messageColor: UIColor
+        let detailText: String?
+        let cardSurface: Bool
+    }
+
+    var onPrimary: (() -> Void)?
+    var onSecondary: (() -> Void)?
+
+    private let iconView = UIImageView()
+    private let titleLabel = UILabel()
+    private let messageLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let primaryButton: UIButton
+    private let secondaryButton = UIButton(configuration: .plain())
+
+    init(configuration: Configuration) {
+        self.primaryButton = UIButton(configuration: Design.Button.primary(title: configuration.primaryTitle))
+        super.init(frame: .zero)
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.alignment = configuration.cardSurface ? .center : .fill
+        stack.spacing = Design.Spacing.s
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        if let symbol = configuration.symbol {
+            iconView.image = UIImage(systemName: symbol)
+            iconView.tintColor = configuration.symbolTint
+            iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title1)
+            iconView.isAccessibilityElement = false
+            stack.addArrangedSubview(iconView)
+        }
+
+        titleLabel.apply(.title)
+        titleLabel.textAlignment = .center
+        titleLabel.accessibilityTraits = .header
+        titleLabel.isHidden = true
+        stack.addArrangedSubview(titleLabel)
+
+        messageLabel.apply(.reading)
+        messageLabel.textColor = configuration.messageColor
+        messageLabel.textAlignment = .center
+        messageLabel.accessibilityIdentifier = configuration.messageIdentifier
+        messageLabel.isHidden = true
+        stack.addArrangedSubview(messageLabel)
+
+        detailLabel.apply(.metadata)
+        detailLabel.textAlignment = .center
+        detailLabel.text = configuration.detailText
+        detailLabel.isHidden = true
+        stack.addArrangedSubview(detailLabel)
+
+        primaryButton.accessibilityIdentifier = configuration.primaryIdentifier
+        primaryButton.enableAdaptiveCornerStyle()
+        if let height = configuration.primaryHeight {
+            primaryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: height).isActive = true
+        }
+        primaryButton.addAction(UIAction { [weak self] _ in self?.onPrimary?() }, for: .primaryActionTriggered)
+        stack.addArrangedSubview(primaryButton)
+
+        if let secondaryTitle = configuration.secondaryTitle {
+            secondaryButton.configuration?.title = secondaryTitle
+            if let tint = configuration.secondaryTint {
+                secondaryButton.configuration?.baseForegroundColor = tint
+            }
+            secondaryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+            secondaryButton.accessibilityIdentifier = configuration.secondaryIdentifier
+            secondaryButton.addAction(UIAction { [weak self] _ in self?.onSecondary?() }, for: .primaryActionTriggered)
+            stack.addArrangedSubview(secondaryButton)
+        }
+
+        if configuration.cardSurface {
+            applyCardSurface(radius: Design.Radius.card)
+            stack.setCustomSpacing(Design.Spacing.l, after: messageLabel)
+        }
+
+        addSubview(stack)
+        let vInset: CGFloat = configuration.cardSurface ? Design.Spacing.xl : 0
+        let hInset: CGFloat = configuration.cardSurface ? Design.Spacing.l : 0
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: vInset),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -vInset),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hInset),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -hInset)
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func update(title: String? = nil, message: String? = nil, showDetail: Bool = false) {
+        titleLabel.text = title
+        titleLabel.isHidden = (title ?? "").isEmpty
+        messageLabel.text = message
+        messageLabel.isHidden = (message ?? "").isEmpty
+        detailLabel.isHidden = !showDetail
+    }
+}
+
+/// Shared self-sizing table footer for paginated lists (Dictionary search results and Saved entries).
+enum TablePaginationFooter {
+    enum State {
+        case none
+        case loading
+        case failed(retryIdentifier: String, onRetry: () -> Void)
+        case note(String)
+    }
+
+    static func makeView(for state: State, width: CGFloat) -> UIView? {
+        let resolvedWidth = max(width, 320)
+        switch state {
+        case .none:
+            return nil
+        case .loading:
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            spinner.frame = CGRect(x: 0, y: 0, width: resolvedWidth, height: 56)
+            return spinner
+        case .failed(let identifier, let onRetry):
+            let button = UIButton(type: .system)
+            var configuration = UIButton.Configuration.plain()
+            configuration.title = NSLocalizedString("Couldn’t load more. Tap to retry.", comment: "")
+            configuration.titleAlignment = .center
+            configuration.titleLineBreakMode = .byWordWrapping
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.gutter, bottom: Design.Spacing.m, trailing: Design.Spacing.gutter)
+            configuration.baseForegroundColor = Design.Color.accent
+            button.configuration = configuration
+            let fitHeight = button.sizeThatFits(CGSize(width: resolvedWidth, height: .greatestFiniteMagnitude)).height
+            button.frame = CGRect(x: 0, y: 0, width: resolvedWidth, height: max(fitHeight, Design.HitTarget.minimum + Design.Spacing.m))
+            button.addAction(UIAction { _ in onRetry() }, for: .touchUpInside)
+            button.accessibilityIdentifier = identifier
+            return button
+        case .note(let text):
+            let note = UILabel()
+            note.apply(.metadata)
+            note.textAlignment = .center
+            note.text = text
+            let holder = UIView()
+            note.translatesAutoresizingMaskIntoConstraints = false
+            holder.addSubview(note)
+            NSLayoutConstraint.activate([
+                note.topAnchor.constraint(equalTo: holder.topAnchor, constant: Design.Spacing.m),
+                note.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Design.Spacing.m),
+                note.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Design.Spacing.gutter),
+                note.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -Design.Spacing.gutter)
+            ])
+            let height = holder.systemLayoutSizeFitting(
+                CGSize(width: resolvedWidth, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+            holder.frame = CGRect(x: 0, y: 0, width: resolvedWidth, height: max(height, Design.HitTarget.minimum + Design.Spacing.l))
+            return holder
+        }
+    }
+}
