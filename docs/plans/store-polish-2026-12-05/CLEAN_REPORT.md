@@ -10,26 +10,27 @@ Date: 2026-12-06 · Branch: `clean-store-2026-12-06` · Base: `main@8084cc9` (DJ
 - **Guardrails verified:** VIPER/UIKit + 5 tabs preserved; `0` SwiftUI imports in `FlashcardApp/`; `0` dependency changes (`Package.resolved` untouched); all new/updated visible strings localized in VI/EN/JA (`LocalizationTests` green); Reduce Motion respected; all do-not-touch items preserved (`LaunchScreen`, `StartUp`, `LaunchBackground`, `AccentColor`, `AppIcon`, `tab_levels`, `MainTab` raw indices `0...4`, `didSyncNotification` posts, Realm migration/stubs, `FixedDaypartProvider`, 04:00 business day, Loto probability warnings).
 - **Test gate:** Full unit suite executed after every code batch on iPhone 17 / iOS 27.2 Simulator (`AAEE78CE-966D-4502-B637-C4A5C83CDC36`):
   - Command: `xcodebuild test -project FlashcardApp.xcodeproj -scheme FlashcardApp-Local -destination 'platform=iOS Simulator,id=AAEE78CE-966D-4502-B637-C4A5C83CDC36' -only-testing:FlashcardAppTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO`
-  - Result after final code batch (`4eceb2e`): **1675 executed, 14 skipped, 0 failures** (`1661/1675` passed).
+  - Result after final code batch (`4eceb2e`): **1675 total — 1659 passed, 2 expected failures (`XCTExpectFailure`), 14 skipped, 0 failures**.
+  - Result after P1-01 fix round (+2 scope-header regression tests): **1677 total — 1661 passed, 2 expected failures (`XCTExpectFailure`), 14 skipped, 0 failures**.
 - **Production build check:** `xcodebuild build -project FlashcardApp.xcodeproj -scheme FlashcardApp-Production -destination 'platform=iOS Simulator,id=AAEE78CE-966D-4502-B637-C4A5C83CDC36' CODE_SIGNING_ALLOWED=NO` → `** BUILD SUCCEEDED **` (Release configuration).
 
 ## Batches Committed
 
 | Batch | Commit | Finding IDs | Unit Suite |
 | --- | --- | --- | --- |
-| 1A · Dead code, unused imagesets & junk | `744cfe4` | DEAD-02–06, DEAD-09, UNUSED-02 (+ 14 junk files) | 1661/1675 (0 fail) |
-| 1B-sync · Sync dead relay | `7925d1f` | DEAD-07 | 1661/1675 (0 fail) |
-| 1B-tab · Main & tab dedupe | `b29deb4` | DEAD-01, DEAD-08, DEAD-10, DUP-15 | 1661/1675 (0 fail) |
-| 1C · Asset & localization catalog | `ce36149` | UNUSED-01, UNUSED-04 | 1661/1675 (0 fail) |
-| 1D · Local dedupe | `1b493c3` | DUP-07, DUP-08, DUP-11, DUP-12 | 1661/1675 (0 fail) |
-| 1F · Conditional dedupe (login / BJTClient) | `9a007ce` | DUP-03, DUP-04, DUP-05 | 1661/1675 (0 fail) |
-| 2B · Today Realm, render & Radar | `786903b` | PERF-02, PERF-03, PERF-04 | 1661/1675 (0 fail) |
-| 2C · Lists, attribution & Kanji images | `6248797` | PERF-05, PERF-06, PERF-07 | 1661/1675 (0 fail) |
-| 2D · Loto spin & motion sampling | `88026b0` | PERF-08, PERF-09 | 1661/1675 (0 fail) |
-| 3A · Day Journey a11y & traits | `6d9101c` | UI-01, UI-02, UI-06 | 1661/1675 (0 fail) |
-| 3B · Kanji, voice & missing l10n | `dbce578` | UNUSED-03, UI-03, UI-04, UI-05, UI-07 | 1661/1675 (0 fail) |
-| 3C · Inline errors, footers & rating | `e22255b` | DUP-01, DUP-02, DUP-09, UI-08, UI-12 | 1661/1675 (0 fail) |
-| 3D · Navigation, flow & chrome | `4eceb2e` | DUP-10, DUP-13, DUP-14, UI-09, UI-10, UI-11 | 1661/1675 (0 fail) |
+| 1A · Dead code, unused imagesets & junk | `744cfe4` | DEAD-02–06, DEAD-09, UNUSED-02 (+ 14 junk files) | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 1B-sync · Sync dead relay | `7925d1f` | DEAD-07 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 1B-tab · Main & tab dedupe | `b29deb4` | DEAD-01, DEAD-08, DEAD-10, DUP-15 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 1C · Asset & localization catalog | `ce36149` | UNUSED-01, UNUSED-04 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 1D · Local dedupe | `1b493c3` | DUP-07, DUP-08, DUP-11, DUP-12 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 1F · Conditional dedupe (login / BJTClient) | `9a007ce` | DUP-03, DUP-04, DUP-05 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 2B · Today Realm, render & Radar | `786903b` | PERF-02, PERF-03, PERF-04 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 2C · Lists, attribution & Kanji images | `6248797` | PERF-05, PERF-06, PERF-07 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 2D · Loto spin & motion sampling | `88026b0` | PERF-08, PERF-09 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 3A · Day Journey a11y & traits | `6d9101c` | UI-01, UI-02, UI-06 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 3B · Kanji, voice & missing l10n | `dbce578` | UNUSED-03, UI-03, UI-04, UI-05, UI-07 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 3C · Inline errors, footers & rating | `e22255b` | DUP-01, DUP-02, DUP-09, UI-08, UI-12 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
+| 3D · Navigation, flow & chrome | `4eceb2e` | DUP-10, DUP-13, DUP-14, UI-09, UI-10, UI-11 | 1659 pass, 2 xfail, 14 skip / 1675 (0 fail) |
 
 ## Per-Finding Status (67 IDs)
 
@@ -87,8 +88,8 @@ Date: 2026-12-06 · Branch: `clean-store-2026-12-06` · Base: `main@8084cc9` (DJ
 | PERF-01 | skipped | Deferred per `CLEAN_PLAN.md` Batch 2A: moving Realm open/migration/compact off main carries high migration/thread-affinity risk and requires an Instruments cold-launch trace on a large upgraded store before altering `StartUpInteractor`/`RealmService`. |
 | PERF-02 | done | `786903b` — Added `TodayInteractorInterface.reloadSnapshot(ownerKey:now:)` (with backward-compatible default implementation) and implemented single-pass Realm reads in `TodayInteractor` (1 `decks.getAll()` instead of 2; 1 `schedules.attempts(...)` query instead of 3), used by `TodayPresenter.reload()`. |
 | PERF-03 | done | `786903b` — Added state equality guard in `TodayPresenter.publish(_:)`, per-section diffing in `TodayViewController.render(_:)`, `lastIsAX` layout guard in `TodayDateHeaderView.applyLayout()`, and `lastSection` guard in `TodayLifeHubView.configure(_:)` to eliminate redundant stack rebuilds on side-card updates. |
-| PERF-04 | done | `786903b` — Added in-memory decoded card snapshot caching in `TodayRadarLoader` (skipping disk I/O and JSON decode while fresh while still re-picking for 04:00 rollover and language changes), moved `cache.save` off main before `observe(on: MainScheduler.instance)`, and reused `answer.cards` directly instead of re-decoding `answer.data` on main. |
-| PERF-05 | done | `6248797` — Made `CardViewController` `Section`/`Item` `Equatable` and skipped `tableView.reloadData()` when sections/failure/dueCount are unchanged; skipped full `tableView.reloadData()` in `DictionaryViewController` and `DictionarySavedViewController` when only pagination footer state changes. |
+| PERF-04 | done | `786903b` — Added in-memory decoded card snapshot caching in `TodayRadarLoader` (skipping repeat disk I/O and JSON decode while fresh while still re-picking for 04:00 rollover and language changes), persisted `cache.save` in the Rx `.map` stage before `.observe(on: MainScheduler.instance)`, and reused `answer.cards` directly instead of re-decoding `answer.data` (note: Alamofire's default `.responseData` callback and initial cold `cache.load()` remain on main; left unchanged per P2-01 to preserve synchronous cache/test thread contracts). |
+| PERF-05 | done | `6248797` + P1-01 fix — Made `CardViewController` table snapshot (`TableSnapshot(scope:sections:accountFailure:dueCount:)`) `Equatable` so `tableView.reloadData()` is skipped when nothing rendered by the table changed, while always updating `CardScopeHeaderView` when `scope` changes even across identical row arrays; skipped full `tableView.reloadData()` in `DictionaryViewController` and `DictionarySavedViewController` when only pagination footer state changes. |
 | PERF-06 | done | `6248797` — Added background `DispatchQueue.global(qos: .utility)` attribution preloading (`preloadCredits(for:)`) in `CardStudyPresenter.load()` so card flipping hits `creditCache` without synchronous main-thread JSON reads. |
 | PERF-07 | done | `6248797` — Applied `DownsamplingImageProcessor` sized to `illustrationBox` pixel dimensions (with `.scaleFactor(1)`, `.cacheOriginalImage`) in `KanjiCardCell.configure(_:)`, matching `CardImageView`. |
 | PERF-08 | done | `88026b0` — Introduced weak `DrumLinkTarget` proxy for `CADisplayLink` in `LotoLabView.swift` (matching `StrokeOrderView.LinkTarget`), preventing target retention during spin while preserving `stopSpinning()` and `deinit` invalidation. |

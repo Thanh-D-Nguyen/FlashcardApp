@@ -26,6 +26,13 @@ final class CardViewController: BaseViewController, CardViewInterface {
         var items: [Item]
     }
 
+    private struct TableSnapshot: Equatable {
+        var scope: CardLibraryScope
+        var sections: [Section]
+        var accountFailure: String?
+        var dueCount: Int?
+    }
+
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let stateView = StateView()
     private var dueCount: Int?
@@ -34,6 +41,7 @@ final class CardViewController: BaseViewController, CardViewInterface {
     private var sections: [Section] = [Section(title: nil, items: [])]
     private var content: CardLibraryContent = .empty
     private var scope: CardLibraryScope = .mine
+    private var renderedSnapshot: TableSnapshot?
 
     private(set) lazy var addItem: UIBarButtonItem = {
         let item = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.presenter.createDeck(fromNavigationBar: true) })
@@ -140,9 +148,6 @@ final class CardViewController: BaseViewController, CardViewInterface {
         if scope != state.scope { needsScrollToTop = true }
         scope = state.scope
         content = state.content
-        let previousSections = sections
-        let previousAccountFailure = accountFailure
-        let previousDueCount = dueCount
         var newSections = [Section(title: nil, items: [])]
         var placeholder: StateView.State?
         var action: (() -> Void)?
@@ -194,7 +199,9 @@ final class CardViewController: BaseViewController, CardViewInterface {
         stateView.accessibilityIdentifier = "deck_library_state"
         dueCount = state.reviewDueCount
         updateBarItems(for: state)
-        if sections != previousSections || accountFailure != previousAccountFailure || dueCount != previousDueCount {
+        let snapshot = TableSnapshot(scope: scope, sections: sections, accountFailure: accountFailure, dueCount: dueCount)
+        if snapshot != renderedSnapshot {
+            renderedSnapshot = snapshot
             tableView.reloadData()
         }
         var isLoading = false

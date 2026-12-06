@@ -343,4 +343,75 @@ final class CardLibraryScopesTests: XCTestCase {
         XCTAssertFalse(mineAfter.accessibilityTraits.contains(.selected),
                        "My Decks must lose the selected trait when switching to Public")
     }
+
+    @MainActor
+    func test_switchingScopesWithIdenticalRowsOrSkeletonsUpdatesScopeHeader() throws {
+        let controller = CardViewController()
+        controller.presenter = presenter
+        presenter.view = controller
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = BaseNavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        func scopeButton(_ id: String, in root: UIView) -> UIButton? {
+            if let button = root as? UIButton, button.accessibilityIdentifier == id { return button }
+            for subview in root.subviews {
+                if let match = scopeButton(id, in: subview) { return match }
+            }
+            return nil
+        }
+
+        // Case 1: Identical non-empty remote rows across Public and Recent (no owned decks, only public decks).
+        server.decksResult = .just([deck("new", "New", age: 5), deck("old", "Old", age: 500)])
+        server.dueResult = .just([])
+
+        controller.loadViewIfNeeded()
+        controller.viewWillAppear(false)
+        presenter.selectScope(.publicDecks)
+        window.layoutIfNeeded()
+
+        let publicFirst = try XCTUnwrap(scopeButton("cards_scope_publicDecks", in: controller.view))
+        let recentFirst = try XCTUnwrap(scopeButton("cards_scope_recent", in: controller.view))
+        XCTAssertTrue(publicFirst.accessibilityTraits.contains(.selected))
+        XCTAssertFalse(recentFirst.accessibilityTraits.contains(.selected))
+        XCTAssertEqual(publicFirst.configuration?.baseBackgroundColor, Design.Color.accent)
+        XCTAssertEqual(recentFirst.configuration?.baseBackgroundColor, Design.Color.surface)
+
+        presenter.selectScope(.recent)
+        window.layoutIfNeeded()
+
+        let publicAfterRecent = try XCTUnwrap(scopeButton("cards_scope_publicDecks", in: controller.view))
+        let recentAfterRecent = try XCTUnwrap(scopeButton("cards_scope_recent", in: controller.view))
+        XCTAssertTrue(recentAfterRecent.accessibilityTraits.contains(.selected),
+                      "Recent chip must become selected even when Public and Recent render identical deck rows")
+        XCTAssertFalse(publicAfterRecent.accessibilityTraits.contains(.selected),
+                       "Public chip must lose selection when switching to Recent with identical deck rows")
+        XCTAssertEqual(recentAfterRecent.configuration?.baseBackgroundColor, Design.Color.accent)
+        XCTAssertEqual(publicAfterRecent.configuration?.baseBackgroundColor, Design.Color.surface)
+
+        // Case 2: Identical 6 skeleton rows while loading across Recent and Public.
+        server.accountId = "account-2"
+        server.decksResult = Single.never()
+        presenter.viewWillAppear()
+        window.layoutIfNeeded()
+
+        let recentWhileLoadingBefore = try XCTUnwrap(scopeButton("cards_scope_recent", in: controller.view))
+        XCTAssertTrue(recentWhileLoadingBefore.accessibilityTraits.contains(.selected))
+
+        presenter.selectScope(.publicDecks)
+        window.layoutIfNeeded()
+
+        let publicWhileLoading = try XCTUnwrap(scopeButton("cards_scope_publicDecks", in: controller.view))
+        let recentWhileLoading = try XCTUnwrap(scopeButton("cards_scope_recent", in: controller.view))
+        XCTAssertTrue(publicWhileLoading.accessibilityTraits.contains(.selected),
+                      "Public chip must become selected even when switching between two loading scopes with identical skeleton rows")
+        XCTAssertFalse(recentWhileLoading.accessibilityTraits.contains(.selected))
+        XCTAssertEqual(publicWhileLoading.configuration?.baseBackgroundColor, Design.Color.accent)
+        XCTAssertEqual(recentWhileLoading.configuration?.baseBackgroundColor, Design.Color.surface)
+    }
 }
