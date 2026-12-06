@@ -16,13 +16,25 @@ protocol OnboardingStudyDataChecking: AnyObject {
 
 final class RealmOnboardingStudyDataChecker: OnboardingStudyDataChecking {
     private let dayJourneyStore: DayJourneyStoreInterface
+    private let dictionaryHistory: DictionaryHistoryStoreInterface
+    private let isSignedIn: () -> Bool
 
-    init(dayJourneyStore: DayJourneyStoreInterface = UserDefaultsDayJourneyStore.shared) {
+    init(dayJourneyStore: DayJourneyStoreInterface = UserDefaultsDayJourneyStore.shared,
+         dictionaryHistory: DictionaryHistoryStoreInterface = UserDefaultsDictionaryHistoryStore.shared,
+         isSignedIn: @escaping () -> Bool = { AuthSession.shared.currentUser != nil }) {
         self.dayJourneyStore = dayJourneyStore
+        self.dictionaryHistory = dictionaryHistory
+        self.isSignedIn = isSignedIn
     }
 
     func hasExistingStudyData(ownerKey: String) -> Bool {
+        if !ownerKey.isEmpty || isSignedIn() {
+            return true
+        }
         if dayJourneyStore.selectedOnboardingLevel(ownerKey: ownerKey) != nil {
+            return true
+        }
+        if !dictionaryHistory.recentQueries.isEmpty || !dictionaryHistory.recentItems.isEmpty {
             return true
         }
         guard let realm = RealmService.shared.realm else { return false }
@@ -43,33 +55,67 @@ final class RealmOnboardingStudyDataChecker: OnboardingStudyDataChecking {
 }
 
 protocol OnboardingReminderServiceInterface: AnyObject {
+    func captureLegacyStateIfNeeded()
     func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void)
     func requestAuthorization(completion: @escaping (Bool) -> Void)
     func scheduleDailyReminder(hour: Int, soundEnabled: Bool, completion: @escaping (Error?) -> Void)
 }
 
 final class SystemOnboardingReminderService: OnboardingReminderServiceInterface {
-    func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            DispatchQueue.main.async {
-                completion(settings.authorizationStatus)
-            }
-        }
+    private let dailyReminder: DailyStudyReminder
+    private let snapshotStore: StudySnapshotStoring
+    private let fetchAuthorizationStatus: (@escaping (UNAuthorizationStatus) -> Void) -> Void
+    private let requestSystemAuthorization: (@escaping (Bool) -> Void) -> Void
+
+    init(dailyReminder: DailyStudyReminder = .shared,
+         snapshotStore: StudySnapshotStoring = StudySnapshotStore(),
+         fetchAuthorizationStatus: @escaping (@escaping (UNAuthorizationStatus) -> Void) -> Void = { completion in
+             UNUserNotificationCenter.current().getNotificationSettings { settings in
+                 DispatchQueue.main.async {
+                     completion(settings.authorizationStatus)
+                 }
+             }
+         },
+         requestSystemAuthorization: @escaping (@escaping (Bool) -> Void) -> Void = { completion in
+             DispatchQueue.main.async {
+                 UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                     DispatchQueue.main.async {
+                         completion(granted)
+                     }
+                 }
+             }
+         }) {
+        self.dailyReminder = dailyReminder
+        self.snapshotStore = snapshotStore
+        self.fetchAuthorizationStatus = fetchAuthorizationStatus
+        self.requestSystemAuthorization = requestSystemAuthorization
     }
 
-    func requestAuthorization(completion: @escaping (Bool) -> Void) {
-        DispatchQueue.main.async {
-            DailyStudyReminder.shared.captureLegacyStateIfNeeded()
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                DispatchQueue.main.async {
-                    completion(granted)
+    func captureLegacyStateIfNeeded() {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                dailyReminder.captureLegacyStateIfNeeded()
+            }
+        } else {
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    dailyReminder.captureLegacyStateIfNeeded()
                 }
             }
         }
     }
 
+    func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
+        fetchAuthorizationStatus(completion)
+    }
+
+    func requestAuthorization(completion: @escaping (Bool) -> Void) {
+        captureLegacyStateIfNeeded()
+        requestSystemAuthorization(completion)
+    }
+
     func scheduleDailyReminder(hour: Int, soundEnabled: Bool, completion: @escaping (Error?) -> Void) {
-        DailyStudyReminder.shared.schedule(hour: hour, soundEnabled: soundEnabled, completion: completion)
+        dailyReminder.schedule(hour: hour, soundEnabled: soundEnabled, store: snapshotStore, completion: completion)
     }
 }
 
@@ -129,12 +175,14 @@ final class OnboardingInteractor: OnboardingInteractorInterface {
         preferences.dailyGoalMinutes = dailyMinutes.rawValue
         todayPreferences.setBudgetMinutes(dailyMinutes.todayBudgetMinutes, ownerKey: ownerKey)
         if (0..<24).contains(reminderHour) {
+            reminderService.captureLegacyStateIfNeeded()
             preferences.reminderHour = reminderHour
         }
     }
 
     func configureReminderAfterHourSelection(hour: Int, completion: @escaping (OnboardingReminderState) -> Void) {
         let validHour = (0..<24).contains(hour) ? hour : OnboardingDraft.defaultReminderHour
+        reminderService.captureLegacyStateIfNeeded()
         preferences.reminderHour = validHour
         let soundEnabled = preferences.isSoundEnabled
 

@@ -42,6 +42,7 @@ protocol SettingInteractorInterface: AnyObject {
     func setStudyLevel(_ value: String?)
     func getDailyGoalMinutes() -> Int?
     func setDailyGoalMinutes(_ minutes: Int)
+    func getHasCompletedOnboarding() -> Bool
 }
 
 extension SettingInteractorInterface {
@@ -60,6 +61,7 @@ extension SettingInteractorInterface {
     func setStudyLevel(_ value: String?) {}
     func getDailyGoalMinutes() -> Int? { nil }
     func setDailyGoalMinutes(_ minutes: Int) {}
+    func getHasCompletedOnboarding() -> Bool { false }
 }
 
 final class SettingInteractor: SettingInteractorInterface {
@@ -202,6 +204,10 @@ final class SettingInteractor: SettingInteractorInterface {
         if let option = OnboardingDailyMinutes(rawValue: minutes) {
             UserDefaultsTodayPreferences.shared.setBudgetMinutes(option.todayBudgetMinutes, ownerKey: ownerKey)
         }
+    }
+
+    func getHasCompletedOnboarding() -> Bool {
+        preferences.hasCompletedOnboarding
     }
 }
 

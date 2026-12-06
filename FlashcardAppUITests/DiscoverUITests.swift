@@ -6,7 +6,7 @@ final class DiscoverUITests: XCTestCase {
 
     private func openDiscover() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-SkipOnboarding"]
         app.launch()
         let tab = app.tabBars.buttons["tab_discover"]
         XCTAssertTrue(tab.waitForExistence(timeout: 40), "The tab bar appears")

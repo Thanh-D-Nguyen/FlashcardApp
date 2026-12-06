@@ -6,7 +6,7 @@ final class FlashcardAppUITests: XCTestCase {
     /// The assertions below read Vietnamese and English copy; pin the app language instead of trusting the simulator's.
     private func makeApp(language: String = "vi", locale: String = "vi_VN", pinCardStyle: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale, "-SkipOnboarding"]
         // Study preferences persist between runs; pin the ones the tests depend on. An empty style slug is the app's own card.
         // A pinned value also hides later writes, so the test that changes the card style leaves it unpinned.
         // The sentence panel's open/closed choice is not pinned for the same reason; its test restores it.

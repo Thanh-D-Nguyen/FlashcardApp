@@ -7,6 +7,7 @@ final class OnboardingViewController: BaseViewController {
 
     private let topBar = UIView()
     private let backButton = UIButton(type: .system)
+    private let progressContainer = UIView()
     private let progressStack = UIStackView()
     private var progressSegments: [UIView] = []
     private let skipButton = UIButton(type: .system)
@@ -78,14 +79,24 @@ final class OnboardingViewController: BaseViewController {
             self?.presenter.goBack()
         }, for: .touchUpInside)
 
+        progressContainer.isAccessibilityElement = true
+        progressContainer.accessibilityTraits = .updatesFrequently
+        progressContainer.accessibilityIdentifier = "onboarding_progress"
+        progressContainer.translatesAutoresizingMaskIntoConstraints = false
+
         progressStack.axis = .horizontal
         progressStack.spacing = Design.Spacing.xs + 2
         progressStack.distribution = .fillEqually
         progressStack.alignment = .center
-        progressStack.isAccessibilityElement = true
-        progressStack.accessibilityTraits = .updatesFrequently
-        progressStack.accessibilityIdentifier = "onboarding_progress"
+        progressStack.accessibilityElementsHidden = true
         progressStack.translatesAutoresizingMaskIntoConstraints = false
+        progressContainer.addSubview(progressStack)
+        NSLayoutConstraint.activate([
+            progressStack.topAnchor.constraint(equalTo: progressContainer.topAnchor),
+            progressStack.leadingAnchor.constraint(equalTo: progressContainer.leadingAnchor),
+            progressStack.trailingAnchor.constraint(equalTo: progressContainer.trailingAnchor),
+            progressStack.bottomAnchor.constraint(equalTo: progressContainer.bottomAnchor)
+        ])
 
         progressSegments = OnboardingStep.allCases.map { _ in
             let segment = UIView()
@@ -104,6 +115,8 @@ final class OnboardingViewController: BaseViewController {
         skipConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 4)
         skipButton.configuration = skipConfig
         skipButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        skipButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        skipButton.setContentCompressionResistancePriority(.required, for: .vertical)
         skipButton.accessibilityIdentifier = "onboarding_skip_button"
         skipButton.accessibilityHint = NSLocalizedString("Skip setup and open the app", comment: "VoiceOver hint for onboarding skip button")
         skipButton.translatesAutoresizingMaskIntoConstraints = false
@@ -112,7 +125,7 @@ final class OnboardingViewController: BaseViewController {
         }, for: .touchUpInside)
 
         topBar.addSubview(backButton)
-        topBar.addSubview(progressStack)
+        topBar.addSubview(progressContainer)
         topBar.addSubview(skipButton)
     }
 
@@ -214,20 +227,23 @@ final class OnboardingViewController: BaseViewController {
             topBar.topAnchor.constraint(equalTo: safe.topAnchor, constant: Design.Spacing.xs),
             topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Design.Spacing.l),
             topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Design.Spacing.l),
+            topBar.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum),
 
             backButton.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
-            backButton.topAnchor.constraint(equalTo: topBar.topAnchor),
-            backButton.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
+            backButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            backButton.topAnchor.constraint(greaterThanOrEqualTo: topBar.topAnchor),
+            backButton.bottomAnchor.constraint(lessThanOrEqualTo: topBar.bottomAnchor),
             backButton.widthAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum),
             backButton.heightAnchor.constraint(equalToConstant: Design.HitTarget.minimum),
 
             skipButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
-            skipButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            skipButton.topAnchor.constraint(equalTo: topBar.topAnchor),
+            skipButton.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
             skipButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum),
 
-            progressStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            progressStack.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: Design.Spacing.m),
-            progressStack.trailingAnchor.constraint(equalTo: skipButton.leadingAnchor, constant: -Design.Spacing.m),
+            progressContainer.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            progressContainer.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: Design.Spacing.m),
+            progressContainer.trailingAnchor.constraint(equalTo: skipButton.leadingAnchor, constant: -Design.Spacing.m),
 
             scrollView.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: Design.Spacing.s),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -306,7 +322,7 @@ extension OnboardingViewController: OnboardingViewInterface {
         for (index, segment) in progressSegments.enumerated() {
             segment.backgroundColor = index <= state.step.rawValue ? Design.Color.accent : Design.Color.surfaceTint
         }
-        progressStack.accessibilityLabel = String(
+        progressContainer.accessibilityLabel = String(
             format: NSLocalizedString("Step %lld of %lld", comment: "Onboarding step progress label"),
             state.step.stepNumber,
             OnboardingStep.totalSteps
@@ -484,6 +500,7 @@ extension OnboardingViewController: OnboardingViewInterface {
         bellIcon.tintColor = Design.Color.accent
         bellIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title3)
         bellIcon.setContentHuggingPriority(.required, for: .horizontal)
+        bellIcon.isAccessibilityElement = false
 
         let reminderTitleLabel = UILabel()
         reminderTitleLabel.apply(.title)
@@ -600,15 +617,15 @@ extension OnboardingViewController: OnboardingViewInterface {
             reminderValue = OnboardingDraft.formattedHour(state.draft.reminderHour)
         }
 
-        let summaryRows: [(String, String, String)] = [
-            ("target", NSLocalizedString("Goal", comment: "Onboarding summary row: goal"), goalValue),
-            ("chart.bar.fill", NSLocalizedString("Level", comment: "Onboarding summary row: level"), levelValue),
-            ("timer", NSLocalizedString("Daily goal", comment: "Onboarding summary row: daily study goal"), minutesValue),
-            ("bell.fill", NSLocalizedString("Reminder", comment: "Onboarding summary row: reminder"), reminderValue)
+        let summaryRows: [(String, String, String, String)] = [
+            ("onboarding_summary_row_goal", "target", NSLocalizedString("Goal", comment: "Onboarding summary row: goal"), goalValue),
+            ("onboarding_summary_row_level", "chart.bar.fill", NSLocalizedString("Level", comment: "Onboarding summary row: level"), levelValue),
+            ("onboarding_summary_row_daily_goal", "timer", NSLocalizedString("Daily goal", comment: "Onboarding summary row: daily study goal"), minutesValue),
+            ("onboarding_summary_row_reminder", "bell.fill", NSLocalizedString("Reminder", comment: "Onboarding summary row: reminder"), reminderValue)
         ]
 
-        for (symbol, label, value) in summaryRows {
-            heroStack.addArrangedSubview(makeHeroSummaryRow(symbol: symbol, label: label, value: value))
+        for (id, symbol, label, value) in summaryRows {
+            heroStack.addArrangedSubview(makeHeroSummaryRow(id: id, symbol: symbol, label: label, value: value))
         }
 
         stepBodyStack.addArrangedSubview(heroCard)
@@ -646,20 +663,28 @@ extension OnboardingViewController: OnboardingViewInterface {
         stepBodyStack.addArrangedSubview(firstSessionCard)
     }
 
-    private func makeHeroSummaryRow(symbol: String, label: String, value: String) -> UIView {
+    private func makeHeroSummaryRow(id: String, symbol: String, label: String, value: String) -> UIView {
         let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let row = UIView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.isAccessibilityElement = true
+        row.accessibilityTraits = .staticText
+        row.accessibilityIdentifier = id
+        row.accessibilityLabel = "\(label): \(value)"
+
         let container = UIStackView()
         container.axis = .horizontal
         container.alignment = .top
         container.spacing = Design.Spacing.m
-        container.isAccessibilityElement = true
-        container.accessibilityLabel = "\(label): \(value)"
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.accessibilityElementsHidden = true
 
         let icon = UIImageView(image: UIImage(systemName: symbol))
         icon.tintColor = Design.Color.onHero
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
         icon.setContentHuggingPriority(.required, for: .horizontal)
         icon.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        icon.isAccessibilityElement = false
 
         let textStack = UIStackView()
         textStack.axis = isAX ? .vertical : .horizontal
@@ -671,19 +696,29 @@ extension OnboardingViewController: OnboardingViewInterface {
         title.textColor = Design.Color.onHeroSecondary
         title.text = label
         title.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        title.isAccessibilityElement = false
 
         let val = UILabel()
         val.apply(.title)
         val.textColor = Design.Color.onHero
         val.text = value
         val.textAlignment = isAX ? .natural : .right
+        val.isAccessibilityElement = false
 
         textStack.addArrangedSubview(title)
         textStack.addArrangedSubview(val)
 
         container.addArrangedSubview(icon)
         container.addArrangedSubview(textStack)
-        return container
+
+        row.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.topAnchor.constraint(equalTo: row.topAnchor),
+            container.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            container.bottomAnchor.constraint(equalTo: row.bottomAnchor)
+        ])
+        return row
     }
 }
 

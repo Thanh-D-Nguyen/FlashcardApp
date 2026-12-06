@@ -7,7 +7,7 @@ final class DictionaryUITests: XCTestCase {
 
     private func makeApp(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-com.flashcardapp.dictionary.showReadings", "YES"]
+        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-com.flashcardapp.dictionary.showReadings", "YES", "-SkipOnboarding"]
         app.launchArguments += extra
         return app
     }

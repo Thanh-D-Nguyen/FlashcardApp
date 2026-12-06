@@ -32,9 +32,14 @@ private final class StubOnboardingReminderService: OnboardingReminderServiceInte
     var grantPermission = true
     var scheduleError: Error?
 
+    private(set) var captureLegacyStateCalls = 0
     private(set) var authorizationStatusCalls = 0
     private(set) var permissionRequestCalls = 0
     private(set) var scheduledHours: [Int] = []
+
+    func captureLegacyStateIfNeeded() {
+        captureLegacyStateCalls += 1
+    }
 
     func authorizationStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
         authorizationStatusCalls += 1
@@ -50,6 +55,31 @@ private final class StubOnboardingReminderService: OnboardingReminderServiceInte
         scheduledHours.append(hour)
         completion(scheduleError)
     }
+}
+
+private final class FakeOnboardingNotificationCenter: StudyReminderNotifications {
+    var status: UNAuthorizationStatus = .authorized
+    var pending: [String: UNNotificationRequest] = [:]
+    var delivered: [StudyReminderDelivery] = []
+
+    func authorizationStatus() async -> UNAuthorizationStatus { status }
+    func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(pending.values) }
+    func deliveredStudyReminders() async -> [StudyReminderDelivery] { delivered }
+    func removePendingNotificationRequests(withIdentifiers ids: [String]) {
+        ids.forEach { pending.removeValue(forKey: $0) }
+    }
+    func removeDeliveredNotifications(withIdentifiers ids: [String]) {
+        let removed = Set(ids)
+        delivered.removeAll { removed.contains($0.identifier) }
+    }
+    func add(_ request: UNNotificationRequest) async throws {
+        pending[request.identifier] = request
+    }
+}
+
+private final class EmptyOnboardingSnapshotStore: StudySnapshotStoring {
+    @discardableResult func save(_ snapshot: StudySnapshot) -> Bool { true }
+    func load() -> StudySnapshot? { nil }
 }
 
 private final class StubOnboardingLessonAPI: BJTLessonAPIInterface {
@@ -520,6 +550,283 @@ final class OnboardingTests: XCTestCase {
         XCTAssertNotNil(controller.view.findSubview(accessibilityIdentifier: "onboarding_summary_card"))
         XCTAssertNotNil(controller.view.findSubview(accessibilityIdentifier: "onboarding_first_session_card"))
     }
+
+    // MARK: - P1 & P2 Regression Tests
+
+    func test_freshInstallStep3_withRealDailyStudyReminder_schedulesDay0AndAll14Days() throws {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let morning = try XCTUnwrap(tokyo.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9, minute: 0)))
+        let todayID = "\(DailyStudyReminder.identifier).2026-12-07"
+
+        let userPrefs = UserDefaultsPreferences(defaults: defaults)
+        let center = FakeOnboardingNotificationCenter()
+        let realReminder = DailyStudyReminder(
+            center: center,
+            defaults: defaults,
+            now: { morning },
+            calendar: { tokyo }
+        )
+        let service = SystemOnboardingReminderService(
+            dailyReminder: realReminder,
+            snapshotStore: EmptyOnboardingSnapshotStore(),
+            fetchAuthorizationStatus: { $0(.notDetermined) },
+            requestSystemAuthorization: { $0(true) }
+        )
+        let interactor = OnboardingInteractor(
+            preferences: userPrefs,
+            todayPreferences: todayPreferences,
+            dayJourneyStore: dayJourneyStore,
+            studyDataChecker: studyDataChecker,
+            reminderService: service,
+            lessonAPI: lessonAPI,
+            ownerKeyProvider: { "" }
+        )
+        let presenter = makePresenter(interactor: interactor)
+        presenter.viewDidLoad()
+        presenter.selectGoal(.lifeAndWork)
+        presenter.continueFromCurrentStep()
+        presenter.selectLevel(.n4)
+        presenter.continueFromCurrentStep()
+        presenter.selectDailyMinutes(.ten)
+        presenter.selectReminderHour(19)
+
+        let scheduled = expectation(description: "step 3 finishes scheduling")
+        presenter.continueFromCurrentStep()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { scheduled.fulfill() }
+        wait(for: [scheduled], timeout: 3)
+
+        XCTAssertEqual(view.lastState?.step, .summary)
+        XCTAssertEqual(view.lastState?.draft.reminderState, .enabled(hour: 19))
+        XCTAssertTrue(userPrefs.isNotificationEnabled)
+        XCTAssertEqual(center.pending.count, 14, "Fresh install must schedule all 14 days including Day 0")
+        let day0Request = try XCTUnwrap(center.pending[todayID], "Fresh install must not block Day 0 reminder")
+        let day0Trigger = try XCTUnwrap(day0Request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(day0Trigger.dateComponents.hour, 19)
+
+        // Changing hour later on Day 0 must still reschedule Day 0 (no bogus tombstone).
+        let rescheduled = expectation(description: "day 0 reschedule")
+        realReminder.schedule(hour: 21, soundEnabled: true, store: EmptyOnboardingSnapshotStore()) { error in
+            XCTAssertNil(error)
+            rescheduled.fulfill()
+        }
+        wait(for: [rescheduled], timeout: 3)
+        let updatedDay0 = try XCTUnwrap(center.pending[todayID], "Changing hour on Day 0 must still keep Day 0 scheduled")
+        let updatedTrigger = try XCTUnwrap(updatedDay0.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(updatedTrigger.dateComponents.hour, 21)
+    }
+
+    func test_legacyUpgrade_withPreExistingReminderHour_stillReservesUpgradeDay() throws {
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        let morning = try XCTUnwrap(tokyo.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9, minute: 0)))
+        let todayID = "\(DailyStudyReminder.identifier).2026-12-07"
+
+        // Pre-existing legacy preference written before onboarding starts.
+        defaults.set(18, forKey: UserDefaultsPreferences.Keys.reminderHour)
+
+        let userPrefs = UserDefaultsPreferences(defaults: defaults)
+        let center = FakeOnboardingNotificationCenter()
+        let realReminder = DailyStudyReminder(
+            center: center,
+            defaults: defaults,
+            now: { morning },
+            calendar: { tokyo }
+        )
+        let service = SystemOnboardingReminderService(
+            dailyReminder: realReminder,
+            snapshotStore: EmptyOnboardingSnapshotStore(),
+            fetchAuthorizationStatus: { $0(.authorized) },
+            requestSystemAuthorization: { $0(true) }
+        )
+        let interactor = OnboardingInteractor(
+            preferences: userPrefs,
+            todayPreferences: todayPreferences,
+            dayJourneyStore: dayJourneyStore,
+            studyDataChecker: studyDataChecker,
+            reminderService: service,
+            lessonAPI: lessonAPI,
+            ownerKeyProvider: { "" }
+        )
+        let presenter = makePresenter(interactor: interactor)
+        presenter.viewDidLoad()
+        presenter.selectGoal(.exam)
+        presenter.continueFromCurrentStep()
+        presenter.selectLevel(.n5)
+        presenter.continueFromCurrentStep()
+        presenter.selectReminderHour(19)
+
+        let scheduled = expectation(description: "legacy upgrade schedule")
+        presenter.continueFromCurrentStep()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { scheduled.fulfill() }
+        wait(for: [scheduled], timeout: 3)
+
+        XCTAssertNil(center.pending[todayID], "Genuine legacy notification state must keep upgrade day reserved")
+        XCTAssertEqual(center.pending.count, 13)
+    }
+
+    func test_viewController_step4SummaryRowsAreAccessibleNonStackViewsWithLabels() throws {
+        reminderService.status = .authorized
+        let controller = OnboardingViewController()
+        let presenter = OnboardingPresenter(interactor: makeInteractor(), wireframe: wireframe)
+        presenter.view = controller
+        controller.presenter = presenter
+
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        controller.view.layoutIfNeeded()
+
+        let progress = try XCTUnwrap(controller.view.findSubview(accessibilityIdentifier: "onboarding_progress"))
+        XCTAssertFalse(progress is UIStackView, "Progress indicator must be a UIView wrapper, not a UIStackView")
+        XCTAssertTrue(progress.isAccessibilityElement)
+
+        presenter.selectGoal(.lifeAndWork)
+        presenter.continueFromCurrentStep()
+        presenter.selectLevel(.n4)
+        presenter.continueFromCurrentStep()
+        presenter.selectDailyMinutes(.ten)
+        presenter.selectReminderHour(19)
+        presenter.continueFromCurrentStep()
+        controller.view.layoutIfNeeded()
+
+        let expectedRows: [(id: String, expectedSubstring: String)] = [
+            ("onboarding_summary_row_goal", OnboardingGoal.lifeAndWork.title),
+            ("onboarding_summary_row_level", OnboardingLevel.n4.title),
+            ("onboarding_summary_row_daily_goal", OnboardingDailyMinutes.ten.longTitle),
+            ("onboarding_summary_row_reminder", "19:00")
+        ]
+
+        for entry in expectedRows {
+            let row = try XCTUnwrap(
+                controller.view.findSubview(accessibilityIdentifier: entry.id),
+                "Missing summary row \(entry.id)"
+            )
+            XCTAssertFalse(row is UIStackView, "\(entry.id) must not be a UIStackView (UIStackView drops VoiceOver labels)")
+            XCTAssertTrue(row.isAccessibilityElement, "\(entry.id) must be an accessibility element")
+            let label = try XCTUnwrap(row.accessibilityLabel, "\(entry.id) must expose an accessibilityLabel")
+            XCTAssertTrue(label.contains(entry.expectedSubstring), "\(entry.id) label '\(label)' must contain '\(entry.expectedSubstring)'")
+            for imageView in row.allSubviews(ofType: UIImageView.self) {
+                XCTAssertFalse(imageView.isAccessibilityElement, "Decorative icon in \(entry.id) must not leak to VoiceOver")
+            }
+        }
+    }
+
+    func test_startUpInteractor_skipsOnboardingUnderAutomatedTestsUnlessExplicitlyRequested() {
+        let onboarding = makeInteractor()
+
+        let normalLaunch = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp"] },
+            processEnvironment: { [:] }
+        )
+        XCTAssertTrue(normalLaunch.shouldShowOnboarding(), "Normal fresh install must show onboarding")
+
+        let uiTestSession = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp", "-AppleLanguages", "(vi)"] },
+            processEnvironment: { ["XCTestSessionIdentifier": "session-123"] }
+        )
+        XCTAssertFalse(uiTestSession.shouldShowOnboarding(), "Existing UI tests must not be blocked by onboarding")
+
+        let uiTestBootstrapInject = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp"] },
+            processEnvironment: { ["DYLD_INSERT_LIBRARIES": "/usr/lib/libXCTTargetBootstrapInject.dylib"] }
+        )
+        XCTAssertFalse(uiTestBootstrapInject.shouldShowOnboarding(), "XCUITest injected AUT must skip onboarding by default")
+
+        let unitTestHost = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp"] },
+            processEnvironment: { ["XCTestConfigurationFilePath": "/tmp/test.xctestconfiguration"] }
+        )
+        XCTAssertFalse(unitTestHost.shouldShowOnboarding())
+
+        preferences.hasCompletedOnboarding = true
+        let explicitReset = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp", "-ResetOnboarding"] },
+            processEnvironment: { ["XCTestSessionIdentifier": "session-123"] }
+        )
+        XCTAssertTrue(explicitReset.shouldShowOnboarding(), "-ResetOnboarding must still force onboarding under UI tests")
+        XCTAssertFalse(preferences.hasCompletedOnboarding)
+
+        let explicitShow = StartUpInteractor(
+            onboarding: onboarding,
+            preferences: preferences,
+            processArguments: { ["FlashcardApp", "-ShowOnboarding"] },
+            processEnvironment: { ["XCTestSessionIdentifier": "session-123"] }
+        )
+        XCTAssertTrue(explicitShow.shouldShowOnboarding(), "-ShowOnboarding must delegate to real gating under UI tests")
+    }
+
+    func test_settingPresenter_showsStudyPlanSectionAfterOnboardingSkipped() {
+        let userPrefs = UserDefaultsPreferences(defaults: defaults)
+        userPrefs.hasCompletedOnboarding = true
+        XCTAssertNil(userPrefs.studyGoal)
+        XCTAssertNil(userPrefs.studyLevel)
+        XCTAssertNil(userPrefs.dailyGoalMinutes)
+
+        let settingInteractor = SettingInteractor(preferences: userPrefs)
+        let settingPresenter = SettingPresenter(
+            interactor: settingInteractor,
+            wireframe: MockSettingWireframe(),
+            analytics: AnalyticsService(api: BJTAnalyticsAPI(baseURL: { "https://invalid.test/api" }), consent: SettingsTestConsent())
+        )
+        settingPresenter.viewDidLoad()
+
+        let choices = settingPresenter.sectionsRelay.value
+            .flatMap(\.items)
+            .compactMap { item -> ChoiceConfig? in
+                if case .choice(let config) = item { return config }
+                return nil
+            }
+        XCTAssertNotNil(choices.first(where: { $0.id == "study_goal" }), "Skipped users must still see Study plan in Settings")
+        XCTAssertNotNil(choices.first(where: { $0.id == "study_level" }))
+        XCTAssertNotNil(choices.first(where: { $0.id == "daily_goal" }))
+    }
+
+    func test_viewController_topBarExpandsAtAccessibilityXXXLWithoutClippingSkipButton() throws {
+        let controller = OnboardingViewController()
+        let presenter = OnboardingPresenter(interactor: makeInteractor(), wireframe: wireframe)
+        presenter.view = controller
+        controller.presenter = presenter
+
+        controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        controller.view.layoutIfNeeded()
+
+        let skipButton = try XCTUnwrap(controller.view.findSubview(accessibilityIdentifier: "onboarding_skip_button"))
+        let topBar = try XCTUnwrap(skipButton.superview)
+        XCTAssertGreaterThanOrEqual(topBar.bounds.height, skipButton.bounds.height - 0.5, "Top bar must grow with Skip button at AccessibilityXXXL")
+        XCTAssertGreaterThanOrEqual(skipButton.frame.minY, -0.5, "Skip button must not clip past top edge of top bar")
+    }
+
+    func test_studyDataChecker_recognizesSignedInUserAndDictionaryHistory() {
+        let history = UserDefaultsDictionaryHistoryStore(defaults: defaults)
+        let signedInChecker = RealmOnboardingStudyDataChecker(
+            dayJourneyStore: dayJourneyStore,
+            dictionaryHistory: history,
+            isSignedIn: { true }
+        )
+        XCTAssertTrue(signedInChecker.hasExistingStudyData(ownerKey: ""))
+
+        let historyChecker = RealmOnboardingStudyDataChecker(
+            dayJourneyStore: dayJourneyStore,
+            dictionaryHistory: history,
+            isSignedIn: { false }
+        )
+        XCTAssertTrue(historyChecker.hasExistingStudyData(ownerKey: "existing-user-id"))
+
+        history.recordQuery("食べる")
+        XCTAssertTrue(historyChecker.hasExistingStudyData(ownerKey: ""))
+    }
 }
 
 private extension UIView {
@@ -529,5 +836,14 @@ private extension UIView {
             if let found = subview.findSubview(accessibilityIdentifier: id) { return found }
         }
         return nil
+    }
+
+    func allSubviews<T: UIView>(ofType type: T.Type) -> [T] {
+        var result: [T] = []
+        if let match = self as? T { result.append(match) }
+        for subview in subviews {
+            result.append(contentsOf: subview.allSubviews(ofType: type))
+        }
+        return result
     }
 }

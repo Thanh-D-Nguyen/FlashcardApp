@@ -48,3 +48,36 @@ Lệnh: `xcodebuild test -project "$PWD/FlashcardApp.xcodeproj" -scheme Flashcar
 - **Ma trận cấu hình (Dynamic Type cỡ cực lớn, Dark Mode, tiếng Anh/tiếng Nhật, VoiceOver/Reduce Motion trên máy thật):** code đã cài đặt đầy đủ `adjustsFontForContentSizeCategory`, đổi trục stack khi `isAccessibilityCategory`, màu semantic Light/Dark, kiểm tra `UIAccessibility.isReduceMotionEnabled`, VoiceOver labels và `LocalizationTests` xác nhận đủ 3 ngôn ngữ `en`/`vi`/`ja`; tuy nhiên theo fast-loop chỉ chụp và kiểm tra trực tiếp ở cấu hình mặc định (Light, default text size, tiếng Việt) trên 1 Simulator (`NOT VERIFIED` trên thiết bị thật và các biến thể hiển thị khác).
 - **Nhắc học giao thực tế từ iOS sau khi lập lịch:** đã xác minh prompt quyền thông báo xuất hiện đúng sau Bước 3 và `DailyStudyReminder.schedule` được gọi + hiển thị bật trong Cài đặt, chưa chờ tới giờ thực tế trên iPhone thật để xác nhận banner thông báo hiển thị (`NOT VERIFIED` on physical device).
 - **Đồng bộ mục tiêu 20 phút sang `TodayBudget`:** vì không sửa `TodayPlan.swift` (ngoài phạm vi lane), `UserDefaultsPreferences.dailyGoalMinutes` lưu đúng `20` và Settings hiển thị `20 phút / ngày`, còn `TodayPreferences.budgetMinutes` tạm ánh xạ `20 → 10` (mức trần hiện tại của `TodayBudget.allowedMinutes = [3, 5, 10]`).
+
+## 4. Khắc phục sau kiểm định (`REVIEW-onboard.md` — P1 x3 + P2 x3)
+
+### Đã sửa
+- **`P1-01` (Mất nhắc học Ngày 0 trên bản cài mới):**
+  - Thêm `captureLegacyStateIfNeeded()` vào `OnboardingReminderServiceInterface` và thực thi đồng bộ trên `@MainActor` qua `SystemOnboardingReminderService` (cho phép inject `DailyStudyReminder` và `StudySnapshotStoring` để test tích hợp).
+  - Trong `OnboardingInteractor.saveSelections(...)` và `configureReminderAfterHourSelection(...)`, gọi `reminderService.captureLegacyStateIfNeeded()` **trước khi** ghi `preferences.reminderHour` / `notificationAuthorizationStatus` / `isNotificationEnabled` vào `UserDefaults`, tránh bị `DailyStudyReminder.hasLegacyNotificationState` nhận nhầm bản cài mới là bản nâng cấp legacy.
+- **`P1-02` (Mất VoiceOver 4 dòng tóm tắt ở Bước 4):**
+  - Đổi `makeHeroSummaryRow(id:symbol:label:value:)` trong `OnboardingViewController.swift` sang bọc `UIStackView` trong một `UIView` thường đặt `isAccessibilityElement = true`, `accessibilityTraits = .staticText`, `accessibilityLabel = "\(label): \(value)"` và các ID ổn định (`onboarding_summary_row_goal`, `onboarding_summary_row_level`, `onboarding_summary_row_daily_goal`, `onboarding_summary_row_reminder`), đồng thời ẩn cây con (`container.accessibilityElementsHidden = true`, `icon.isAccessibilityElement = false`) để không lọt mô tả SF Symbol thô.
+  - Bọc `progressStack` vào `progressContainer` (`UIView`) và tắt `bellIcon.isAccessibilityElement = false` ở Bước 3.
+- **`P1-03` (Onboarding chặn các bộ `FlashcardAppUITests` trên Simulator sạch):**
+  - Bổ sung `-SkipOnboarding` vào 5 helper khởi chạy ứng dụng của `FlashcardAppUITests` (`DiscoverUITests`, `DictionaryUITests`, `GoogleLoginUITests`, `ScenarioUITests`, `FlashcardAppUITests`), đồng bộ với cách các suite này cố định ngôn ngữ/trạng thái kiểm thử.
+  - Trong `StartUpInteractor.swift` (`#if DEBUG`), bổ sung kiểm tra môi trường test tự động (`isRunningUnderAutomatedTests(environment:)`) và cờ `-ShowOnboarding` (bên cạnh `-ResetOnboarding` để kiểm thử onboarding khi cần).
+- **`P2-01` (Ẩn mục `Kế hoạch học` trong Cài đặt sau khi bấm Skip):**
+  - Thêm `getHasCompletedOnboarding()` vào `SettingInteractorInterface` (mặc định `false` để không ảnh hưởng 46 test hiện có của `SettingPresenterTests`) và kiểm tra trong `SettingPresenter.buildStudyPlanSection()`, giúp người dùng bấm Bỏ qua vẫn thấy mục **Kế hoạch học** trong Cài đặt.
+- **`P2-02` (`topBar` cố định 44pt ở cỡ chữ Accessibility cực đại):**
+  - Gỡ ràng buộc khóa cứng chiều cao `topBar = 44pt`: dùng `topBar.heightAnchor >= 44`, neo `skipButton` vào `topAnchor`/`bottomAnchor` của `topBar` với compression resistance `.required`, căn giữa `backButton` và `progressContainer`.
+- **`P2-03` (Nhận diện người dùng cũ đã đăng nhập hoặc có lịch sử tra từ điển):**
+  - `RealmOnboardingStudyDataChecker.hasExistingStudyData(ownerKey:)` kiểm tra thêm phiên đăng nhập (`!ownerKey.isEmpty || isSignedIn()`) và lịch sử tra cứu cục bộ (`DictionaryHistoryStoreInterface`).
+
+### Kiểm chứng lại (số liệu thật sau khi sửa)
+1. **Regression & Focused Unit Tests** (`Widget Lane iPhone 17`, `FlashcardApp-Local`, `CODE_SIGNING_ALLOWED=NO`):
+   - Thêm 7 regression test trong `OnboardingTests` (tích hợp `DailyStudyReminder` thật cho D0 + legacy upgrade, kiểm tra VoiceOver 4 dòng Bước 4, kiểm tra gating test tự động của `StartUpInteractor`, hiển thị `Study plan` sau Skip, `topBar` ở `AccessibilityXXXL`, nhận diện người dùng đã đăng nhập/có lịch sử từ điển).
+   - Kết quả chạy 9 suite (`OnboardingTests`, `StartUpPresenterTests`, `SettingPresenterTests`, `LocalizationTests`, `TodayPreferencesTests`, `LaunchBackgroundTests`, `LaunchScreenStoryboardTests`, `DailyStudyReminderScheduleTests`, `DailyStudyReminderReconciliationTests`): **146 / 146 passed (`0` failures)** trong `8.148s` (`OnboardingTests`: `21/21`).
+2. **XCUITest trên bản cài sạch** (gỡ hoàn toàn `com.ds.FlashcardApp.dev` trước khi chạy):
+   - `FlashcardAppUITests/DiscoverUITests` (cả 3 test: `test_tappingLevelsOpensTheLevels`, `test_tappingLotoOpensTheLotoScreen`, `test_tappingMagazineOpensTheMagazine`): **3 / 3 passed (`0` failures)** trong `56.031s`.
+3. **Kiểm chứng thực tế bản cài mới trên Simulator (`15D3AC28-C218-4739-829C-F45D9B114D85`):**
+   - Gỡ sạch app, cài lại và khởi chạy thường (không cờ skip) → Onboarding Bước 1 hiện bình thường; đi qua Bước 1–3 (`19:00`) → bấm `Allow` → sang Bước 4.
+   - Đọc trực tiếp `Library/Preferences/com.ds.FlashcardApp.dev.plist`:
+     - `notification: True`, `reminderHour: 19`, `notificationAuthStatus: 2`
+     - `reminderHistory.legacyChecked: True`, `reminded: {}`, `tombstone: None`
+     - `reminderHistory.scheduled count: 14`, 3 mục đầu: `['com.flashcardapp.study.dailyReminder.2026-12-07', 'com.flashcardapp.study.dailyReminder.2026-12-08', 'com.flashcardapp.study.dailyReminder.2026-12-09']` (đủ Ngày 0).
+   - Trích xuất cây Accessibility Bước 4 qua `xcodebuildmcp ui-automation`: đủ cả 4 dòng `onboarding_summary_row_goal` (`Mục tiêu: Sống & làm việc ở Nhật`), `onboarding_summary_row_level` (`Trình độ: N4 · Sơ trung cấp`), `onboarding_summary_row_daily_goal` (`Mục tiêu mỗi ngày: 10 phút / ngày`), `onboarding_summary_row_reminder` (`Giờ nhắc: 19:00 hằng ngày`), không lọt icon SF Symbol thô.

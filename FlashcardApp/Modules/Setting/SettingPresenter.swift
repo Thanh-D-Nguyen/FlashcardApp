@@ -790,7 +790,7 @@ private extension SettingPresenter {
         let storedGoal = interactor.getStudyGoal()
         let storedLevel = interactor.getStudyLevel()
         let storedMinutes = interactor.getDailyGoalMinutes()
-        guard storedGoal != nil || storedLevel != nil || storedMinutes != nil else { return nil }
+        guard storedGoal != nil || storedLevel != nil || storedMinutes != nil || interactor.getHasCompletedOnboarding() else { return nil }
 
         let goal = storedGoal.flatMap(OnboardingGoal.init(rawValue:)) ?? .exam
         let level = storedLevel.flatMap(OnboardingLevel.init(rawValue:)) ?? .n5
