@@ -221,9 +221,7 @@
 		9251EC9729A1EAA5006C1D1C /* ViewInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1929A1EAA5006C1D1C /* ViewInterface.swift */; };
 		9251EC9829A1EAA5006C1D1C /* View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1B29A1EAA5006C1D1C /* View.swift */; };
 		9251EC9929A1EAA5006C1D1C /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1C29A1EAA5006C1D1C /* CollectionView.swift */; };
-		9251EC9A29A1EAA5006C1D1C /* StackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1D29A1EAA5006C1D1C /* StackView.swift */; };
 		9251EC9B29A1EAA5006C1D1C /* Storyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1E29A1EAA5006C1D1C /* Storyboard.swift */; };
-		9251EC9C29A1EAA5006C1D1C /* Font.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1F29A1EAA5006C1D1C /* Font.swift */; };
 		9251EC9E29A1EAA5006C1D1C /* BaseNavigationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC2129A1EAA5006C1D1C /* BaseNavigationController.swift */; };
 		9251ECB029A1EAA5006C1D1C /* HomeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC3829A1EAA5006C1D1C /* HomeViewController.swift */; };
 		9251ECB129A1EAA5006C1D1C /* HomeWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC3929A1EAA5006C1D1C /* HomeWireframe.swift */; };
@@ -273,7 +271,6 @@
 		929C4DDA29A7646F007651E9 /* DeskEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929C4DD929A7646F007651E9 /* DeskEntity.swift */; };
 		92A93EB829A25A1B00CE7E70 /* Realm in Frameworks */ = {isa = PBXBuildFile; productRef = 92A93EB729A25A1B00CE7E70 /* Realm */; };
 		92A93EBA29A25A1B00CE7E70 /* RealmSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 92A93EB929A25A1B00CE7E70 /* RealmSwift */; };
-		92B3A16F2C01B71600013599 /* Image.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B3A16E2C01B71600013599 /* Image.swift */; };
 		92C5B44929F3C17000EE3377 /* AppErrors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92C5B44829F3C17000EE3377 /* AppErrors.swift */; };
 		92D3B750B5056792110D5D7A /* DictionaryVoicePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2270FBA073314470B743EA4 /* DictionaryVoicePresenter.swift */; };
 		92F3A0042B4E1A0000REPOS3 /* DeskRepositoryInterface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92F3A0022B4E1A0000REPOS1 /* DeskRepositoryInterface.swift */; };
@@ -719,9 +716,7 @@
 		9251EC1929A1EAA5006C1D1C /* ViewInterface.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ViewInterface.swift; sourceTree = "<group>"; };
 		9251EC1B29A1EAA5006C1D1C /* View.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = View.swift; sourceTree = "<group>"; };
 		9251EC1C29A1EAA5006C1D1C /* CollectionView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
-		9251EC1D29A1EAA5006C1D1C /* StackView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StackView.swift; sourceTree = "<group>"; };
 		9251EC1E29A1EAA5006C1D1C /* Storyboard.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Storyboard.swift; sourceTree = "<group>"; };
-		9251EC1F29A1EAA5006C1D1C /* Font.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Font.swift; sourceTree = "<group>"; };
 		9251EC2129A1EAA5006C1D1C /* BaseNavigationController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BaseNavigationController.swift; sourceTree = "<group>"; };
 		9251EC3829A1EAA5006C1D1C /* HomeViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HomeViewController.swift; sourceTree = "<group>"; };
 		9251EC3929A1EAA5006C1D1C /* HomeWireframe.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HomeWireframe.swift; sourceTree = "<group>"; };
@@ -769,7 +764,6 @@
 		929C4DBC29A733A2007651E9 /* CardEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardEntity.swift; sourceTree = "<group>"; };
 		929C4DD229A76442007651E9 /* DeskInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskInteractor.swift; sourceTree = "<group>"; };
 		929C4DD929A7646F007651E9 /* DeskEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskEntity.swift; sourceTree = "<group>"; };
-		92B3A16E2C01B71600013599 /* Image.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Image.swift; sourceTree = "<group>"; };
 		92C5B44829F3C17000EE3377 /* AppErrors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppErrors.swift; sourceTree = "<group>"; };
 		92F3A0022B4E1A0000REPOS1 /* DeskRepositoryInterface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeskRepositoryInterface.swift; sourceTree = "<group>"; };
 		92F3A0032B4E1A0000REPOS2 /* CardRepositoryInterface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardRepositoryInterface.swift; sourceTree = "<group>"; };
@@ -1495,10 +1489,7 @@
 			children = (
 				9251EC1B29A1EAA5006C1D1C /* View.swift */,
 				9251EC1C29A1EAA5006C1D1C /* CollectionView.swift */,
-				9251EC1D29A1EAA5006C1D1C /* StackView.swift */,
 				9251EC1E29A1EAA5006C1D1C /* Storyboard.swift */,
-				9251EC1F29A1EAA5006C1D1C /* Font.swift */,
-				92B3A16E2C01B71600013599 /* Image.swift */,
 			);
 			path = Extensions;
 			sourceTree = "<group>";
@@ -2317,7 +2308,6 @@
 				9251ECD129A1EAA5006C1D1C /* MainWireframe.swift in Sources */,
 				929C4DDA29A7646F007651E9 /* DeskEntity.swift in Sources */,
 				9251ED2129A2074D006C1D1C /* SettingsRowCell.swift in Sources */,
-				92B3A16F2C01B71600013599 /* Image.swift in Sources */,
 				929C4DD729A76442007651E9 /* DeskInteractor.swift in Sources */,
 				9251ECCA29A1EAA5006C1D1C /* StartUpViewController.swift in Sources */,
 				9251ED1D29A20341006C1D1C /* AccountCell.swift in Sources */,
@@ -2343,7 +2333,6 @@
 				9251ED3729A212E9006C1D1C /* CardViewController.swift in Sources */,
 				9251EC9629A1EAA5006C1D1C /* BaseWireframe.swift in Sources */,
 				9251EBCD29A1E9A6006C1D1C /* AppDelegate.swift in Sources */,
-				9251EC9A29A1EAA5006C1D1C /* StackView.swift in Sources */,
 				9251ECE929A1EAA5006C1D1C /* Constants.swift in Sources */,
 				9251ECB029A1EAA5006C1D1C /* HomeViewController.swift in Sources */,
 				9251ECBC29A1EAA5006C1D1C /* MailLoginWireframe.swift in Sources */,
@@ -2379,7 +2368,6 @@
 				9251ECBF29A1EAA5006C1D1C /* MailLoginViewController.swift in Sources */,
 				924052DF29AB398C00B47E09 /* CreateDeskPresenter.swift in Sources */,
 				9251ECE629A1EAA5006C1D1C /* RealmService.swift in Sources */,
-				9251EC9C29A1EAA5006C1D1C /* Font.swift in Sources */,
 				924052E229AB398C00B47E09 /* CreateDeskWireframe.swift in Sources */,
 				9251EC9E29A1EAA5006C1D1C /* BaseNavigationController.swift in Sources */,
 				9251ED3929A212E9006C1D1C /* CardWireframe.swift in Sources */,

@@ -31,15 +31,6 @@ extension UITableView {
         }
         return cell
     }
-    
-    func registerHeaderFooter<T: UITableViewHeaderFooterView>(aClass: T.Type) {
-        register(aClass, forHeaderFooterViewReuseIdentifier: T.reuseIdentifier)
-    }
-    
-    func registerHeaderFooterNib<T: UITableViewHeaderFooterView>(aClass: T.Type) {
-        let nib = UINib(nibName: T.reuseIdentifier, bundle: nil)
-        register(nib, forHeaderFooterViewReuseIdentifier: T.reuseIdentifier)
-    }
 
     func dequeueReusableHeaderFooterView<T: UITableViewHeaderFooterView>() -> T {
         guard let view = dequeueReusableHeaderFooterView(withIdentifier: T.reuseIdentifier) as? T else {
@@ -53,10 +44,6 @@ extension UICollectionView {
     func registerNib<T: UICollectionViewCell>(cellClass: T.Type) {
         let nib = UINib(nibName: T.reuseIdentifier, bundle: nil)
         register(nib, forCellWithReuseIdentifier: T.reuseIdentifier)
-    }
-    
-    func registerClass<T: UICollectionViewCell>(_ cellType: T.Type, reuseIdentifier: String = T.reuseIdentifier) {
-        register(cellType, forCellWithReuseIdentifier: reuseIdentifier)
     }
     
     func dequeueResuableCell<T: UICollectionViewCell>(forIndexPath indexPath: IndexPath) -> T {
@@ -78,11 +65,5 @@ extension UICollectionView {
                                                ofKind kind: String = UICollectionView.elementKindSectionHeader,
                                                bundle: Bundle? = nil) {
         reusableViewTypes.forEach { register(reusableViewType: $0, ofKind: kind, bundle: bundle) }
-    }
-    
-    func dequeueReusableView<T: UICollectionReusableView>(with type: T.Type,
-                                                          for indexPath: IndexPath,
-                                                          ofKind kind: String = UICollectionView.elementKindSectionHeader) -> T {
-        return dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: T.reuseIdentifier, for: indexPath) as! T
     }
 }

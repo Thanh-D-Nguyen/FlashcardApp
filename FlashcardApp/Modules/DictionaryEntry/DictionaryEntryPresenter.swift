@@ -86,7 +86,6 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
 
     private var loadBag = DisposeBag()
     private var favoriteBag = DisposeBag()
-    private let actionBag = DisposeBag()
     private var resolving = DisposeBag()
     private var signedInWhenFavoriteWasRead: Bool?
 

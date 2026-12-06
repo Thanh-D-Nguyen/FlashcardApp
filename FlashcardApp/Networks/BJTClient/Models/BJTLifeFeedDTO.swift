@@ -4,11 +4,6 @@ import Foundation
 /// for; the server does not provide it yet (see docs/plans/today-life-hub-server-needs.md). Unknown topics are ignored by the
 /// app, so the server can add topics without an app update.
 struct BJTLifeFeedDTO: Decodable, Equatable {
-    struct Headline: Decodable, Equatable {
-        let japanese: String
-        let reading: String
-    }
-
     struct Chip: Decodable, Equatable {
         let symbol: String?
         let text: BJTLifeTextDTO

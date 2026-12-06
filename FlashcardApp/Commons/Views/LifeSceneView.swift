@@ -82,7 +82,6 @@ final class LifeSceneView: UIView {
     private let decor = CALayer()
     private var scene: LifeScene = .place
     private var topic: LifeTopic = .nearby
-    private var wantsMotion = true
     private var animatedOnce = false
     private var motionSize = CGSize.zero
 
