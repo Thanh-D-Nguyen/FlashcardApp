@@ -33,11 +33,7 @@ extension RemoteDeckWireframe: RemoteDeckWireframeInterface {
     }
 
     func showSignIn(onFinish: @escaping () -> Void) {
-        let login = MailLoginWireframe(onFinish: onFinish)
-        // Read once: the wireframe hands out its only strong reference to the controller on first access.
-        let loginController = login.viewController
-        loginController.modalPresentationStyle = .fullScreen
-        viewController.present(loginController, animated: true)
+        MailLoginWireframe.present(from: viewController, onFinish: onFinish)
     }
 
     func confirmArchive(deckName: String, onConfirm: @escaping () -> Void) {
@@ -108,10 +104,7 @@ final class SharedDeckWireframe: BaseWireframe<SharedDeckViewController> {
 
 extension SharedDeckWireframe: SharedDeckWireframeInterface {
     func showSignIn(onFinish: @escaping () -> Void) {
-        let login = MailLoginWireframe(onFinish: onFinish)
-        let loginController = login.viewController
-        loginController.modalPresentationStyle = .fullScreen
-        viewController.present(loginController, animated: true)
+        MailLoginWireframe.present(from: viewController, onFinish: onFinish)
     }
 
     func showAccountDeck(id: String) {

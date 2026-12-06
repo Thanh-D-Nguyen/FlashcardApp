@@ -224,9 +224,7 @@ final class DataExportPresenter: DataExportPresenterInterface {
     }
 
     static func parse(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        BJTSyncDate.parse(text)
     }
 
     private static func day(_ text: String, locale: Locale) -> String {

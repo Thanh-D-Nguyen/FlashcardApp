@@ -38,6 +38,15 @@ final class MailLoginWireframe: BaseWireframe<MailLoginViewController> {
         let presenter = MailLoginPresenter(interactor: interactor, wireframe: self)
         moduleViewController.presenter = presenter
     }
+
+    /// Presents the login screen full-screen over `presenter` and runs `onFinish` after it dismisses.
+    static func present(from presenter: UIViewController, onFinish: @escaping () -> Void) {
+        let login = MailLoginWireframe(onFinish: onFinish)
+        // Read once: the wireframe hands out its only strong reference to the controller on first access.
+        let loginController = login.viewController
+        loginController.modalPresentationStyle = .fullScreen
+        presenter.present(loginController, animated: true)
+    }
 }
 
 // MARK: - Extensions -

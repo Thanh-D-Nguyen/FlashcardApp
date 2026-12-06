@@ -200,10 +200,6 @@ final class LifeLessonInteractor: LifeLessonInteractorInterface {
 
     /// The server sends RFC 3339 with an offset, with or without fractional seconds.
     static func parseDate(_ text: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return plain.date(from: text) ?? fractional.date(from: text)
+        BJTSyncDate.parse(text)
     }
 }

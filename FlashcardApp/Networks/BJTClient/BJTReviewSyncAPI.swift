@@ -45,9 +45,7 @@ struct BJTReviewSyncItem: Encodable, Equatable {
     let reviewedAt: String
 
     static func timestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        BJTSyncDate.format(date)
     }
 }
 
