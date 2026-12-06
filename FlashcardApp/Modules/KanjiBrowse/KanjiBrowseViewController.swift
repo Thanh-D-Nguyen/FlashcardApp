@@ -26,7 +26,6 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
         layout.minimumLineSpacing = Design.Spacing.m
         layout.sectionInset = UIEdgeInsets(top: Design.Spacing.m, left: Design.Spacing.gutter,
                                            bottom: Design.Spacing.xl, right: Design.Spacing.gutter)
-        layout.headerReferenceSize = CGSize(width: 0, height: 40)
         collectionView.backgroundColor = .clear
         collectionView.dataSource = self
         collectionView.delegate = self
@@ -45,6 +44,9 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
         ])
         collectionView.backgroundView = stateView
         stateView.isHidden = true
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: KanjiBrowseViewController, _) in
+            controller.collectionView.collectionViewLayout.invalidateLayout()
+        }
     }
 
     private func subscribe() {
@@ -59,7 +61,7 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
             groups = []
             collectionView.reloadData()
             stateView.isHidden = false
-            stateView.configure(.loading(NSLocalizedString("Loading", comment: "")))
+            stateView.configure(.loading(NSLocalizedString("Loading…", comment: "")))
         case .loaded(let loaded):
             groups = loaded
             collectionView.reloadData()
@@ -106,11 +108,21 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
 }
 
 extension KanjiBrowseViewController: UICollectionViewDelegateFlowLayout {
-    /// Two columns; cards keep the poster's 4:5 face at every width (SPEC 2.2).
+    /// Two columns at standard sizes (4:5 poster face, SPEC 2.2); one full-width column at accessibility text sizes.
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        if isAX {
+            let width = max(collectionView.bounds.width - Design.Spacing.gutter * 2, 160)
+            return CGSize(width: width, height: max(width * 0.85, 280))
+        }
         let available = collectionView.bounds.width - Design.Spacing.gutter * 2 - Design.Spacing.m
         let width = floor(available / 2)
         return CGSize(width: width, height: width * 5 / 4)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, referenceSizeForHeaderInSection section: Int) -> CGSize {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        return CGSize(width: collectionView.bounds.width, height: isAX ? 68 : 44)
     }
 }
 
@@ -132,8 +144,13 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
         badgeLabel.layer.cornerRadius = Design.Radius.badge
         badgeLabel.layer.masksToBounds = true
         badgeLabel.textAlignment = .center
+        badgeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         titleLabel.apply(.title)
+        titleLabel.numberOfLines = 2
         countLabel.apply(.metadata)
+        countLabel.setContentHuggingPriority(.required, for: .horizontal)
+        countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let row = UIStackView(arrangedSubviews: [badgeLabel, titleLabel, countLabel])
         row.axis = .horizontal
         row.alignment = .center
@@ -145,7 +162,7 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
             row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Design.Spacing.gutter),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
             badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
-            badgeLabel.heightAnchor.constraint(equalToConstant: 24)
+            badgeLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
         ])
     }
 
@@ -153,7 +170,12 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
 
     func configure(_ group: KanjiThemeGroup) {
         badgeLabel.text = String(format: NSLocalizedString("Day %lld", comment: ""), group.dayIndex)
-        titleLabel.text = group.titleJa.map { "\(group.titleVi) · \($0)" } ?? group.titleVi
+        switch AppLanguage.current {
+        case .japanese:
+            titleLabel.text = group.titleJa ?? group.titleVi
+        case .vietnamese, .english:
+            titleLabel.text = group.titleJa.map { "\(group.titleVi) · \($0)" } ?? group.titleVi
+        }
         countLabel.text = String.localizedStringWithFormat(NSLocalizedString("%lld characters", comment: ""), group.cards.count)
     }
 }

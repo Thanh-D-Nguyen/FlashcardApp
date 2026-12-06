@@ -134,6 +134,14 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         }).disposed(by: disposeBag)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if let voiceButton = search.searchBar.searchTextField.rightView {
+            voiceButton.accessibilityLabel = NSLocalizedString("Voice search", comment: "")
+            voiceButton.accessibilityIdentifier = "dictionary_voice"
+        }
+    }
+
     @objc private func openSaved() { presenter.showSaved() }
     @objc private func openScanner() { presenter.showScanner(fromNavigationBar: true) }
     @objc private func openHandwriting() { presenter.showHandwriting() }
