@@ -255,8 +255,14 @@ final class ProEntitlementServiceTests: XCTestCase {
         service.stopObservingTransactions()
     }
 
-    func test_keychainEntitlementStoreSavesLoadsAndClears() {
-        let store = KeychainProEntitlementStore(namespace: "com.ds.FlashcardApp.test.\(UUID().uuidString)")
+    func test_keychainEntitlementStoreSavesLoadsAndClears() throws {
+        let namespace = "com.ds.FlashcardApp.test.\(UUID().uuidString)"
+        let probe = KeychainAuthTokenManager(namespace: namespace)
+        do { try probe.save(accessToken: "probe", userId: UUID().uuidString) }
+        catch { throw XCTSkip("Keychain unavailable in unsigned build: \(error)") }
+        try probe.clear()
+
+        let store = KeychainProEntitlementStore(namespace: namespace)
         defer { store.clear() }
 
         XCTAssertNil(store.load())
