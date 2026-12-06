@@ -167,7 +167,7 @@ private extension UIFont {
     }
 }
 
-/// Views of a fixed size laid out left to right and wrapped to the next row when they do not fit.
+/// Views laid out left to right and wrapped to the next row when they do not fit.
 final class LotoFlowView: UIView {
     var spacing: CGFloat = Design.Spacing.s { didSet { setNeedsLayout() } }
 
@@ -175,6 +175,11 @@ final class LotoFlowView: UIView {
         super.init(frame: .zero)
         views.forEach(addSubview)
         setContentHuggingPriority(.required, for: .vertical)
+        setContentCompressionResistancePriority(.required, for: .vertical)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: LotoFlowView, _) in
+            view.invalidateIntrinsicContentSize()
+            view.setNeedsLayout()
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -182,7 +187,8 @@ final class LotoFlowView: UIView {
     private func arrange(width: CGFloat, apply: Bool) -> CGSize {
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
         for view in subviews {
-            let size = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            let raw = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            let size = CGSize(width: width > 0 ? min(raw.width, width) : raw.width, height: raw.height)
             if x > 0, x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
             if apply { view.frame = CGRect(origin: CGPoint(x: x, y: y), size: size) }
             x += size.width + spacing
@@ -205,6 +211,12 @@ final class LotoFlowView: UIView {
 
     override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
                                           verticalFittingPriority: UILayoutPriority) -> CGSize {
-        CGSize(width: targetSize.width, height: arrange(width: targetSize.width, apply: false).height)
+        let width = targetSize.width > 0 ? targetSize.width : (bounds.width > 0 ? bounds.width : 320)
+        let height = arrange(width: width, apply: false).height
+        if abs(height - fittedHeight) > 0.5 {
+            fittedHeight = height
+            invalidateIntrinsicContentSize()
+        }
+        return CGSize(width: targetSize.width, height: height)
     }
 }

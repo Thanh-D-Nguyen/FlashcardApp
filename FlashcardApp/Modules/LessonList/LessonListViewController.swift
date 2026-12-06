@@ -26,25 +26,9 @@ final class LessonListViewController: BaseVC {
     }
 
     private func setupUI() {
-        view.backgroundColor = Design.Color.background
-        navigationItem.largeTitleDisplayMode = .never
-        tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = .clear
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "lesson")
-        tableView.estimatedRowHeight = 88
-        tableView.rowHeight = UITableView.automaticDimension
-        tableView.accessibilityIdentifier = "lesson_list"
-        tableView.backgroundView = stateView
-        view.addSubview(tableView)
-        NSLayoutConstraint.activate([
-            tableView.topAnchor.constraint(equalTo: view.topAnchor),
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        stateView.accessibilityIdentifier = "lesson_status"
+        configureLessonTable(tableView, stateView: stateView,
+                             cellIdentifier: "lesson", estimatedRowHeight: 88,
+                             tableIdentifier: "lesson_list", stateIdentifier: "lesson_status")
     }
 
     private func render() {
@@ -119,5 +103,35 @@ extension LessonListViewController: UITableViewDelegate {
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         presenter.selectRow(section: indexPath.section, row: indexPath.row)
+    }
+}
+
+extension UITableViewDataSource where Self: UIViewController & UITableViewDelegate {
+    /// Shared table + `StateView` setup for lesson list and reader screens without introducing a base controller hierarchy.
+    func configureLessonTable(_ tableView: UITableView,
+                              stateView: StateView,
+                              cellIdentifier: String,
+                              estimatedRowHeight: CGFloat,
+                              tableIdentifier: String,
+                              stateIdentifier: String) {
+        view.backgroundColor = Design.Color.background
+        navigationItem.largeTitleDisplayMode = .never
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = .clear
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: cellIdentifier)
+        tableView.estimatedRowHeight = estimatedRowHeight
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.accessibilityIdentifier = tableIdentifier
+        tableView.backgroundView = stateView
+        view.addSubview(tableView)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+        stateView.accessibilityIdentifier = stateIdentifier
     }
 }

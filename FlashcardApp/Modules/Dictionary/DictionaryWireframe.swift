@@ -60,7 +60,10 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
         let container = BaseNavigationController(rootViewController: controller)
         container.isNavigationBarHidden = false
         container.navigationBar.prefersLargeTitles = false
-        if let sheet = container.sheetPresentationController { sheet.detents = [.medium(), .large()] }
+        if let sheet = container.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+        }
         viewController.present(container, animated: true)
     }
 

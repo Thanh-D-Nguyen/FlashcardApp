@@ -61,6 +61,16 @@ extension BaseWireframe: WireframeInterface {
     func close() {
         viewController.dismiss(animated: true)
     }
+
+    /// Dismisses a presented module and passes its result to `completion` once the transition completes.
+    func dismissAndFinish<Result>(with value: Result, completion: @escaping (Result) -> Void) {
+        viewController.presentingViewController?.dismiss(animated: true) { completion(value) }
+    }
+
+    func presentSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
 }
 
 extension BaseWireframe {
