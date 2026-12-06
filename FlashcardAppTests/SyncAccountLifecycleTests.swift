@@ -196,7 +196,12 @@ final class SyncAccountLifecycleTests: XCTestCase {
         let loginInteractor = LoginStub(user: SocialUserEntity(id: userB, displayName: "User B", email: "b@example.com"))
         let loginWireframe = LoginWireframeSpy()
 
-        let presenter = MailLoginPresenter(interactor: loginInteractor, wireframe: loginWireframe, sync: syncSpy)
+        let presenter = MailLoginPresenter(
+            interactor: loginInteractor,
+            wireframe: loginWireframe,
+            sync: syncSpy,
+            scheduler: CurrentThreadScheduler.instance
+        )
         presenter.loginWithEmail(email: "b@example.com", password: "secret")
 
         XCTAssertEqual(loginWireframe.guestMergePrompts.count, 1)

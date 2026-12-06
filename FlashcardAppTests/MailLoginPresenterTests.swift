@@ -12,7 +12,11 @@ final class MailLoginPresenterTests: XCTestCase {
         super.setUp()
         interactor = MailLoginInteractorStub()
         wireframe = MailLoginWireframeSpy()
-        presenter = MailLoginPresenter(interactor: interactor, wireframe: wireframe)
+        presenter = MailLoginPresenter(
+            interactor: interactor,
+            wireframe: wireframe,
+            scheduler: CurrentThreadScheduler.instance
+        )
     }
 
     override func tearDown() {
@@ -188,6 +192,7 @@ final class MailLoginPresenterTests: XCTestCase {
     }
 
     func testBackgroundCompletionNavigatesOnMainThread() {
+        let presenter = MailLoginPresenter(interactor: interactor, wireframe: wireframe)
         let navigated = expectation(description: "Navigation on main thread")
         wireframe.onShowMain = { navigated.fulfill() }
         presenter.loginWithEmail(email: "reader@example.com", password: "secret")
@@ -198,8 +203,34 @@ final class MailLoginPresenterTests: XCTestCase {
         }
         wait(for: [navigated], timeout: 1)
 
+        // Drain Single.create's trailing `.completed` block scheduled on MainScheduler.instance
+        // so MainScheduler.instance.numberEnqueued returns to 0 before subsequent tests run.
+        let drained = expectation(description: "MainScheduler completion drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 1)
+
         XCTAssertTrue(wireframe.navigationWasOnMainThread)
         XCTAssertEqual(presenter.viewState.value, .idle)
+    }
+
+    func testCompletionRemainsDeterministicWhenMainSchedulerHasQueuedWork() {
+        let enqueued = DispatchSemaphore(value: 0)
+        let drained = expectation(description: "Queued MainScheduler work drained")
+        DispatchQueue.global().async {
+            _ = MainScheduler.instance.schedule(()) { _ in
+                drained.fulfill()
+                return Disposables.create()
+            }
+            enqueued.signal()
+        }
+        enqueued.wait()
+
+        presenter.loginWithEmail(email: "reader@example.com", password: "secret")
+        interactor.complete(.success(SocialUserEntity(email: "reader@example.com")))
+
+        XCTAssertEqual(presenter.viewState.value, .idle)
+        XCTAssertEqual(wireframe.showMainCount, 1)
+        wait(for: [drained], timeout: 1)
     }
 
     // MARK: Google
