@@ -8,6 +8,28 @@
 
 import Foundation
 
+/// The local study day shared by Day Journey and its completion sources.
+enum TodayBusinessDay {
+    static let startHour = 4
+
+    /// The calendar date shown on the Date Line and used in persisted keys.
+    static func date(for instant: Date, calendar: Calendar) -> Date {
+        let midnight = calendar.startOfDay(for: instant)
+        guard calendar.component(.hour, from: instant) < startHour else { return midnight }
+        let previous = calendar.date(byAdding: .day, value: -1, to: midnight) ?? midnight
+        return calendar.startOfDay(for: previous)
+    }
+
+    static func range(containing instant: Date, calendar: Calendar) -> Range<Date> {
+        let day = date(for: instant, calendar: calendar)
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
+        func boundary(on date: Date) -> Date {
+            calendar.date(bySettingHour: startHour, minute: 0, second: 0, of: date) ?? date
+        }
+        return boundary(on: day)..<boundary(on: nextDay)
+    }
+}
+
 /// A card as Today sees it: its identity and the wording (`StudyCard.contentVersion`) its schedule must match.
 struct TodayCard: Equatable {
     let id: String
@@ -85,6 +107,8 @@ struct TodayPlan: Equatable {
     /// What "practise more" studies: the cards never studied, in deck order, up to the budget. Empty when every card has been
     /// studied; the caller then studies the whole deck.
     var practiceCardIDs: [String] = []
+    /// Recently missed cards for the current wording and study mode, newest first.
+    var weakCardIDs: [String] = []
     var estimatedMinutes: Int?
     var budgetMinutes = TodayBudget.defaultMinutes
     var progress = TodayProgress()
@@ -94,12 +118,46 @@ struct TodayPlan: Equatable {
     var backlog: Int { max(0, dueCount - sessionCardIDs.count) }
 }
 
+/// Keeps observed completion across a civil-midnight reset within an open business day.
+/// A fresh plan with its own progress or a changed review context takes precedence.
+struct DayJourneyReviewProgress {
+    private struct Context: Equatable {
+        let owner: String
+        let businessDay: Date
+        let deckID: String
+        let cardCount: Int
+        let skill: ReviewSkill?
+    }
+
+    private var completion: (context: Context, observedAt: Date, progress: TodayProgress)?
+
+    mutating func preservingCompletion(in plan: TodayPlan, ownerKey: String, now: Date, calendar: Calendar) -> TodayPlan {
+        guard let deckID = plan.deckID else {
+            completion = nil
+            return plan
+        }
+        let context = Context(owner: ownerKey, businessDay: TodayBusinessDay.date(for: now, calendar: calendar),
+                              deckID: deckID, cardCount: plan.cardCount, skill: plan.skill)
+        if plan.kind == .nothingDue, plan.progress.saved == 0,
+           let completion, completion.context == context, completion.observedAt < now,
+           !calendar.isDate(completion.observedAt, inSameDayAs: now) {
+            var carried = plan
+            carried.kind = .doneToday
+            carried.progress = completion.progress
+            return carried
+        }
+        completion = plan.kind == .doneToday && plan.progress.saved > 0 ? (context, now, plan.progress) : nil
+        return plan
+    }
+}
+
 enum TodayPlanner {
     /// A break of this many days or more counts as coming back.
     static let longBreak: TimeInterval = 7 * ReviewScheduler.secondsPerDay
 
     static func plan(decks: [TodayDeck], selectedDeckID: String?, mode: StudyMode, schedules: [ReviewSchedule],
                      attemptsToday: [ReviewAttempt], budget: TodayBudget, now: Date, dueBefore: Date? = nil,
+                     recentAttempts: [ReviewAttempt] = [],
                      scheduler: ReviewScheduler = ReviewScheduler()) -> TodayPlan {
         // A deck without cards cannot be studied, so it is not offered.
         let decks = decks.filter { !$0.cards.isEmpty }
@@ -120,7 +178,7 @@ enum TodayPlanner {
         // Only schedules of the wording each card has now, made by this algorithm, count at all.
         let current = schedules.filter { versions[$0.cardID] == $0.state.contentVersion && $0.state.algorithm == FSRSParameters.algorithm }
         let forSkill = current.filter { $0.skill == skill }
-        // Due by the learner's calendar day when a horizon is given (the end of today); otherwise at this very instant.
+        // Due before the supplied end of day, or at this instant when no horizon is given.
         let isDue: (ReviewSchedule) -> Bool = { schedule in dueBefore.map { schedule.state.due < $0 } ?? scheduler.isDue(schedule.state, at: now) }
         let due = forSkill.filter(isDue)
             .sorted { ($0.state.due, $0.cardID) < ($1.state.due, $1.cardID) }
@@ -142,6 +200,18 @@ enum TodayPlanner {
         let unseen = deck.cards.filter { !scheduled.contains($0.id) }
         plan.unseenCount = unseen.count
         plan.practiceCardIDs = unseen.prefix(budget.itemLimit).map(\.id)
+        var seen = Set<String>()
+        for attempt in recentAttempts.sorted(by: { ($0.answeredAt, $0.id) > ($1.answeredAt, $1.id) }) {
+            guard attempt.answeredAt <= now, attempt.skill == skill, versions[attempt.cardID] == attempt.contentVersion,
+                  seen.insert(attempt.cardID).inserted else { continue }
+            switch attempt.result {
+            case .incorrect, .typedIncorrect, .needsReview:
+                plan.weakCardIDs.append(attempt.cardID)
+            case .correct, .typedCorrect, .remembered:
+                break
+            }
+            if plan.weakCardIDs.count == limit { break }
+        }
         plan.budgetMinutes = budget.minutes
         plan.progress = progress
         if !due.isEmpty {

@@ -117,6 +117,8 @@ struct TodayViewState: Equatable {
     var quest: TodayQuestState?
     /// Pinned "Học tiếp" card at the top of Today when a structured lesson is genuinely in progress. `nil` hides it (no placeholder).
     var resumeCard: TodayResumeCard?
+    /// "Một ngày ở Nhật" Day Journey state driven by the injectable clock and real learner data.
+    var dayJourney: DayJourneyState?
 }
 
 protocol TodayViewInterface: AnyObject {
@@ -130,6 +132,7 @@ extension TodayViewInterface {
 
 protocol TodayPresenterInterface: AnyObject {
     func viewWillAppear()
+    func viewWillDisappear()
     /// The screen is still open but the world moved on (the app came back to the foreground, the day changed).
     func refresh()
     func primaryAction()
@@ -161,6 +164,9 @@ protocol TodayPresenterInterface: AnyObject {
     func saveLifeCardToDeck(id: String)
     func changeLifeCity()
     func retryLife()
+    func selectDayStation(_ id: DayStationID)
+    func startDayStation(_ id: DayStationID)
+    func selectOnboardingLevel(_ level: String)
 }
 
 final class TodayPresenter {
@@ -175,28 +181,40 @@ final class TodayPresenter {
     private let streak: TodayStreakLoading?
     private let radar: TodayRadarLoading?
     private let questStore: TodayQuestCompletionStoreInterface
+    private let dayJourneyStore: DayJourneyStoreInterface
+    private var reviewProgress = DayJourneyReviewProgress()
+    private let displayName: () -> String?
     private let speech: SpeechServiceInterface
     private let wordSaver: LessonWordSaverInterface
     private let lifeSaver: LifeLessonInteractorInterface
     private let language: () -> AppLanguage
     private let calendar: () -> Calendar
 
+    private var isVisible = false
     private var plan: TodayPlan?
     private var state: TodayViewState?
     private var cachedLessonSlot: TodayLessonSlot?
     private var cachedLessonCompletedToday = false
     private var cachedStudiedDays: Set<Date> = []
-    private var syncObserver: NSObjectProtocol?
+    private var cachedDeckChoices: [TodayDeckChoice] = []
+    private var cachedWeakSkill: LearnerWeakSkill?
+    private var selectedStationID: DayStationID?
+    private var lastCurrentStationID: DayStationID?
+    private var lastJourneyDay: Date?
+    private var lastJourneyOwner: String?
 
     /// `life` is optional so that the review block can be exercised alone: without it Today shows no lesson offer.
     init(interactor: TodayInteractorInterface, wireframe: TodayWireframeInterface,
          ownerKey: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" },
          now: @escaping () -> Date = Date.init,
+         daypartProvider: DaypartProvider? = nil,
          life: TodayLifeHubLoading? = nil,
          lessons: TodayLessonSlotProviding? = nil,
          streak: TodayStreakLoading? = nil,
          radar: TodayRadarLoading? = nil,
          questStore: TodayQuestCompletionStoreInterface = UserDefaultsTodayQuestCompletionStore.shared,
+         dayJourneyStore: DayJourneyStoreInterface = UserDefaultsDayJourneyStore.shared,
+         displayName: @escaping () -> String? = { AuthSession.shared.currentUser?.displayName },
          speech: SpeechServiceInterface = SystemSpeechService.shared,
          wordSaver: LessonWordSaverInterface = LessonWordSaver(),
          lifeSaver: LifeLessonInteractorInterface = LifeLessonInteractor(),
@@ -206,32 +224,26 @@ final class TodayPresenter {
         self.streak = streak
         self.radar = radar
         self.questStore = questStore
+        self.dayJourneyStore = dayJourneyStore
+        self.displayName = displayName
         self.speech = speech
         self.wordSaver = wordSaver
         self.lifeSaver = lifeSaver
         self.language = language
-        self.calendar = calendar
+        self.calendar = daypartProvider.map { provider in { provider.calendar } } ?? calendar
         self.interactor = interactor
         self.wireframe = wireframe
         self.ownerKey = ownerKey
-        self.now = now
+        self.now = daypartProvider.map { provider in { provider.now() } } ?? now
         self.life = life
         life?.onChange = { [weak self] in self?.lifeChanged() }
         streak?.onChange = { [weak self] in self?.lifeChanged() }
         radar?.onChange = { [weak self] in self?.lifeChanged() }
-        syncObserver = NotificationCenter.default.addObserver(forName: SyncCoordinator.didSyncNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.state != nil else { return }
-            self.reload()
-        }
-    }
-
-    deinit {
-        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
     }
 
     /// The life hub or the streak changed on their own: everything else on screen stays as it is.
     private func lifeChanged() {
-        guard let current = state else { return }
+        guard isVisible, let current = state else { return }
         publish(current)
     }
 
@@ -244,8 +256,11 @@ final class TodayPresenter {
         cachedLessonSlot = lessons?.slot(ownerKey: owner)
         cachedLessonCompletedToday = lessons?.completedToday(ownerKey: owner, now: date, calendar: cal) ?? false
         cachedStudiedDays = interactor.studiedDaysInCurrentWeek(ownerKey: owner, now: date)
+        cachedDeckChoices = interactor.deckChoices()
+        cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
         do {
-            let plan = try interactor.plan(ownerKey: owner, now: date)
+            let latest = try interactor.plan(ownerKey: owner, now: date)
+            let plan = reviewProgress.preservingCompletion(in: latest, ownerKey: owner, now: date, calendar: cal)
             self.plan = plan
             publish(Self.makeState(plan))
             life?.refresh()
@@ -253,6 +268,7 @@ final class TodayPresenter {
             radar?.refresh()
         } catch {
             logger.error("Reading today's plan failed: \(error.localizedDescription)")
+            reviewProgress = DayJourneyReviewProgress()
             plan = nil
             publish(TodayViewState(phase: .failed, subtitle: "", hero: nil, rows: nil, progress: nil,
                                    failureTitle: NSLocalizedString("Couldn't read your progress", comment: ""),
@@ -287,6 +303,32 @@ final class TodayPresenter {
             radar: radarItem,
             radarCompletedToday: radarCompletedToday
         )
+        if state.phase == .loaded {
+            let journeyDay = TodayBusinessDay.date(for: date, calendar: cal)
+            let sameJourney = lastJourneyDay == journeyDay && lastJourneyOwner == owner
+            if !sameJourney { selectedStationID = nil }
+            let storedCompleted = dayJourneyStore.completedStations(ownerKey: owner, on: date, calendar: cal)
+            let currentStation = DayJourneyAssembler.currentStationID(at: date, calendar: cal, completed: storedCompleted)
+            if lastCurrentStationID != currentStation { selectedStationID = nil }
+            lastCurrentStationID = currentStation
+            var journey = DayJourneyAssembler.assemble(DayJourneyInput(
+                now: date, calendar: cal, language: language(), displayName: displayName(), plan: plan,
+                deckChoices: cachedDeckChoices, lessonSlot: lessonSlot, lessonCompletedToday: lessonCompletedToday,
+                radar: radarItem, radarCompletedToday: radarCompletedToday, lifeSection: life?.section,
+                streak: streak?.streak, onboardingLevel: dayJourneyStore.selectedOnboardingLevel(ownerKey: owner),
+                weakSkill: cachedWeakSkill, storedCompleted: storedCompleted, selectedStationID: selectedStationID,
+                justCompletedStationID: nil
+            ))
+            if sameJourney, let previous = self.state?.dayJourney {
+                let done = Set(previous.stations.filter { $0.status == .done }.map(\.id))
+                journey.justCompletedStationID = journey.stations.first { $0.status == .done && !done.contains($0.id) }?.id
+            }
+            lastJourneyDay = journeyDay
+            lastJourneyOwner = owner
+            state.dayJourney = journey
+        } else {
+            state.dayJourney = nil
+        }
         self.state = state
         view?.render(state)
     }
@@ -446,7 +488,12 @@ final class TodayPresenter {
 }
 
 extension TodayPresenter: TodayPresenterInterface {
-    func viewWillAppear() { reload() }
+    func viewWillAppear() {
+        isVisible = true
+        reload()
+    }
+
+    func viewWillDisappear() { isVisible = false }
 
     func refresh() { reload() }
 
@@ -496,9 +543,7 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func openRadar() {
-        guard state?.radar != nil, let item = radar?.item else { return }
-        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: now(), calendar: calendar())
-        if let current = state { publish(current) }
+        guard state?.radar != nil, let item = readCurrentRadar() else { return }
         wireframe.showRadarCard(item)
     }
 
@@ -535,9 +580,7 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func studyRadarNow() {
-        guard let item = radar?.item else { return }
-        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: now(), calendar: calendar())
-        if let current = state { publish(current) }
+        guard let item = readCurrentRadar() else { return }
         if let destination = item.deepLink {
             switch destination {
             case .scenarios: wireframe.showScenarios()
@@ -546,6 +589,22 @@ extension TodayPresenter: TodayPresenterInterface {
         } else {
             wireframe.showRadarCard(item)
         }
+    }
+
+    private func readCurrentRadar() -> DailyRadarItem? {
+        guard let radar else { return nil }
+        let date = now()
+        let cal = calendar()
+        // A tap at the day boundary may arrive before Today's refresh timer.
+        if state?.phase == .loaded, lastJourneyDay != TodayBusinessDay.date(for: date, calendar: cal) {
+            reload()
+        } else {
+            radar.refresh()
+        }
+        guard let item = radar.item else { return nil }
+        questStore.markRadarCompleted(slug: item.slug, ownerKey: ownerKey(), on: date, calendar: cal)
+        if let current = state { publish(current) }
+        return item
     }
 
     func openQuestItem(_ action: TodayQuestAction) {
@@ -559,11 +618,15 @@ extension TodayPresenter: TodayPresenterInterface {
     func retry() { reload() }
 
     func openLifeCard(id: String) {
+        openLifeCard(id: id, onPracticeCompleted: nil)
+    }
+
+    private func openLifeCard(id: String, onPracticeCompleted: (() -> Void)?) {
         guard let life, let card = state?.life?.cards.first(where: { $0.id == id }) else { return }
         switch card.status {
         case .ready:
             guard let lesson = life.lesson(forCard: id) else { return }
-            wireframe.showLifeLesson(cityID: life.cityID, lesson: lesson)
+            wireframe.showLifeLesson(cityID: life.cityID, lesson: lesson, onPracticeCompleted: onPracticeCompleted)
         case .needsLocation: life.requestLocation()
         case .locationDenied: wireframe.openAppSettings()
         case .failed: life.retry()
@@ -613,4 +676,44 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func retryLife() { life?.retry() }
+
+    func selectDayStation(_ id: DayStationID) {
+        selectedStationID = id
+        if let current = state { publish(current) }
+    }
+
+    func startDayStation(_ id: DayStationID) {
+        guard let station = state?.dayJourney?.stations.first(where: { $0.id == id }) else { return }
+        let owner = ownerKey()
+        let markCompleted = { [weak self] in
+            guard let self, self.ownerKey() == owner else { return }
+            self.dayJourneyStore.markCompleted(id, ownerKey: owner, on: self.now(), calendar: self.calendar())
+        }
+        switch station.action {
+        case .study(let deckID, let cardIDs):
+            // The main review station and Quest share the plan's completed-review state.
+            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs, onFirstSavedAttempt: id == .workPM ? nil : markCompleted)
+        case .openLesson(let slug, let title):
+            wireframe.showLesson(slug: slug, title: title)
+        case .openLifeLesson(let cardID):
+            openLifeCard(id: cardID, onPracticeCompleted: markCompleted)
+        case .openBundledLesson(let stationID):
+            let lesson = DayJourneyPhraseBook.lesson(for: stationID, now: now(), calendar: calendar())
+            wireframe.showLifeLesson(cityID: life?.cityID ?? LifeCity.defaultID, lesson: lesson, onPracticeCompleted: markCompleted)
+        case .openRadar:
+            openRadar()
+        case .openLevels:
+            wireframe.showLevels()
+        case .createDeck:
+            wireframe.showCreateDeck { [weak self] in self?.reload() }
+        case .chooseDeck:
+            changeDeck()
+        }
+    }
+
+    func selectOnboardingLevel(_ level: String) {
+        dayJourneyStore.setSelectedOnboardingLevel(level, ownerKey: ownerKey())
+        if let current = state { publish(current) }
+        view?.showNotice(String(format: Self.text("Ready for %@ · First station unlocked"), level))
+    }
 }

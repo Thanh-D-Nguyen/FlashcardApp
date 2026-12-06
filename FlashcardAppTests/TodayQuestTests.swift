@@ -212,7 +212,7 @@ final class TodayQuestTests: XCTestCase {
         XCTAssertEqual(item.detail, [sessionCards, estimate, waiting].joined(separator: " · "))
     }
 
-    func test_questCompletionResetsAcrossMidnightIntoNewCalendarDayInPresenter() throws {
+    func test_questCompletionSurvivesMidnightAndResetsAtFourInPresenter() throws {
         let previousRealm = RealmService.shared.realm
         RealmService.shared.realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: UUID().uuidString, objectTypes: RealmService.storedTypes))
         defer { RealmService.shared.realm = previousRealm }
@@ -246,14 +246,136 @@ final class TodayQuestTests: XCTestCase {
 
         XCTAssertEqual(view.last?.quest?.completedCount, 3)
         XCTAssertEqual(view.last?.quest?.isAllDone, true)
+        let previousJourney = try XCTUnwrap(view.last?.dayJourney)
 
-        // Advance past midnight into the next local calendar day
-        currentNow = calendar.startOfDay(for: day).addingTimeInterval(24 * 3600 + 60)
+        let midnight = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)))
+        currentNow = midnight.addingTimeInterval(5 * 60)
+        presenter.refresh()
+        XCTAssertEqual(view.last?.quest?.items.map(\.isDone), [true, true, true])
+        XCTAssertEqual(view.last?.dayJourney?.dateLine, previousJourney.dateLine)
+        XCTAssertEqual(view.last?.dayJourney?.dailyXP, 55)
+
+        currentNow = try XCTUnwrap(calendar.date(bySettingHour: 4, minute: 0, second: 0, of: midnight))
         interactor.result = duePlan(due: 4, minutes: 2)
         presenter.refresh()
 
         XCTAssertEqual(view.last?.quest?.completedCount, 0, "All date-stamped quest completions must reset on the new day")
         XCTAssertEqual(view.last?.quest?.items.map(\.isDone), [false, false, false])
+        XCTAssertNotEqual(view.last?.dayJourney?.dateLine, previousJourney.dateLine)
+        XCTAssertEqual(view.last?.dayJourney?.dailyXP, 0)
+    }
+
+    func test_roundTwoDateLineAndEveningStampKeepTheReadRadarUntilFour() throws {
+        let previousRealm = RealmService.shared.realm
+        RealmService.shared.realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: UUID().uuidString, objectTypes: RealmService.storedTypes))
+        defer { RealmService.shared.realm = previousRealm }
+
+        let midnight = calendar.startOfDay(for: day)
+        var clock = midnight.addingTimeInterval(-2 * 3600)
+        let owner = "radar-boundary"
+        let progress = RealmLessonProgressStore()
+        let lessons = TodayLessonSlotProvider(store: progress, cache: SlugCacheStub())
+        let subject = LessonProgressSubject(slug: "l1", lessonId: "id-1", levelCode: "J5", sortOrder: 1, contentVersion: "v1", activityIds: ["a1"])
+        _ = try progress.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: subject, ownerKey: owner, at: clock)
+        _ = try progress.markCompleted(for: subject, ownerKey: owner, at: clock)
+        let stations = UserDefaultsDayJourneyStore(defaults: defaults)
+        stations.markCompleted(.windDown, ownerKey: owner, on: clock, calendar: calendar)
+
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: clock)
+        let radar = TodayRadarLoader(cache: cache, now: { clock }, calendar: { self.calendar }, language: { .vietnamese })
+        let view = QuestSpyView()
+        let presenter = TodayPresenter(
+            interactor: QuestFakeInteractor(plan: TodayPlan(kind: .noDeck)), wireframe: QuestFakeWireframe(),
+            ownerKey: { owner }, now: { clock }, lessons: lessons, radar: radar, questStore: store,
+            dayJourneyStore: stations, calendar: { self.calendar }
+        )
+        presenter.view = view
+        presenter.viewWillAppear()
+        let readSlug = try XCTUnwrap(radar.item?.slug)
+        presenter.openRadar()
+        let baseline = try XCTUnwrap(view.last?.dayJourney)
+        XCTAssertEqual(baseline.dailyXP, 45)
+        XCTAssertEqual(baseline.stations.first { $0.id == .evening }?.status, .done)
+
+        for minutes in [5, 239, 241] {
+            clock = midnight.addingTimeInterval(Double(minutes * 60))
+            presenter.refresh()
+            let journey = try XCTUnwrap(view.last?.dayJourney)
+            let previousDay = minutes < 240
+            XCTAssertEqual(journey.dateLine == baseline.dateLine, previousDay, "Minute \(minutes)")
+            XCTAssertEqual(stations.completedStations(ownerKey: owner, on: clock, calendar: calendar).contains(.windDown), previousDay)
+            XCTAssertEqual(lessons.completedToday(ownerKey: owner, now: clock, calendar: calendar), previousDay)
+            XCTAssertEqual(store.isRadarCompleted(slug: readSlug, ownerKey: owner, on: clock, calendar: calendar), previousDay)
+            XCTAssertEqual(radar.item?.slug == readSlug, previousDay, "Radar selection at minute \(minutes)")
+            XCTAssertEqual(journey.stations.first { $0.id == .evening }?.status == .done, previousDay, "Evening stamp at minute \(minutes)")
+            XCTAssertEqual(journey.dailyXP, previousDay ? 45 : 0, "XP at minute \(minutes)")
+        }
+    }
+
+    func test_openingRadarAfterMidnightCreditsOnlyTheActiveBusinessDay() throws {
+        let midnight = calendar.startOfDay(for: day)
+        var clock = midnight.addingTimeInterval(-2 * 3600)
+        let owner = "radar-open-after-midnight"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: clock)
+
+        let radar = TodayRadarLoader(cache: cache, now: { clock }, calendar: { self.calendar }, language: { .vietnamese })
+        let wireframe = QuestFakeWireframe()
+        let view = QuestSpyView()
+        let presenter = TodayPresenter(
+            interactor: QuestFakeInteractor(plan: TodayPlan(kind: .noDeck)), wireframe: wireframe,
+            ownerKey: { owner }, now: { clock }, radar: radar, questStore: store,
+            dayJourneyStore: UserDefaultsDayJourneyStore(defaults: defaults), calendar: { self.calendar }
+        )
+        presenter.view = view
+        presenter.viewWillAppear()
+        let previousDateLine = try XCTUnwrap(view.last?.dayJourney?.dateLine)
+        let previousSlug = try XCTUnwrap(radar.item?.slug)
+
+        func assertProgress(isRead: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
+            let journey = try XCTUnwrap(view.last?.dayJourney, file: file, line: line)
+            let quest = try XCTUnwrap(view.last?.quest, file: file, line: line)
+            XCTAssertEqual(journey.stations.first { $0.id == .evening }?.status == .done, isRead, file: file, line: line)
+            XCTAssertEqual(journey.completedCount, isRead ? 1 : 0, file: file, line: line)
+            XCTAssertEqual(journey.totalCount, 8, file: file, line: line)
+            XCTAssertEqual(journey.completionPercent, isRead ? 13 : 0, file: file, line: line)
+            XCTAssertEqual(journey.dailyXP, isRead ? 15 : 0, file: file, line: line)
+            XCTAssertEqual(quest.items.first { $0.action == .radar }?.isDone, isRead, file: file, line: line)
+            XCTAssertEqual(quest.progressFraction, isRead ? 1 : 0, file: file, line: line)
+        }
+
+        clock = midnight.addingTimeInterval(5 * 60)
+        presenter.refresh()
+        XCTAssertEqual(radar.item?.slug, previousSlug)
+        XCTAssertEqual(view.last?.dayJourney?.dateLine, previousDateLine)
+        try assertProgress(isRead: false)
+        presenter.openRadar()
+        XCTAssertEqual(wireframe.radarsOpened, 1)
+        XCTAssertTrue(store.isRadarCompleted(slug: previousSlug, ownerKey: owner, on: midnight.addingTimeInterval(-60), calendar: calendar))
+        try assertProgress(isRead: true)
+
+        clock = midnight.addingTimeInterval(239 * 60)
+        presenter.refresh()
+        XCTAssertEqual(radar.item?.slug, previousSlug)
+        XCTAssertEqual(view.last?.dayJourney?.dateLine, previousDateLine)
+        try assertProgress(isRead: true)
+
+        clock = midnight.addingTimeInterval(241 * 60)
+        presenter.refresh()
+        let newSlug = try XCTUnwrap(radar.item?.slug)
+        XCTAssertNotEqual(newSlug, previousSlug)
+        XCTAssertNotEqual(view.last?.dayJourney?.dateLine, previousDateLine)
+        try assertProgress(isRead: false)
+        presenter.openRadar()
+        XCTAssertEqual(wireframe.radarsOpened, 2)
+        XCTAssertTrue(store.isRadarCompleted(slug: newSlug, ownerKey: owner, on: clock, calendar: calendar))
+        XCTAssertFalse(store.isRadarCompleted(slug: previousSlug, ownerKey: owner, on: clock, calendar: calendar))
+        try assertProgress(isRead: true)
     }
 
     func test_questRowTitlesNeverClipVerticallyAtAccessibilityXXL() throws {

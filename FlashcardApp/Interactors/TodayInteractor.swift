@@ -16,10 +16,13 @@ protocol TodayInteractorInterface: AnyObject {
     func setBudgetMinutes(_ minutes: Int, ownerKey: String)
     /// Calendar day starts in the learner's current week (Monday–Sunday) that have real recorded study activity on this device.
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date>
+    /// Weakest skill inferred from recent real review attempts, or `nil` when not enough history exists.
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill?
 }
 
 extension TodayInteractorInterface {
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date> { [] }
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? { nil }
 }
 
 final class TodayInteractor: TodayInteractorInterface {
@@ -49,17 +52,16 @@ final class TodayInteractor: TodayInteractorInterface {
         // Schedules are derived from the saved attempts; make sure they exist before reading them (a store that came from a
         // version before schedules, or from another algorithm).
         try schedules.ensureSchedules(ownerKey: ownerKey)
-        // "Today" is the learner's local calendar day, not the last 24 hours.
-        let startOfDay = calendar.startOfDay(for: now)
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
+        let day = TodayBusinessDay.range(containing: now, calendar: calendar)
+        let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? day.lowerBound
+        let attempts = schedules.attempts(ownerKey: ownerKey, answeredSince: recent)
         return TodayPlanner.plan(decks: todayDecks,
                                  selectedDeckID: preferences.selectedDeckID(ownerKey: ownerKey),
                                  mode: studyPreferences.mode,
                                  schedules: schedules.schedules(ownerKey: ownerKey),
-                                 // Answers stamped later than today (a clock that was set forward) are not today's.
-                                 attemptsToday: schedules.attempts(ownerKey: ownerKey, answeredSince: startOfDay).filter { $0.answeredAt < endOfDay },
+                                 attemptsToday: attempts.filter { day.contains($0.answeredAt) && $0.answeredAt <= now },
                                  budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
-                                 now: now, dueBefore: endOfDay)
+                                 now: now, dueBefore: day.upperBound, recentAttempts: attempts)
     }
 
     func deckChoices() -> [TodayDeckChoice] {
@@ -94,6 +96,12 @@ final class TodayInteractor: TodayInteractorInterface {
             }
         }
         return days
+    }
+
+    func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? {
+        let since = calendar.date(byAdding: .day, value: -30, to: now) ?? now.addingTimeInterval(-30 * 86_400)
+        let recent = schedules.attempts(ownerKey: ownerKey, answeredSince: since).filter { $0.answeredAt <= now }
+        return LearnerWeakSkill.infer(from: recent)
     }
 
     private static func todayDeck(from entity: DeskEntity) -> TodayDeck {

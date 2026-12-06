@@ -53,10 +53,11 @@ final class CardStudyPresenterTests: XCTestCase {
         return entity
     }
 
-    private func start() {
+    private func start(onFirstSavedAttempt: (() -> Void)? = nil) {
         presenter = CardStudyPresenter(deckId: "deck", interactor: interactor, wireframe: wireframe, preferences: preferences,
                                        speech: speech, random: { $0.lowerBound }, examples: examples,
-                                       exampleStore: exampleStore ?? RealmCardExampleStore(), reviewHistory: history, ownerKey: { [unowned self] in owner })
+                                       exampleStore: exampleStore ?? RealmCardExampleStore(), reviewHistory: history, ownerKey: { [unowned self] in owner },
+                                       onFirstSavedAttempt: onFirstSavedAttempt)
         presenter.view = view
         presenter.viewWillAppear()
     }
@@ -367,6 +368,22 @@ final class CardStudyPresenterTests: XCTestCase {
         history.failuresRemaining = 1
         startQuiz()
         presenter.select(option: "B1")
+    }
+
+    func test_firstSaveSignalOnlyFiresWhenAnAttemptWasPersisted() {
+        history.failuresRemaining = 1
+        var notifications = 0
+        start(onFirstSavedAttempt: { notifications += 1 })
+        presenter.flip()
+        presenter.rate(.remembered)
+        XCTAssertEqual(notifications, 0)
+        presenter.retrySave()
+        XCTAssertEqual(notifications, 1)
+        presenter.next()
+        presenter.flip()
+        presenter.rate(.remembered)
+        XCTAssertEqual(history.saves.count, 2)
+        XCTAssertEqual(notifications, 1)
     }
 
     func test_aFailedSaveIsShownAsFailedAndIsNotCountedAsProgress() {

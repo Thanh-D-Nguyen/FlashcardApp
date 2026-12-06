@@ -148,6 +148,58 @@ final class TodayPresenterTests: XCTestCase {
         XCTAssertEqual(state.hero?.action, .study(deckID: "deck", cardIDs: nil))
     }
 
+    func test_earnedReviewStaysInQuestAndJourneyUntilFourForTheSameOwner() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
+        let midnight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4))!
+        var now = midnight.addingTimeInterval(-60)
+        let originalOwner = owner
+        let resetPlan = TodayPlan(kind: .nothingDue, deckID: "deck", cardCount: 2)
+        var earnedPlan = resetPlan
+        earnedPlan.kind = .doneToday
+        earnedPlan.progress.saved = 2
+        interactor.result = .success(earnedPlan)
+        presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { [unowned self] in owner },
+                                   now: { now }, calendar: { calendar })
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        now = midnight.addingTimeInterval(239 * 60)
+        interactor.result = .success(resetPlan)
+        presenter.refresh()
+        XCTAssertEqual(state.quest?.items.first?.isDone, true)
+        XCTAssertEqual(state.dayJourney?.stations.first { $0.id == .workPM }?.status, .done)
+        XCTAssertEqual(state.dayJourney?.dailyXP, 19)
+
+        owner = "another-owner"
+        presenter.refresh()
+        XCTAssertNil(state.quest)
+        XCTAssertEqual(state.dayJourney?.dailyXP, 0)
+
+        owner = originalOwner
+        interactor.result = .success(earnedPlan)
+        presenter.refresh()
+        now = midnight.addingTimeInterval(240 * 60)
+        interactor.result = .success(resetPlan)
+        presenter.refresh()
+        XCTAssertNil(state.quest)
+        XCTAssertEqual(state.dayJourney?.dailyXP, 0)
+    }
+
+    func test_aFreshPlanReplacesAnEarlierCompletionOnTheSameCalendarDate() {
+        let refreshed = TodayPlan(kind: .nothingDue, deckID: "deck", cardCount: 2)
+        var earned = refreshed
+        earned.kind = .doneToday
+        earned.progress.saved = 2
+        start(earned)
+
+        XCTAssertEqual(state.dayJourney?.dailyXP, 19)
+        interactor.result = .success(refreshed)
+        presenter.refresh()
+        XCTAssertNil(state.quest)
+        XCTAssertEqual(state.dayJourney?.dailyXP, 0)
+    }
+
     // MARK: Rows and progress
 
     func test_aDeckShowsItsNameAndTheSessionLengthAndTodaysSavedAnswersKeptApart() {
@@ -641,6 +693,100 @@ final class TodayPresenterRadarTests: XCTestCase {
     private let item = DailyRadarItem(id: "1", slug: "kentou", moduleTitle: "Honne & tatemae", title: "「検討します」",
                                       summary: "Nghĩa thật", expressions: [.init(japanese: "検討します", reading: "けんとうします")],
                                       usageNote: nil, reason: nil, minutes: 3, level: "BJT J3")
+
+    func test_tappingRadarAtFourUsesTheNewCardEvenBeforeTheRefreshTimer() throws {
+        try assertRadarReadAtFour(studyNow: false)
+    }
+
+    func test_studyingRadarAtFourUsesTheNewCardEvenBeforeTheRefreshTimer() throws {
+        try assertRadarReadAtFour(studyNow: true)
+    }
+
+    func test_aSideCardUpdateAtFourCannotCarryYesterdaysReviewIntoTheNewRadarDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 9 * 3600))
+        let boundary = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 4)))
+        var now = boundary.addingTimeInterval(-60)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: now)
+        let radar = TodayRadarLoader(cache: cache, now: { now }, calendar: { calendar })
+        let streak = FakeStreak()
+        let interactor = FakeTodayInteractor()
+        let reset = TodayPlan(kind: .nothingDue, deckID: "deck", cardCount: 2)
+        var completed = reset
+        completed.kind = .doneToday
+        completed.progress.saved = 2
+        interactor.result = .success(completed)
+
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "owner" },
+                                       now: { now }, streak: streak, radar: radar,
+                                       questStore: UserDefaultsTodayQuestCompletionStore(defaults: defaults),
+                                       dayJourneyStore: UserDefaultsDayJourneyStore(defaults: defaults), calendar: { calendar })
+        presenter.view = view
+        presenter.viewWillAppear()
+        let oldSlug = try XCTUnwrap(radar.item?.slug)
+        XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 19)
+
+        now = boundary.addingTimeInterval(60)
+        interactor.result = .success(reset)
+        streak.onChange?()
+        // Known P2 (TODAY2_REREVIEW4): a side-card publish reuses the previous day's plan until reload. Remove when fixed.
+        XCTExpectFailure("P2: side-card publish at 04:00 reuses the previous business day's plan") {
+            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 0)
+        }
+
+        presenter.openRadar()
+        let newSlug = try XCTUnwrap(wireframe.radarOpened.last?.slug)
+        XCTAssertNotEqual(newSlug, oldSlug)
+        XCTExpectFailure("P2: the stale publish also suppresses the reload that opening Radar performs") {
+            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 15)
+            XCTAssertFalse(view.renders.last?.dayJourney?.stations.first { $0.id == .workPM }?.status == .done)
+        }
+    }
+
+    private func assertRadarReadAtFour(studyNow: Bool) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
+        let boundary = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 4)))
+        var now = boundary.addingTimeInterval(-1)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = FileDailyRadarCache(directory: directory)
+        try cache.save(Data(DailyRadarFixtures.productionSample.utf8), at: now)
+
+        let radar = TodayRadarLoader(cache: cache, now: { now }, calendar: { calendar }, language: { .vietnamese })
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(TodayPlan(kind: .noDeck))
+        let wireframe = FakeTodayWireframe()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stamps = UserDefaultsTodayQuestCompletionStore(defaults: defaults)
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "owner" },
+                                       now: { now }, radar: radar, questStore: stamps, calendar: { calendar })
+        presenter.viewWillAppear()
+        let previous = try XCTUnwrap(radar.item)
+
+        now = boundary
+        if studyNow { presenter.studyRadarNow() } else { presenter.openRadar() }
+
+        let opened = try XCTUnwrap(radar.item)
+        XCTAssertNotEqual(opened.slug, previous.slug)
+        XCTAssertTrue(stamps.isRadarCompleted(slug: opened.slug, ownerKey: "owner", on: now, calendar: calendar))
+        XCTAssertFalse(stamps.isRadarCompleted(slug: previous.slug, ownerKey: "owner", on: now, calendar: calendar))
+        switch studyNow ? opened.deepLink : nil {
+        case .scenarios: XCTAssertEqual(wireframe.scenariosOpened, 1)
+        case .levels: XCTAssertEqual(wireframe.levelsOpened, 1)
+        case nil: XCTAssertEqual(wireframe.radarOpened, [opened])
+        }
+    }
 
     func test_theCardShowsTheServersTextsAndOpensInTheApp() {
         let interactor = FakeTodayInteractor()

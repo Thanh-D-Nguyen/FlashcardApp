@@ -4,6 +4,7 @@ import UIKit
 /// usage note, and a Study now deep-link button when the card maps to an existing screen.
 final class DailyRadarCardViewController: BaseViewController {
     private let item: DailyRadarItem
+    private let visual: (scene: LifeScene, topic: LifeTopic)
     private let speech: SpeechServiceInterface
     private let wordSaver: LessonWordSaverInterface
     private let onDeepLink: ((DailyRadarDeepLink) -> Void)?
@@ -13,11 +14,12 @@ final class DailyRadarCardViewController: BaseViewController {
     private var expressionActionRows: [(row: UIStackView, listen: UIButton, save: UIButton)] = []
     private var studyNowButton: UIButton?
 
-    init(item: DailyRadarItem,
+    init(item: DailyRadarItem, date: Date = Date(), calendar: Calendar = .autoupdatingCurrent,
          speech: SpeechServiceInterface = SystemSpeechService.shared,
          wordSaver: LessonWordSaverInterface = LessonWordSaver(),
          onDeepLink: ((DailyRadarDeepLink) -> Void)? = nil) {
         self.item = item
+        self.visual = item.visualScene(on: date, calendar: calendar)
         self.speech = speech
         self.wordSaver = wordSaver
         self.onDeepLink = onDeepLink
@@ -71,7 +73,6 @@ final class DailyRadarCardViewController: BaseViewController {
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Design.Spacing.gutter)
         ])
 
-        let visual = item.visualScene()
         let sceneBanner = LifeSceneView()
         sceneBanner.configure(scene: visual.scene, topic: visual.topic)
         sceneBanner.layer.cornerRadius = Design.Radius.card

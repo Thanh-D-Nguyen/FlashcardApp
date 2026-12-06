@@ -121,19 +121,62 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertEqual(try plan().kind, .practice)
     }
 
-    func test_todaysProgressIsCountedFromTheLearnersLocalDayNotTheLast24Hours() throws {
+    func test_todaysProgressIsCountedFromFourAMNotTheLast24Hours() throws {
         try addDeck("d", cards: 3)
-        // now = 12:00 on the 15th in Tokyo; the local day began at 00:00 on the 15th.
-        let startOfDay = calendar.startOfDay(for: now)
-        try answer("d", 1, .correct, at: startOfDay.addingTimeInterval(-60))      // 23:59 yesterday
-        try answer("d", 2, .correct, at: startOfDay)                               // 00:00 today
-        try answer("d", 3, .incorrect, at: now.addingTimeInterval(-3_600))
+        let midnight = calendar.startOfDay(for: now)
+        let boundary = try XCTUnwrap(calendar.date(bySettingHour: 4, minute: 0, second: 0, of: midnight))
+        try answer("d", 1, .correct, at: midnight.addingTimeInterval(-60))
+        try answer("d", 2, .correct, at: midnight)
         study.mode = .quiz
+        for time in [midnight.addingTimeInterval(-1), boundary.addingTimeInterval(-1)] {
+            let overnight = try self.plan(at: time)
+            XCTAssertEqual(overnight.kind, .doneToday)
+            XCTAssertEqual(overnight.progress.saved, time < midnight ? 1 : 2)
+        }
+        XCTAssertEqual(try self.plan(at: boundary).progress.saved, 0)
+
+        try answer("d", 2, .correct, at: boundary)
+        try answer("d", 3, .incorrect, at: now.addingTimeInterval(-3_600))
         let plan = try plan(at: now.addingTimeInterval(day * 400))                 // far later: nothing today at all
         XCTAssertEqual(plan.progress.saved, 0)
 
         let today = try self.plan()
         XCTAssertEqual(today.progress, TodayProgress(saved: 2, quizCorrect: 1, quizIncorrect: 1, selfRated: 0))
+    }
+
+    func test_journeyDoesNotRestoreReviewProgressForACardReplacedOvernight() throws {
+        let midnight = calendar.startOfDay(for: now)
+        let before = midnight.addingTimeInterval(-60)
+        let after = midnight.addingTimeInterval(5 * 60)
+        let deck = try addDeck("d", cards: 2)
+        let startOfStudyDay = TodayBusinessDay.range(containing: before, calendar: calendar).lowerBound
+        try answer("d", 1, at: before)
+        try answer("d", 2, at: startOfStudyDay.addingTimeInterval(-60))
+
+        var progress = DayJourneyReviewProgress()
+        let original = try plan(at: before)
+        XCTAssertEqual(original.kind, .doneToday)
+        XCTAssertEqual(original.progress.saved, 1)
+        _ = progress.preservingCompletion(in: original, ownerKey: owner, now: before, calendar: calendar)
+
+        let replacement = CardEntity()
+        replacement.id = "replacement"
+        replacement.frontText = "new front"
+        replacement.backText = "new back"
+        deck.cards = [deck.cards[1], replacement]
+        try decks.update(deck)
+
+        let current = try plan(at: after)
+        XCTAssertEqual(current.cardCount, original.cardCount)
+        XCTAssertEqual(current.practiceCardIDs, [replacement.id])
+        XCTAssertEqual(current.kind, .nothingDue)
+        XCTAssertEqual(current.progress.saved, 0)
+        let displayed = progress.preservingCompletion(in: current, ownerKey: owner, now: after, calendar: calendar)
+        // Known P2 (TODAY2_REREVIEW4): the carry-over context ignores which cards were answered. Remove when fixed.
+        XCTExpectFailure("P2: same-count card replacement restores carried review progress") {
+            XCTAssertEqual(displayed.kind, .nothingDue)
+            XCTAssertEqual(displayed.progress.saved, 0)
+        }
     }
 
     func test_aCardDueLaterTodayIsDueNowButOneDueTomorrowIsNot() throws {

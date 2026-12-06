@@ -54,11 +54,10 @@ final class TodayLessonSlotProvider: TodayLessonSlotProviding {
     }
 
     func completedToday(ownerKey: String, now: Date, calendar: Calendar) -> Bool {
-        let start = calendar.startOfDay(for: now)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        let day = TodayBusinessDay.range(containing: now, calendar: calendar)
         return store.allProgress(ownerKey: ownerKey).contains { lesson in
             guard let done = lesson.completedAt else { return false }
-            return done >= start && done < end
+            return day.contains(done) && done <= now
         }
     }
 

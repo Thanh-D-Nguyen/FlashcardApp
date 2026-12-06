@@ -1531,32 +1531,42 @@ final class FlashcardAppUITests: XCTestCase {
                           "The backend already provides a life feed: no example cards to check.")
     }
 
-    /// Today leads with the life hub: at the default text size its first card is above the tab bar without scrolling, and the deck
-    /// being studied comes below it (the learner scrolls for that).
-    func testTodayLeadsWithTheLifeHubAndItsFirstCardIsVisibleWithoutScrolling() throws {
+    func testDayJourneyLeadsWithTheStationActionAndKeepsLifeAndDeckControlsReachable() {
         let app = makeApp()
-        // Sample decks, so that Today has a deck being studied (the block this layout is about).
-        app.launchArguments += ["-SeedCardsFixture"]
+        app.launchArguments += ["-SeedCardsFixture", "-DayJourneyTime", "14:30", "-DayJourneyDate", "2026-12-03"]
         app.launch()
-        XCTAssertTrue(app.buttons["today_primary"].waitForExistence(timeout: 40), "Today is the first screen")
-        XCTAssertTrue(app.otherElements["today_life_hub"].waitForExistence(timeout: 40), "The life hub is on Today")
-        // Several sample decks: Today asks for one first. Choose the first; the deck then is the hero's block.
+        let stationAction = app.buttons["today_station_cta"]
+        XCTAssertTrue(stationAction.waitForExistence(timeout: 30))
+        XCTAssertTrue(stationAction.isHittable, "The current station action is reachable on the first screen")
+        XCTAssertFalse(app.buttons["today_station_mark_done"].exists)
+
+        let hub = app.otherElements["today_life_hub"]
+        XCTAssertTrue(hub.waitForExistence(timeout: 15))
         let primary = app.buttons["today_primary"]
-        if primary.label.contains("Chọn bộ thẻ") {
-            primary.tap()
-            let choice = app.sheets.buttons.element(boundBy: 0)
-            XCTAssertTrue(choice.waitForExistence(timeout: 5), "The deck chooser lists the sample decks")
-            choice.tap()
-        }
-        XCTAssertTrue(app.buttons["today_deck_row"].waitForExistence(timeout: 10), "The deck being studied is on Today")
-        let tabBarTop = app.tabBars.firstMatch.frame.minY
-        let hub = app.otherElements["today_life_hub"].frame
-        let deck = app.buttons["today_deck_row"].frame
-        let firstCard = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'life_card_'")).firstMatch.frame
-        let report = "tab bar top \(tabBarTop), hub \(hub), deck \(deck), first card \(firstCard)"
-        XCTAssertLessThan(hub.minY, deck.minY, "The life hub comes before the deck being studied. \(report)")
-        XCTAssertLessThanOrEqual(firstCard.maxY, tabBarTop, "The first life card is above the tab bar without scrolling. \(report)")
-        attachScreenshot(app, name: "today-hub-first")
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        XCTAssertLessThan(stationAction.frame.minY, hub.frame.minY)
+        XCTAssertLessThan(hub.frame.minY, primary.frame.minY, "Deck controls follow the life hub")
+        attachScreenshot(app, name: "today-day-journey")
+    }
+
+    func testDayJourneyShowsWeekdayHolidayAndDoesNotStampForOpeningAPhraseLesson() {
+        let app = makeApp()
+        app.launchArguments += ["-DayJourneyTime", "12:30", "-DayJourneyDate", "2026-11-03"]
+        app.launch()
+        let badge = app.staticTexts["today_holiday_badge"]
+        XCTAssertTrue(badge.waitForExistence(timeout: 30))
+        XCTAssertEqual(badge.label, "文化の日")
+
+        let cta = app.buttons["today_station_cta"]
+        XCTAssertTrue(cta.isHittable)
+        let lunch = app.buttons["today_station_lunch"]
+        let stateBefore = lunch.value as? String
+        cta.tap()
+        XCTAssertTrue(app.staticTexts["life_story_title"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(cta.waitForExistence(timeout: 10))
+        XCTAssertEqual(lunch.value as? String, stateBefore)
+        attachScreenshot(app, name: "today-holiday")
     }
 
     func testAnExampleLessonRunsFromTodayAndItsWordsAreSavedOnceOnly() throws {

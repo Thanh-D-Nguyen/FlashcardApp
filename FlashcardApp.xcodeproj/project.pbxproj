@@ -71,6 +71,9 @@
 		E1A261126000000000000004 /* TodayQuestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000003 /* TodayQuestView.swift */; };
 		E1A26112600000000000000A /* TodayRadarCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000009 /* TodayRadarCardView.swift */; };
 		E1A26112600000000000000C /* TodayResumeCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000B /* TodayResumeCardView.swift */; };
+		E1A26112600000000000000E /* TodayDayJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000D /* TodayDayJourney.swift */; };
+		E1A261126000000000000010 /* TodayDayJourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000F /* TodayDayJourneyView.swift */; };
+		E1A261126000000000000012 /* TodayDayJourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000011 /* TodayDayJourneyTests.swift */; };
 		E1A261126000000000000002 /* TodayQuest.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000001 /* TodayQuest.swift */; };
 		108606380C5B1A7FE42EF73F /* TodayRadar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B088AC8047B4BFA9DDE9A2B9 /* TodayRadar.swift */; };
 		1DE7FCD7E8DC628822638F35 /* TodayStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACEACDBB1320B3147865A6F8 /* TodayStreak.swift */; };
@@ -880,6 +883,9 @@
 		E1A261126000000000000003 /* TodayQuestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayQuestView.swift; sourceTree = "<group>"; };
 		E1A261126000000000000009 /* TodayRadarCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayRadarCardView.swift; sourceTree = "<group>"; };
 		E1A26112600000000000000B /* TodayResumeCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayResumeCardView.swift; sourceTree = "<group>"; };
+		E1A26112600000000000000D /* TodayDayJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourney.swift; sourceTree = "<group>"; };
+		E1A26112600000000000000F /* TodayDayJourneyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourneyView.swift; sourceTree = "<group>"; };
+		E1A261126000000000000011 /* TodayDayJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourneyTests.swift; sourceTree = "<group>"; };
 		E1A261126000000000000001 /* TodayQuest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayQuest.swift; sourceTree = "<group>"; };
 		B088AC8047B4BFA9DDE9A2B9 /* TodayRadar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayRadar.swift; sourceTree = "<group>"; };
 		ACEACDBB1320B3147865A6F8 /* TodayStreak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayStreak.swift; sourceTree = "<group>"; };
@@ -1042,6 +1048,8 @@
 				E1A261126000000000000003 /* TodayQuestView.swift */,
 				E1A261126000000000000009 /* TodayRadarCardView.swift */,
 				E1A26112600000000000000B /* TodayResumeCardView.swift */,
+				E1A26112600000000000000D /* TodayDayJourney.swift */,
+				E1A26112600000000000000F /* TodayDayJourneyView.swift */,
 				FB8030FB904C4B0DAFA10DCD /* TodayWireframe.swift */,
 			);
 			path = Today;
@@ -1284,6 +1292,7 @@
 				3013332AF3A84AF1A334EC97 /* TodayPresenterTests.swift */,
 				E1A261126000000000000005 /* TodayQuestTests.swift */,
 				E1A261126000000000000007 /* TodayStreakStripTests.swift */,
+				E1A261126000000000000011 /* TodayDayJourneyTests.swift */,
 				50EFE07F713C11937D77FC33 /* TodayLifeCardTests.swift */,
 				89FA48EF5D63147D0CB215D3 /* LifeLessonPresenterTests.swift */,
 				0CE869BFC0B47685F93E484B /* LifeLessonInteractorTests.swift */,
@@ -2409,6 +2418,8 @@
 				E1A261126000000000000004 /* TodayQuestView.swift in Sources */,
 				E1A26112600000000000000A /* TodayRadarCardView.swift in Sources */,
 				E1A26112600000000000000C /* TodayResumeCardView.swift in Sources */,
+				E1A26112600000000000000E /* TodayDayJourney.swift in Sources */,
+				E1A261126000000000000010 /* TodayDayJourneyView.swift in Sources */,
 				82AB31DD4A9E08CD1177E116 /* CardStudyWireframe.swift in Sources */,
 				F99A9EA3D03845858A9754B3 /* TodayWireframe.swift in Sources */,
 				E9CE2A4F18C297D0D9817B1E /* CardStudyViewController.swift in Sources */,
@@ -2594,6 +2605,7 @@
 				43A5E88DAED44EB6B50458E6 /* TodayPresenterTests.swift in Sources */,
 				E1A261126000000000000006 /* TodayQuestTests.swift in Sources */,
 				E1A261126000000000000008 /* TodayStreakStripTests.swift in Sources */,
+				E1A261126000000000000012 /* TodayDayJourneyTests.swift in Sources */,
 				CF7FD29A1A4960144F0DAB59 /* TodayLifeCardTests.swift in Sources */,
 				BC0DC8D74F4731D6344B3D0A /* LifeLessonPresenterTests.swift in Sources */,
 				12E04490B4F4D648D44066FD /* LifeLessonInteractorTests.swift in Sources */,
