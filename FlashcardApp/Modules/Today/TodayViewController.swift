@@ -1,30 +1,16 @@
 import UIKit
 
-/// Today: the day and what was saved in it, then the life hub as the banner to learn from, then the deck being studied with its session
-/// length (the learner scrolls for it), and the levels at the end. Native large title and tab bar; the hero is content, never glass.
+/// Today: one focused hero with real FSRS due count and a single primary CTA, one unified daily metric
+/// (daily goal ring + real account streak), a slim Day Journey rail, and the bottom ad banner.
 final class TodayViewController: BaseViewController, TodayViewInterface {
     var presenter: TodayPresenterInterface!
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
-    private let dayHeroView = TodayDayHeroView()
-    private let dayLineView = TodayDayLineView()
-    private let stationActionCard = TodayStationActionCardView()
-    private let dayFooterView = TodayDayFooterView()
-    private let dateHeader = TodayDateHeaderView()
-    private let resumeCard = TodayResumeCardView()
-    private let questView = TodayQuestCardView()
-    private let progressGroup = UIStackView()
-    private let progressTitle = UILabel()
-    private let progressDetail = UILabel()
-    private let deckControls = TodayDeckControlsView()
+    private let focusHeroView = TodayFocusHeroView()
+    private let dailyGoalView = TodayDailyGoalView()
+    private let dayLineView = TodayDayLineView(style: .slim)
     private let failureView = TodayFailureView()
-    private let hubView = TodayLifeHubView()
-    private let scenarioBanner = TodayScenarioBannerView()
-    private let levelsRow = TodayRowView()
-    private let lessonSlot = TodayLessonSlotView()
-    private let streakView = TodayStreakView()
-    private let radarCard = TodayRadarCardView()
     private let toast = NoticeToastView()
     private var refreshObservers: [NSObjectProtocol] = []
     private var businessDayTimer: Timer?
@@ -101,37 +87,14 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         scrollView.addSubview(stack)
         view.addSubview(scrollView)
 
-        // The title says "today" itself ("Hôm nay …"), so the block needs no separate heading.
-        progressGroup.axis = .vertical
-        progressGroup.spacing = Design.Spacing.xs
-        progressTitle.apply(.meaning)
-        progressTitle.accessibilityIdentifier = "today_progress"
-        progressDetail.apply(.metadata)
-        [progressTitle, progressDetail].forEach(progressGroup.addArrangedSubview)
-
-        levelsRow.configure(title: NSLocalizedString("Study by level", comment: "Row that opens the JLPT levels"), value: nil)
-        levelsRow.accessibilityIdentifier = "today_levels_row"
-
-        dayHeroView.isHidden = true
+        focusHeroView.isHidden = true
+        dailyGoalView.isHidden = true
         dayLineView.isHidden = true
-        stationActionCard.isHidden = true
-        dayFooterView.isHidden = true
-        dateHeader.isHidden = true
-        resumeCard.isHidden = true
-        questView.isHidden = true
-        hubView.isHidden = true
-        hubView.accessibilityIdentifier = "today_life_hub"
-        [dayHeroView, dayLineView, stationActionCard, failureView, dateHeader, resumeCard, streakView, questView, radarCard, hubView, deckControls, progressGroup, scenarioBanner, lessonSlot, levelsRow, dayFooterView].forEach(stack.addArrangedSubview)
-        stack.setCustomSpacing(Design.Spacing.m, after: dayHeroView)
-        stack.setCustomSpacing(Design.Spacing.m, after: dayLineView)
-        stack.setCustomSpacing(Design.Spacing.l, after: stationActionCard)
-        stack.setCustomSpacing(Design.Spacing.m, after: streakView)
-        stack.setCustomSpacing(Design.Spacing.m, after: resumeCard)
-        stack.setCustomSpacing(Design.Spacing.m, after: questView)
-        stack.setCustomSpacing(Design.Spacing.m, after: progressGroup)
-        streakView.isHidden = true
-        stack.setCustomSpacing(Design.Spacing.m, after: hubView)
-        stack.setCustomSpacing(Design.Spacing.l, after: scenarioBanner)
+        failureView.isHidden = true
+
+        [focusHeroView, failureView, dailyGoalView, dayLineView].forEach(stack.addArrangedSubview)
+        stack.setCustomSpacing(Design.Spacing.l, after: focusHeroView)
+        stack.setCustomSpacing(Design.Spacing.l, after: dayLineView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -148,28 +111,15 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         adBanner = banner
         stack.addArrangedSubview(banner)
 
-        dayHeroView.onSelectLevel = { [weak self] level in self?.presenter.selectOnboardingLevel(level) }
-        dayLineView.onSelectStation = { [weak self] id in self?.presenter.selectDayStation(id) }
-        stationActionCard.onStart = { [weak self] id in self?.presenter.startDayStation(id) }
-        resumeCard.addAction(UIAction { [weak self] _ in self?.presenter.openResume() }, for: .touchUpInside)
-        questView.onSelectItem = { [weak self] action in self?.presenter.openQuestItem(action) }
-        deckControls.onPrimary = { [weak self] in self?.presenter.primaryAction() }
-        deckControls.onChangeDeck = { [weak self] in self?.presenter.changeDeck() }
-        deckControls.onChangeBudget = { [weak self] in self?.presenter.changeBudget() }
+        focusHeroView.onPrimary = { [weak self] in self?.presenter.focusPrimaryAction() }
+        focusHeroView.onSecondary = { [weak self] in self?.presenter.focusSecondaryAction() }
+        focusHeroView.onChangeDeck = { [weak self] in self?.presenter.changeDeck() }
+        dailyGoalView.onChangeBudget = { [weak self] in self?.presenter.changeBudget() }
+        dayLineView.onSelectStation = { [weak self] id in
+            self?.presenter.selectDayStation(id)
+            self?.presenter.startDayStation(id)
+        }
         failureView.onRetry = { [weak self] in self?.presenter.retry() }
-        hubView.onCardAction = { [weak self] id in self?.presenter.openLifeCard(id: id) }
-        hubView.onCardSpeak = { [weak self] id in self?.presenter.speakLifeCard(id: id) }
-        hubView.onCardSaveToDeck = { [weak self] id in self?.presenter.saveLifeCardToDeck(id: id) }
-        hubView.onChangeCity = { [weak self] in self?.presenter.changeLifeCity() }
-        scenarioBanner.addAction(UIAction { [weak self] _ in self?.presenter.openScenarios() }, for: .touchUpInside)
-        levelsRow.addAction(UIAction { [weak self] _ in self?.presenter.openLevels() }, for: .touchUpInside)
-        lessonSlot.isHidden = true
-        lessonSlot.addAction(UIAction { [weak self] _ in self?.presenter.openLessonSlot() }, for: .touchUpInside)
-        radarCard.isHidden = true
-        radarCard.onOpenCard = { [weak self] in self?.presenter.openRadar() }
-        radarCard.onSpeak = { [weak self] in self?.presenter.speakRadar() }
-        radarCard.onSaveToDeck = { [weak self] in self?.presenter.saveRadarToDeck() }
-        radarCard.onStudyNow = { [weak self] in self?.presenter.studyRadarNow() }
     }
 
     // MARK: TodayViewInterface
@@ -181,66 +131,34 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         defer { lastRenderedState = state }
 
         if previous == nil || previous?.phase != state.phase || previous?.failureTitle != state.failureTitle
-            || previous?.failureMessage != state.failureMessage || previous?.hero != state.hero || previous?.rows != state.rows {
+            || previous?.failureMessage != state.failureMessage || previous?.focusHero != state.focusHero {
             switch state.phase {
             case .failed:
-                deckControls.isHidden = true
+                focusHeroView.isHidden = true
                 failureView.isHidden = false
                 failureView.configure(title: state.failureTitle ?? "", message: state.failureMessage ?? "")
             case .loaded:
                 failureView.isHidden = true
-                deckControls.isHidden = state.hero == nil
-                if let hero = state.hero { deckControls.configure(hero, rows: state.rows) }
+                focusHeroView.isHidden = state.focusHero == nil
+                if let focusHero = state.focusHero {
+                    focusHeroView.configure(focusHero)
+                }
             }
         }
-        if previous == nil || previous?.lessonCard != state.lessonCard {
-            lessonSlot.isHidden = state.lessonCard == nil
-            if let card = state.lessonCard { lessonSlot.configure(card) }
-        }
-        if previous == nil || previous?.radar != state.radar {
-            radarCard.isHidden = state.radar == nil
-            if let radar = state.radar { radarCard.configure(radar) }
-        }
-        if previous == nil || previous?.streak != state.streak {
-            streakView.isHidden = state.streak == nil
-            if let streak = state.streak { streakView.configure(streak) }
-        }
-        if previous == nil || previous?.resumeCard != state.resumeCard {
-            resumeCard.isHidden = state.resumeCard == nil
-            if let resume = state.resumeCard { resumeCard.configure(resume) }
-        }
-        if previous == nil || previous?.quest != state.quest {
-            questView.isHidden = state.quest == nil
-            if let quest = state.quest { questView.configure(quest) }
-        }
-        if previous == nil || previous?.progress != state.progress {
-            progressGroup.isHidden = state.progress == nil
-            if let progress = state.progress {
-                progressTitle.text = progress.title
-                progressDetail.text = progress.detail
-                progressDetail.isHidden = progress.detail == nil
+
+        if previous == nil || previous?.phase != state.phase || previous?.dailyGoal != state.dailyGoal {
+            let showGoal = state.phase == .loaded && state.dailyGoal != nil
+            dailyGoalView.isHidden = !showGoal
+            if let goal = state.dailyGoal, state.phase == .loaded {
+                dailyGoalView.configure(goal, animated: previous != nil)
             }
         }
-        let hasJourney = state.dayJourney != nil
+
         if previous == nil || previous?.dayJourney != state.dayJourney {
-            dayHeroView.isHidden = !hasJourney
+            let hasJourney = state.dayJourney != nil
             dayLineView.isHidden = !hasJourney
-            stationActionCard.isHidden = !hasJourney
-            dayFooterView.isHidden = !hasJourney
             if let journey = state.dayJourney {
-                dayHeroView.configure(journey)
                 dayLineView.configure(journey)
-                stationActionCard.configure(journey.focusedStation)
-                dayFooterView.configure(journey)
-            }
-        }
-        let hadJourney = previous?.dayJourney != nil
-        if previous == nil || previous?.life != state.life || hadJourney != hasJourney {
-            dateHeader.isHidden = hasJourney || state.life == nil
-            hubView.isHidden = state.life == nil
-            if let life = state.life {
-                dateHeader.configure(life.header, monthNumber: life.header.month)
-                hubView.configure(life)
             }
         }
     }
@@ -250,7 +168,450 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     }
 }
 
-/// Compact deck controls below the daily content. The title changes the deck and the chip changes the session length.
+/// Focused hero block at the top of Today: real due card count + time estimate + one large primary CTA.
+final class TodayFocusHeroView: UIView {
+    var onPrimary: (() -> Void)?
+    var onSecondary: (() -> Void)?
+    var onChangeDeck: (() -> Void)?
+
+    private let eyebrowIcon = UIImageView()
+    private let eyebrowLabel = UILabel()
+    private let headerSpacer = UIView()
+    private let deckButton = UIButton(type: .system)
+    private let headerRow = UIStackView()
+    private let headlineLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let primaryButton = UIButton(type: .system)
+    private let secondaryButton = UIButton(type: .system)
+
+    private var currentHero: TodayFocusHero?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Design.Color.hero
+        layer.cornerRadius = Design.Radius.panel
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+        accessibilityIdentifier = "today_focus_hero"
+
+        eyebrowIcon.tintColor = Design.Color.onHero
+        eyebrowIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption1)
+        eyebrowIcon.setContentHuggingPriority(.required, for: .horizontal)
+        eyebrowIcon.isHidden = true
+
+        eyebrowLabel.apply(.eyebrow)
+        eyebrowLabel.textColor = Design.Color.onHeroSecondary
+        eyebrowLabel.numberOfLines = 1
+        eyebrowLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        let eyebrowStack = UIStackView(arrangedSubviews: [eyebrowIcon, eyebrowLabel])
+        eyebrowStack.alignment = .center
+        eyebrowStack.spacing = Design.Spacing.xs
+
+        headerSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        deckButton.accessibilityIdentifier = "today_deck_row"
+        deckButton.addAction(UIAction { [weak self] _ in self?.onChangeDeck?() }, for: .primaryActionTriggered)
+        deckButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        deckButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        deckButton.isHidden = true
+
+        headerRow.spacing = Design.Spacing.s
+        [eyebrowStack, headerSpacer, deckButton].forEach(headerRow.addArrangedSubview)
+
+        headlineLabel.font = Design.TextRole.weighted(.title1, weight: .bold)
+        headlineLabel.textColor = Design.Color.onHero
+        headlineLabel.numberOfLines = 0
+        headlineLabel.adjustsFontForContentSizeCategory = true
+        headlineLabel.accessibilityTraits = .header
+        headlineLabel.accessibilityIdentifier = "today_focus_headline"
+
+        subtitleLabel.apply(.reading)
+        subtitleLabel.textColor = Design.Color.onHeroSecondary
+        subtitleLabel.numberOfLines = 0
+        subtitleLabel.accessibilityIdentifier = "today_focus_subtitle"
+
+        primaryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
+        primaryButton.accessibilityIdentifier = "today_primary"
+        primaryButton.addAction(UIAction { [weak self] _ in self?.onPrimary?() }, for: .primaryActionTriggered)
+
+        secondaryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        secondaryButton.accessibilityIdentifier = "today_secondary"
+        secondaryButton.addAction(UIAction { [weak self] _ in self?.onSecondary?() }, for: .primaryActionTriggered)
+        secondaryButton.isHidden = true
+
+        let content = UIStackView(arrangedSubviews: [headerRow, headlineLabel, subtitleLabel, primaryButton, secondaryButton])
+        content.axis = .vertical
+        content.spacing = Design.Spacing.s
+        content.setCustomSpacing(Design.Spacing.m, after: subtitleLabel)
+        content.setCustomSpacing(Design.Spacing.xs, after: primaryButton)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.l),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.l),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
+        ])
+
+        applyContrast()
+        updateLayoutForContentSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitAccessibilityContrast.self, UITraitUserInterfaceStyle.self]) { (view: TodayFocusHeroView, _) in
+            view.applyContrast()
+            view.updateLayoutForContentSize()
+            if let hero = view.currentHero { view.applyButtons(hero) }
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func applyContrast() {
+        let highContrast = traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+        layer.borderWidth = highContrast ? 1.5 : 0
+        layer.borderColor = highContrast ? Design.Color.onHero.withAlphaComponent(0.6).cgColor : nil
+    }
+
+    private func updateLayoutForContentSize() {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        headerRow.axis = isAX ? .vertical : .horizontal
+        headerRow.alignment = isAX ? .leading : .center
+        headerSpacer.isHidden = isAX
+    }
+
+    func configure(_ hero: TodayFocusHero) {
+        currentHero = hero
+        eyebrowLabel.text = hero.eyebrow
+        eyebrowIcon.image = hero.isDoneForToday ? UIImage(systemName: "checkmark.circle.fill") : nil
+        eyebrowIcon.isHidden = !hero.isDoneForToday
+        headlineLabel.text = hero.headline
+        subtitleLabel.text = hero.subtitle
+        subtitleLabel.isHidden = (hero.subtitle ?? "").isEmpty
+
+        if let deckName = hero.deckName, !deckName.isEmpty {
+            deckButton.isHidden = false
+            var cfg = UIButton.Configuration.filled()
+            cfg.title = deckName
+            cfg.image = UIImage(systemName: "chevron.down")
+            cfg.imagePlacement = .trailing
+            cfg.imagePadding = Design.Spacing.xs
+            cfg.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .caption2, scale: .small)
+            cfg.baseBackgroundColor = Design.Color.heroChipFill
+            cfg.baseForegroundColor = Design.Color.onHero
+            cfg.cornerStyle = Design.Button.cornerStyle(for: traitCollection)
+            cfg.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10)
+            cfg.titleLineBreakMode = .byTruncatingTail
+            cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var attrs = incoming
+                attrs.font = Design.TextRole.weighted(.footnote, weight: .semibold)
+                return attrs
+            }
+            deckButton.configuration = cfg
+            deckButton.accessibilityLabel = "\(NSLocalizedString("Study deck", comment: "")), \(deckName)"
+        } else {
+            deckButton.isHidden = true
+        }
+
+        applyButtons(hero)
+    }
+
+    private func applyButtons(_ hero: TodayFocusHero) {
+        var primary = UIButton.Configuration.filled()
+        primary.title = hero.primaryCTATitle
+        primary.titleAlignment = .center
+        primary.cornerStyle = Design.Button.cornerStyle(for: traitCollection)
+        primary.buttonSize = .large
+        primary.baseBackgroundColor = Design.Color.onHero
+        primary.baseForegroundColor = Design.Color.heroDeep
+        let symbolName: String
+        switch hero.primaryAction {
+        case .study: symbolName = "play.fill"
+        case .createDeck: symbolName = "plus"
+        case .chooseDeck, .openLesson, .openLevels: symbolName = "arrow.right"
+        }
+        primary.image = UIImage(systemName: symbolName)
+        primary.imagePlacement = hero.primaryAction == .openLevels || hero.primaryAction == .chooseDeck ? .trailing : .leading
+        primary.imagePadding = Design.Spacing.s
+        primary.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var attrs = incoming
+            attrs.font = Design.TextRole.weighted(.headline, weight: .semibold)
+            return attrs
+        }
+        primaryButton.configuration = primary
+        primaryButton.accessibilityLabel = hero.primaryCTATitle
+
+        if let secondaryTitle = hero.secondaryCTATitle {
+            secondaryButton.isHidden = false
+            var secondary = UIButton.Configuration.plain()
+            secondary.title = secondaryTitle
+            secondary.baseForegroundColor = Design.Color.onHeroSecondary
+            secondary.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
+            secondary.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+                var attrs = incoming
+                attrs.font = Design.TextRole.weighted(.subheadline, weight: .medium)
+                return attrs
+            }
+            secondaryButton.configuration = secondary
+            secondaryButton.accessibilityLabel = secondaryTitle
+        } else {
+            secondaryButton.isHidden = true
+        }
+    }
+}
+
+/// Circular ring for the single daily review goal (`reviewed/target`), adapting to Light/Dark and Reduce Motion.
+final class TodayDailyGoalRingView: UIView {
+    private let trackLayer = CAShapeLayer()
+    private let progressLayer = CAShapeLayer()
+    private let countLabel = UILabel()
+    private let doneCheck = UIImageView(image: UIImage(systemName: "checkmark"))
+    private var isComplete = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        trackLayer.fillColor = UIColor.clear.cgColor
+        trackLayer.lineWidth = 5
+        trackLayer.lineCap = .round
+        progressLayer.fillColor = UIColor.clear.cgColor
+        progressLayer.lineWidth = 5
+        progressLayer.lineCap = .round
+        progressLayer.strokeEnd = 0
+        layer.addSublayer(trackLayer)
+        layer.addSublayer(progressLayer)
+
+        countLabel.font = UIFontMetrics(forTextStyle: .footnote)
+            .scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold), maximumPointSize: 16)
+        countLabel.textColor = Design.Color.textPrimary
+        countLabel.adjustsFontForContentSizeCategory = true
+        countLabel.numberOfLines = 1
+        countLabel.textAlignment = .center
+        countLabel.adjustsFontSizeToFitWidth = true
+        countLabel.minimumScaleFactor = 0.65
+        countLabel.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(countLabel)
+
+        doneCheck.tintColor = Design.Color.success
+        doneCheck.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
+        doneCheck.isHidden = true
+        doneCheck.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(doneCheck)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 56),
+            heightAnchor.constraint(equalToConstant: 56),
+            countLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
+            countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            countLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 6),
+            countLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -6),
+            doneCheck.centerXAnchor.constraint(equalTo: centerXAnchor),
+            doneCheck.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+
+        isAccessibilityElement = false
+        applyColors()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TodayDailyGoalRingView, _) in
+            view.applyColors()
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let radius = max(1, min(bounds.width, bounds.height) / 2 - 4)
+        let path = UIBezierPath(arcCenter: center, radius: radius, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath
+        trackLayer.path = path
+        progressLayer.path = path
+    }
+
+    private func applyColors() {
+        trackLayer.strokeColor = Design.Color.surfaceTint.resolvedColor(with: traitCollection).cgColor
+        let activeColor = isComplete ? Design.Color.success : Design.Color.accent
+        progressLayer.strokeColor = activeColor.resolvedColor(with: traitCollection).cgColor
+        doneCheck.tintColor = Design.Color.success
+    }
+
+    func configure(reviewed: Int, target: Int, fraction: Double, reached: Bool, animated: Bool) {
+        let clamped = CGFloat(min(max(fraction, 0), 1))
+        let newlyReached = !isComplete && reached
+        isComplete = reached
+        countLabel.text = "\(reviewed)/\(target)"
+        countLabel.isHidden = reached
+        doneCheck.isHidden = !reached
+        applyColors()
+
+        let shouldAnimate = animated && !UIAccessibility.isReduceMotionEnabled && window != nil
+        if shouldAnimate {
+            let animation = CABasicAnimation(keyPath: "strokeEnd")
+            animation.fromValue = progressLayer.presentation()?.strokeEnd ?? progressLayer.strokeEnd
+            animation.toValue = clamped
+            animation.duration = 0.35
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            progressLayer.strokeEnd = clamped
+            progressLayer.add(animation, forKey: "stroke")
+            if newlyReached {
+                doneCheck.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
+                UIView.animate(withDuration: 0.35, delay: 0.05, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.4) {
+                    self.doneCheck.transform = .identity
+                }
+            }
+        } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            progressLayer.strokeEnd = clamped
+            CATransaction.commit()
+            doneCheck.transform = .identity
+        }
+    }
+}
+
+/// Single daily metric card: circular daily goal ring (reviewed/target) + optional real account streak pill.
+final class TodayDailyGoalView: UIView {
+    var onChangeBudget: (() -> Void)?
+
+    private let ringView = TodayDailyGoalRingView()
+    private let titleLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let goalSummary = UIView()
+    private let streakPill = UIView()
+    private let flameIcon = UIImageView(image: UIImage(systemName: "flame.fill"))
+    private let streakLabel = UILabel()
+    private let budgetButton = UIButton(type: .system)
+    private let mainRow = UIStackView()
+    private let trailingStack = UIStackView()
+
+    private var currentBudgetMinutes = TodayBudget.defaultMinutes
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        applyCardSurface(radius: Design.Radius.card)
+        accessibilityIdentifier = "today_daily_goal"
+
+        titleLabel.apply(.title)
+        detailLabel.apply(.metadata)
+        detailLabel.accessibilityIdentifier = "today_progress"
+
+        let textColumn = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
+        textColumn.axis = .vertical
+        textColumn.spacing = Design.Spacing.xs
+
+        let leftStack = UIStackView(arrangedSubviews: [ringView, textColumn])
+        leftStack.alignment = .center
+        leftStack.spacing = Design.Spacing.m
+        leftStack.translatesAutoresizingMaskIntoConstraints = false
+        goalSummary.addSubview(leftStack)
+        NSLayoutConstraint.activate([
+            leftStack.topAnchor.constraint(equalTo: goalSummary.topAnchor),
+            leftStack.bottomAnchor.constraint(equalTo: goalSummary.bottomAnchor),
+            leftStack.leadingAnchor.constraint(equalTo: goalSummary.leadingAnchor),
+            leftStack.trailingAnchor.constraint(equalTo: goalSummary.trailingAnchor)
+        ])
+        goalSummary.isAccessibilityElement = true
+
+        flameIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
+        flameIcon.setContentHuggingPriority(.required, for: .horizontal)
+        streakLabel.apply(.figure)
+        streakLabel.numberOfLines = 1
+        streakLabel.setContentHuggingPriority(.required, for: .horizontal)
+        streakLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let streakContent = UIStackView(arrangedSubviews: [flameIcon, streakLabel])
+        streakContent.alignment = .center
+        streakContent.spacing = Design.Spacing.xs
+        streakContent.translatesAutoresizingMaskIntoConstraints = false
+        streakPill.layer.cornerRadius = Design.Radius.chip
+        streakPill.layer.cornerCurve = .continuous
+        streakPill.addSubview(streakContent)
+        NSLayoutConstraint.activate([
+            streakContent.topAnchor.constraint(equalTo: streakPill.topAnchor, constant: 6),
+            streakContent.bottomAnchor.constraint(equalTo: streakPill.bottomAnchor, constant: -6),
+            streakContent.leadingAnchor.constraint(equalTo: streakPill.leadingAnchor, constant: 10),
+            streakContent.trailingAnchor.constraint(equalTo: streakPill.trailingAnchor, constant: -10)
+        ])
+        streakPill.isAccessibilityElement = true
+        streakPill.accessibilityIdentifier = "today_account_streak"
+        streakPill.isHidden = true
+
+        budgetButton.accessibilityIdentifier = "today_time_row"
+        budgetButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        budgetButton.setContentHuggingPriority(.required, for: .horizontal)
+        budgetButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        budgetButton.addAction(UIAction { [weak self] _ in self?.onChangeBudget?() }, for: .primaryActionTriggered)
+
+        trailingStack.axis = .vertical
+        trailingStack.alignment = .trailing
+        trailingStack.spacing = Design.Spacing.xs
+        [streakPill, budgetButton].forEach(trailingStack.addArrangedSubview)
+
+        mainRow.spacing = Design.Spacing.m
+        [goalSummary, trailingStack].forEach(mainRow.addArrangedSubview)
+        mainRow.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(mainRow)
+        NSLayoutConstraint.activate([
+            mainRow.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
+            mainRow.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.m),
+            mainRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
+            mainRow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
+        ])
+
+        updateLayoutForContentSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TodayDailyGoalView, _) in
+            view.updateLayoutForContentSize()
+            view.updateBudgetButton()
+        }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func updateLayoutForContentSize() {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        mainRow.axis = isAX ? .vertical : .horizontal
+        mainRow.alignment = isAX ? .leading : .center
+        trailingStack.axis = isAX ? .horizontal : .vertical
+        trailingStack.alignment = isAX ? .center : .trailing
+    }
+
+    private func updateBudgetButton() {
+        let minutesTitle = String(format: NSLocalizedString("%lld minutes", comment: ""), locale: AppLanguage.current.locale, currentBudgetMinutes)
+        var cfg = UIButton.Configuration.tinted()
+        cfg.title = minutesTitle
+        cfg.baseForegroundColor = Design.Color.accent
+        cfg.baseBackgroundColor = Design.Color.surfaceTint
+        cfg.cornerStyle = Design.Button.cornerStyle(for: traitCollection)
+        cfg.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
+        cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var attrs = incoming
+            attrs.font = Design.TextRole.weighted(.footnote, weight: .semibold)
+            return attrs
+        }
+        budgetButton.configuration = cfg
+        budgetButton.accessibilityLabel = "\(NSLocalizedString("Session length", comment: "")), \(minutesTitle)"
+    }
+
+    func configure(_ goal: TodayDailyGoal, animated: Bool) {
+        currentBudgetMinutes = goal.budgetMinutes
+        titleLabel.text = goal.title
+        detailLabel.text = goal.detail
+        ringView.configure(reviewed: goal.reviewedToday, target: goal.targetCards, fraction: goal.fraction, reached: goal.isReached, animated: animated)
+        goalSummary.accessibilityLabel = "\(goal.title). \(goal.detail)"
+        updateBudgetButton()
+
+        if let badgeText = goal.streakBadgeText, goal.streakDays != nil {
+            streakPill.isHidden = false
+            let tint = goal.streakCountsToday ? Design.Color.success : Design.Color.warning
+            flameIcon.tintColor = tint
+            streakLabel.text = badgeText
+            streakLabel.textColor = tint
+            streakPill.backgroundColor = Design.Color.statusFill(tint)
+            streakPill.accessibilityLabel = [badgeText, goal.streakStatusText].compactMap { $0 }.joined(separator: ". ")
+        } else {
+            streakPill.isHidden = true
+        }
+    }
+}
+
+/// Compact deck controls below the daily content. Kept for compatibility with tests and non-Today references.
 final class TodayDeckControlsView: UIView {
     var onPrimary: (() -> Void)?
     var onChangeDeck: (() -> Void)?

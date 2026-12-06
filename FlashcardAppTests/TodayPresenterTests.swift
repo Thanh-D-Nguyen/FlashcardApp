@@ -993,3 +993,260 @@ private final class SpyNoticeView: TodayViewInterface {
     func render(_ state: TodayViewState) { lastState = state }
     func showNotice(_ text: String) { notices.append(text) }
 }
+
+/// Focused Today v2 tests: 8s/card estimate formula, single primary hero CTA, N=0 done + next lesson,
+/// single daily goal ring + streak (no fake streak), and slim Day Journey rail without XP/Quest/LifeHub/Radar/Scenario/Levels.
+final class TodayFocusTests: XCTestCase {
+    private func text(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+
+    func test_focusEstimateFormulaUsesEightSecondsPerCardRoundedUpWithMinOne() {
+        XCTAssertEqual(TodayFocusEstimate.secondsPerCard, 8)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 0), 0)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: -3), 0)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 1), 1)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 7), 1)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 8), 2)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 15), 2)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 23), 4)
+        XCTAssertEqual(TodayFocusEstimate.minutes(forCards: 60), 8)
+    }
+
+    func test_dueCardsRenderSingleFocusHeroWithRealCountEstimateAndStartCTA() throws {
+        var plan = TodayPlan(kind: .due, deckID: "d1", deckName: "N4 Core", cardCount: 50, skill: .selfRecall)
+        plan.dueCount = 23
+        plan.sessionCardIDs = (1...15).map { "c\($0)" }
+        plan.budgetMinutes = 5
+        plan.progress = TodayProgress(saved: 6, quizCorrect: 4, quizIncorrect: 2, selfRated: 0)
+
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(plan)
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let streak = FakeStreak()
+        streak.streak = AccountStreak(days: 5, countsToday: true)
+
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) }, streak: streak)
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let hero = try XCTUnwrap(view.renders.last?.focusHero)
+        XCTAssertFalse(hero.isDoneForToday)
+        XCTAssertEqual(hero.dueCount, 23)
+        XCTAssertEqual(hero.estimatedMinutes, 4)
+        XCTAssertEqual(hero.headline, String(format: text("Today: %1$lld due cards · ~%2$lld min"), locale: AppLanguage.current.locale, 23, 4))
+        XCTAssertEqual(hero.primaryCTATitle, text("Start"))
+        XCTAssertEqual(hero.primaryAction, .study(deckID: "d1", cardIDs: plan.sessionCardIDs))
+        XCTAssertEqual(hero.deckName, "N4 Core")
+
+        presenter.focusPrimaryAction()
+        XCTAssertEqual(wireframe.studies.count, 1)
+        XCTAssertEqual(wireframe.studies.first?.deckId, "d1")
+        XCTAssertEqual(wireframe.studies.first?.cardIDs, plan.sessionCardIDs)
+
+        let goal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertEqual(goal.reviewedToday, 6)
+        XCTAssertEqual(goal.targetCards, 15)
+        XCTAssertEqual(goal.fraction, 6.0 / 15.0, accuracy: 0.001)
+        XCTAssertFalse(goal.isReached)
+        XCTAssertEqual(goal.streakDays, 5)
+        XCTAssertTrue(goal.streakCountsToday)
+        XCTAssertEqual(goal.streakBadgeText, String(format: text("%lld-day streak"), locale: AppLanguage.current.locale, 5))
+    }
+
+    func test_zeroDueCardsShowAllDoneForTodayWithNextLessonSuggestionAndKeepPractiseMoreSecondary() throws {
+        var plan = TodayPlan(kind: .doneToday, deckID: "d1", deckName: "N4 Core", cardCount: 20, skill: .selfRecall)
+        plan.dueCount = 0
+        plan.budgetMinutes = 5
+        plan.progress = TodayProgress(saved: 15, quizCorrect: 15, quizIncorrect: 0, selfRated: 0)
+
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(plan)
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let lessons = FakeLessonSlots()
+        lessons.slot = .next(slug: "j5-03", title: "Giới thiệu bản thân", levelCode: "J5")
+
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) }, lessons: lessons)
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let hero = try XCTUnwrap(view.renders.last?.focusHero)
+        XCTAssertTrue(hero.isDoneForToday)
+        XCTAssertEqual(hero.dueCount, 0)
+        XCTAssertNil(hero.estimatedMinutes)
+        XCTAssertEqual(hero.headline, text("All done for today"))
+        XCTAssertTrue(hero.subtitle?.contains("Giới thiệu bản thân") == true)
+        XCTAssertEqual(hero.primaryCTATitle, text("Start lesson"))
+        XCTAssertEqual(hero.primaryAction, .openLesson(slug: "j5-03", title: "Giới thiệu bản thân"))
+        XCTAssertEqual(hero.secondaryCTATitle, text("Practise more"))
+        XCTAssertEqual(hero.secondaryAction, .study(deckID: "d1", cardIDs: nil))
+
+        presenter.focusPrimaryAction()
+        XCTAssertEqual(wireframe.lessonsOpened.map(\.slug), ["j5-03"])
+
+        presenter.focusSecondaryAction()
+        XCTAssertEqual(wireframe.studies.count, 1)
+        XCTAssertEqual(wireframe.studies.first?.deckId, "d1")
+
+        let goal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertTrue(goal.isReached)
+        XCTAssertEqual(goal.fraction, 1.0, accuracy: 0.001)
+        XCTAssertNil(goal.streakDays, "Guest or missing server streak must never fabricate a streak count")
+        XCTAssertNil(goal.streakBadgeText)
+    }
+
+    func test_nothingDueWithNoLessonFallsBackToLevelsSuggestionAndNeverShowsFakeFailureZeros() throws {
+        let plan = TodayPlan(kind: .nothingDue, deckID: "d1", deckName: "N5", cardCount: 10, skill: .selfRecall)
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(plan)
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let hero = try XCTUnwrap(view.renders.last?.focusHero)
+        XCTAssertTrue(hero.isDoneForToday)
+        XCTAssertEqual(hero.headline, text("All done for today"))
+        XCTAssertEqual(hero.primaryAction, .openLevels)
+
+        presenter.focusPrimaryAction()
+        XCTAssertEqual(wireframe.levelsOpened, 1)
+
+        // When reading progress fails, focusHero and dailyGoal must be nil (never fake zeros).
+        interactor.result = .failure(NSError(domain: "test", code: 2))
+        presenter.refresh()
+        XCTAssertEqual(view.renders.last?.phase, .failed)
+        XCTAssertNil(view.renders.last?.focusHero)
+        XCTAssertNil(view.renders.last?.dailyGoal)
+    }
+
+    func test_todayViewControllerHierarchyShowsOnlyFocusHeroDailyGoalSlimRailAndAdBanner() {
+        var plan = TodayPlan(kind: .due, deckID: "d1", deckName: "JLPT N5", cardCount: 10, skill: .selfRecall)
+        plan.dueCount = 8
+        plan.sessionCardIDs = (1...8).map { "c\($0)" }
+
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(plan)
+        let wireframe = FakeTodayWireframe()
+        let vc = TodayViewController()
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        vc.presenter = presenter
+        presenter.view = vc
+
+        vc.loadViewIfNeeded()
+        presenter.viewWillAppear()
+        vc.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        vc.view.layoutIfNeeded()
+
+        func allSubviews(of root: UIView) -> [UIView] {
+            root.subviews + root.subviews.flatMap(allSubviews)
+        }
+        let descendants = allSubviews(of: vc.view)
+
+        XCTAssertTrue(descendants.contains { $0 is TodayFocusHeroView })
+        XCTAssertTrue(descendants.contains { $0 is TodayDailyGoalView })
+        XCTAssertTrue(descendants.contains { $0 is TodayDayLineView })
+        XCTAssertTrue(descendants.contains { $0 is AdsBannerView })
+
+        // Clutter blocks removed from Today: no XP hero/footer, no Quest checklist, no LifeHub/Radar/Scenario/Levels/StationActionCard.
+        XCTAssertFalse(descendants.contains { $0 is TodayDayHeroView })
+        XCTAssertFalse(descendants.contains { $0 is TodayDayFooterView })
+        XCTAssertFalse(descendants.contains { $0 is TodayStationActionCardView })
+        XCTAssertFalse(descendants.contains { $0 is TodayQuestCardView })
+        XCTAssertFalse(descendants.contains { $0 is TodayLifeHubView })
+        XCTAssertFalse(descendants.contains { $0 is TodayRadarCardView })
+        XCTAssertFalse(descendants.contains { $0 is TodayScenarioBannerView })
+        XCTAssertFalse(descendants.contains { $0 is TodayRowView })
+
+        // Tapping a station on the slim Day Journey rail still opens that station directly.
+        if let wakeNode = descendants.first(where: { $0.accessibilityIdentifier == "today_station_wake" }) as? UIControl {
+            wakeNode.sendActions(for: .touchUpInside)
+            XCTAssertEqual(wireframe.studies.count, 1, "Tapping a station on the slim rail starts the station")
+        } else {
+            XCTFail("Expected today_station_wake control inside slim Day Journey rail")
+        }
+    }
+
+    func test_dailyGoalKeepsTotalReviewedAcrossChooseDeckAndDeckSwitchAndHidesZeroDayStreak() throws {
+        var choosePlan = TodayPlan(kind: .chooseDeck, budgetMinutes: 5)
+        choosePlan.totalReviewedToday = 12
+
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(choosePlan)
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let streak = FakeStreak()
+        streak.streak = AccountStreak(days: 0, countsToday: false)
+
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) }, streak: streak)
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let chooseGoal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertEqual(chooseGoal.reviewedToday, 12, "P1-01: .chooseDeck must display real total reviews today, not 0")
+        XCTAssertEqual(chooseGoal.targetCards, 15)
+        XCTAssertFalse(chooseGoal.isReached)
+        XCTAssertNil(chooseGoal.streakDays, "P2-03: a 0-day AccountStreak must not render a streak pill")
+        XCTAssertNil(chooseGoal.streakBadgeText)
+
+        var switchedPlan = TodayPlan(kind: .practice, deckID: "b", deckName: "Deck B", cardCount: 10, skill: .selfRecall)
+        switchedPlan.sessionCardIDs = (1...10).map { "b-c\($0)" }
+        switchedPlan.budgetMinutes = 5
+        switchedPlan.progress = TodayProgress(saved: 0, quizCorrect: 0, quizIncorrect: 0, selfRated: 0)
+        switchedPlan.totalReviewedToday = 15
+        interactor.result = .success(switchedPlan)
+        presenter.refresh()
+
+        let switchedGoal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertEqual(switchedGoal.reviewedToday, 15, "P1-01: switching to an unstudied deck must keep today's goal reached")
+        XCTAssertTrue(switchedGoal.isReached)
+    }
+
+    func test_englishFocusHeroUsesSingularCardCopyWhenCountIsOne() {
+        defer { AppLocalization.reset() }
+        AppLocalization.activate(.english)
+
+        var dueOne = TodayPlan(kind: .due, deckID: "d1", deckName: "N5", cardCount: 10, skill: .selfRecall)
+        dueOne.dueCount = 1
+        dueOne.sessionCardIDs = ["c1"]
+        let dueOneHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(dueOneHero.headline, "Today: 1 due card · ~1 min")
+
+        var dueTwo = dueOne
+        dueTwo.dueCount = 2
+        dueTwo.sessionCardIDs = ["c1", "c2"]
+        let dueTwoHero = TodayPresenter.makeFocusHero(plan: dueTwo, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(dueTwoHero.headline, "Today: 2 due cards · ~1 min")
+
+        var backlogOne = dueOne
+        backlogOne.dueCount = 3
+        backlogOne.sessionCardIDs = ["c1"]
+        let backlogHero = TodayPresenter.makeFocusHero(plan: backlogOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(backlogHero.subtitle, "Session of 1 card · 2 more waiting")
+
+        var practiceOne = TodayPlan(kind: .practice, deckID: "d1", deckName: "N5", cardCount: 1, skill: .selfRecall)
+        practiceOne.sessionCardIDs = ["c1"]
+        let practiceHero = TodayPresenter.makeFocusHero(plan: practiceOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(practiceHero.headline, "Today: 1 card to practise · ~1 min")
+
+        var doneOne = TodayPlan(kind: .doneToday, deckID: "d1", deckName: "N5", cardCount: 1, skill: .selfRecall)
+        doneOne.progress = TodayProgress(saved: 1, quizCorrect: 1, quizIncorrect: 0, selfRated: 0)
+        doneOne.totalReviewedToday = 1
+        let doneHero = TodayPresenter.makeFocusHero(plan: doneOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertTrue(doneHero.subtitle?.contains("Reviewed 1 card today.") == true)
+
+        AppLocalization.activate(.vietnamese)
+        let viHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.vietnamese.locale)
+        XCTAssertEqual(viHero.headline, "Hôm nay: 1 thẻ đến hạn · ~1 phút")
+
+        AppLocalization.activate(.japanese)
+        let jaHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.japanese.locale)
+        XCTAssertEqual(jaHero.headline, "今日: 復習1枚 · 約1分")
+    }
+}

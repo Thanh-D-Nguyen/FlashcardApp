@@ -204,14 +204,19 @@ final class TodayDayHeroView: UIView {
 // MARK: - Yamanote-style Day Line View
 
 final class TodayDayLineView: UIView {
+    enum Style { case full, slim }
+
     var onSelectStation: ((DayStationID) -> Void)?
 
     static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
     static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
     private static let standardNodeWidth: CGFloat = 82
+    private static let slimNodeWidth: CGFloat = 84
     private static let accessibilityNodeWidth: CGFloat = 116
+    private let style: Style
     private var currentNodeWidth: CGFloat {
-        traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? Self.accessibilityNodeWidth : Self.standardNodeWidth
+        if traitCollection.preferredContentSizeCategory.isAccessibilityCategory { return Self.accessibilityNodeWidth }
+        return style == .slim ? Self.slimNodeWidth : Self.standardNodeWidth
     }
 
     private let countLabel = UILabel()
@@ -229,24 +234,32 @@ final class TodayDayLineView: UIView {
     private var hasPositionedOnce = false
 
     private var railVerticalOffset: CGFloat {
+        if style == .slim { return 22 }
         let timeFont = TodayStationNodeView.timeFont
         return ceil(timeFont.lineHeight) + 2 + 22
     }
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    convenience override init(frame: CGRect) {
+        self.init(style: .full)
+    }
+
+    init(style: Style = .full) {
+        self.style = style
+        super.init(frame: .zero)
+        let isSlim = style == .slim
         applyCardSurface(radius: Design.Radius.card)
         accessibilityIdentifier = "today_day_line"
 
         let badge = UILabel()
-        badge.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedSystemFont(ofSize: 11, weight: .bold), maximumPointSize: 16)
+        badge.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedSystemFont(ofSize: isSlim ? 10 : 11, weight: .bold), maximumPointSize: 16)
         badge.text = "JY"; badge.textColor = .white; badge.textAlignment = .center
-        badge.backgroundColor = Self.yamanoteGreen; badge.layer.cornerRadius = 7; badge.clipsToBounds = true
-        NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 24), badge.heightAnchor.constraint(equalToConstant: 24)])
+        badge.backgroundColor = Self.yamanoteGreen; badge.layer.cornerRadius = isSlim ? 6 : 7; badge.clipsToBounds = true
+        let badgeSize: CGFloat = isSlim ? 20 : 24
+        NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: badgeSize), badge.heightAnchor.constraint(equalToConstant: badgeSize)])
 
         let titleLabel = UILabel()
         titleLabel.apply(.eyebrow); titleLabel.numberOfLines = 1; titleLabel.textColor = Design.Color.textPrimary
-        titleLabel.text = NSLocalizedString("DAY LINE · A DAY IN JAPAN", comment: "")
+        titleLabel.text = isSlim ? NSLocalizedString("Day Journey", comment: "") : NSLocalizedString("DAY LINE · A DAY IN JAPAN", comment: "")
         countLabel.apply(.figure); countLabel.numberOfLines = 1; countLabel.textColor = Self.yamanoteGreen
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -271,22 +284,23 @@ final class TodayDayLineView: UIView {
         scrollView.addSubview(canvas)
 
         let railTrack = UIView()
-        railTrack.backgroundColor = Design.Color.surfaceTint; railTrack.layer.cornerRadius = 3; railTrack.translatesAutoresizingMaskIntoConstraints = false
+        railTrack.backgroundColor = Design.Color.surfaceTint; railTrack.layer.cornerRadius = isSlim ? 2 : 3; railTrack.translatesAutoresizingMaskIntoConstraints = false
         canvas.addSubview(railTrack)
 
         trainBadge.backgroundColor = Self.yamanoteGreen; trainBadge.layer.cornerRadius = 11; trainBadge.translatesAutoresizingMaskIntoConstraints = false
+        trainBadge.isHidden = isSlim
         let trainIcon = UIImageView(image: UIImage(systemName: "tram.fill"))
         trainIcon.tintColor = .white; trainIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
         trainIcon.translatesAutoresizingMaskIntoConstraints = false
         trainBadge.addSubview(trainIcon); canvas.addSubview(trainBadge)
 
         let nodesStack = UIStackView()
-        nodesStack.axis = .horizontal; nodesStack.spacing = 4; nodesStack.alignment = .top
+        nodesStack.axis = .horizontal; nodesStack.spacing = isSlim ? 6 : 4; nodesStack.alignment = .top
         nodesStack.translatesAutoresizingMaskIntoConstraints = false
         canvas.addSubview(nodesStack)
         let initialWidth = currentNodeWidth
         for id in DayStationID.allCases {
-            let node = TodayStationNodeView(id: id)
+            let node = TodayStationNodeView(id: id, slim: isSlim)
             let widthConstraint = node.widthAnchor.constraint(equalToConstant: initialWidth)
             widthConstraint.isActive = true
             nodeWidthConstraints.append(widthConstraint)
@@ -298,23 +312,25 @@ final class TodayDayLineView: UIView {
         let leading = railTrack.leadingAnchor.constraint(equalTo: nodesStack.leadingAnchor, constant: initialWidth / 2); railLeading = leading
         let trailing = railTrack.trailingAnchor.constraint(equalTo: nodesStack.trailingAnchor, constant: -initialWidth / 2); railTrailing = trailing
         let centerY = railTrack.centerYAnchor.constraint(equalTo: nodesStack.topAnchor, constant: railVerticalOffset); railCenterY = centerY
+        let headerSideInset = isSlim ? Design.Spacing.m : Design.Spacing.l
+        let nodesTopOffset: CGFloat = isSlim ? 2 : 24
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
-            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
-            header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l),
-            scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: Design.Spacing.s),
-            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.m),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: headerSideInset),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -headerSideInset),
+            scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: isSlim ? Design.Spacing.xs : Design.Spacing.s),
+            scrollView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: isSlim ? -Design.Spacing.s : -Design.Spacing.m),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor), scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.heightAnchor.constraint(equalTo: canvas.heightAnchor),
             canvas.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
             canvas.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor),
             canvas.leadingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.leadingAnchor, constant: Design.Spacing.m),
             canvas.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -Design.Spacing.m),
-            nodesStack.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 24),
+            nodesStack.topAnchor.constraint(equalTo: canvas.topAnchor, constant: nodesTopOffset),
             nodesStack.leadingAnchor.constraint(equalTo: canvas.leadingAnchor), nodesStack.trailingAnchor.constraint(equalTo: canvas.trailingAnchor),
             nodesStack.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -4),
             centerY, leading, trailing,
-            railTrack.heightAnchor.constraint(equalToConstant: 6),
+            railTrack.heightAnchor.constraint(equalToConstant: isSlim ? 4 : 6),
             trainBadge.topAnchor.constraint(equalTo: canvas.topAnchor),
             trainBadge.widthAnchor.constraint(equalToConstant: 26), trainBadge.heightAnchor.constraint(equalToConstant: 22), trainX,
             trainIcon.centerXAnchor.constraint(equalTo: trainBadge.centerXAnchor), trainIcon.centerYAnchor.constraint(equalTo: trainBadge.centerYAnchor)
@@ -330,8 +346,9 @@ final class TodayDayLineView: UIView {
         railLeading?.constant = width / 2
         railTrailing?.constant = -width / 2
         railCenterY?.constant = railVerticalOffset
+        let step = width + (style == .slim ? 6 : 4)
         let fIdx = DayStationID.allCases.firstIndex(of: lastFocusedStationID) ?? 0
-        trainCenterX?.constant = width / 2 + CGFloat(fIdx) * (width + 4)
+        trainCenterX?.constant = width / 2 + CGFloat(fIdx) * step
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -345,7 +362,7 @@ final class TodayDayLineView: UIView {
             nodeViews[item.id]?.configure(item, isFocused: item.id == state.focusedStationID, bounceStamp: item.id == state.justCompletedStationID)
         }
         let width = currentNodeWidth
-        let step = width + 4
+        let step = width + (style == .slim ? 6 : 4)
         let fIdx = DayStationID.allCases.firstIndex(of: state.focusedStationID) ?? 0
         let targetX = width / 2 + CGFloat(fIdx) * step
         let animate = hasPositionedOnce && !UIAccessibility.isReduceMotionEnabled && window != nil
@@ -392,20 +409,24 @@ private final class TodayStationNodeView: UIControl {
 
     private let timeLabel = UILabel(), pulseRing = UIView(), circle = UIView(), icon = UIImageView()
     private let stampLabel = UILabel(), jpLabel = UILabel(), subLabel = UILabel()
+    private let slim: Bool
     private var lastStatus: DayStationStatus = .upcoming
     private var lastFocused = false
 
-    init(id: DayStationID) {
+    init(id: DayStationID, slim: Bool = false) {
+        self.slim = slim
         super.init(frame: .zero)
         accessibilityIdentifier = "today_station_\(id.rawValue)"; isAccessibilityElement = true; accessibilityTraits = .button
 
         timeLabel.font = Self.timeFont
         timeLabel.adjustsFontForContentSizeCategory = true
         timeLabel.textColor = Design.Color.textSecondary; timeLabel.textAlignment = .center
+        timeLabel.isHidden = slim
         pulseRing.layer.cornerRadius = 22; pulseRing.layer.borderWidth = 2
         pulseRing.translatesAutoresizingMaskIntoConstraints = false
-        circle.layer.cornerRadius = 18; circle.layer.borderWidth = 2; circle.translatesAutoresizingMaskIntoConstraints = false
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        let circleSize: CGFloat = slim ? 34 : 36
+        circle.layer.cornerRadius = circleSize / 2; circle.layer.borderWidth = 2; circle.translatesAutoresizingMaskIntoConstraints = false
+        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: slim ? 13 : 14, weight: .semibold)
         icon.translatesAutoresizingMaskIntoConstraints = false; circle.addSubview(icon)
 
         stampLabel.text = "済"; stampLabel.font = Design.TextRole.mincho(size: 10, style: .caption2, maximum: 12)
@@ -414,14 +435,15 @@ private final class TodayStationNodeView: UIControl {
         stampLabel.clipsToBounds = true
         stampLabel.isHidden = true; stampLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        jpLabel.font = Design.TextRole.weighted(.caption1, weight: .bold)
+        jpLabel.font = Design.TextRole.weighted(slim ? .caption2 : .caption1, weight: slim ? .semibold : .bold)
         jpLabel.adjustsFontForContentSizeCategory = true
         jpLabel.textColor = Design.Color.textPrimary
-        jpLabel.textAlignment = .center; jpLabel.numberOfLines = 1; jpLabel.adjustsFontSizeToFitWidth = true; jpLabel.minimumScaleFactor = 0.8
+        jpLabel.textAlignment = .center; jpLabel.numberOfLines = 1; jpLabel.adjustsFontSizeToFitWidth = true; jpLabel.minimumScaleFactor = 0.78
         subLabel.font = Design.TextRole.weighted(.caption2, weight: .medium)
         subLabel.adjustsFontForContentSizeCategory = true
         subLabel.textColor = Design.Color.textSecondary
         subLabel.textAlignment = .center; subLabel.numberOfLines = 1; subLabel.adjustsFontSizeToFitWidth = true; subLabel.minimumScaleFactor = 0.8
+        subLabel.isHidden = slim
 
         let holder = UIView(); holder.isUserInteractionEnabled = false; holder.translatesAutoresizingMaskIntoConstraints = false
         [pulseRing, circle, stampLabel].forEach(holder.addSubview)
@@ -436,7 +458,7 @@ private final class TodayStationNodeView: UIControl {
             pulseRing.centerXAnchor.constraint(equalTo: holder.centerXAnchor), pulseRing.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
             pulseRing.widthAnchor.constraint(equalToConstant: 44), pulseRing.heightAnchor.constraint(equalToConstant: 44),
             circle.centerXAnchor.constraint(equalTo: holder.centerXAnchor), circle.centerYAnchor.constraint(equalTo: holder.centerYAnchor),
-            circle.widthAnchor.constraint(equalToConstant: 36), circle.heightAnchor.constraint(equalToConstant: 36),
+            circle.widthAnchor.constraint(equalToConstant: circleSize), circle.heightAnchor.constraint(equalToConstant: circleSize),
             icon.centerXAnchor.constraint(equalTo: circle.centerXAnchor), icon.centerYAnchor.constraint(equalTo: circle.centerYAnchor),
             stampLabel.widthAnchor.constraint(equalToConstant: 18), stampLabel.heightAnchor.constraint(equalToConstant: 18),
             stampLabel.topAnchor.constraint(equalTo: holder.topAnchor, constant: 1), stampLabel.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -1)
@@ -467,8 +489,12 @@ private final class TodayStationNodeView: UIControl {
         lastStatus = item.status
         lastFocused = isFocused
         timeLabel.text = item.startTime; icon.image = UIImage(systemName: item.symbolName)
-        jpLabel.text = item.railLabel; subLabel.text = item.localizedTitle
-        subLabel.alpha = (item.localizedTitle == item.railLabel || item.localizedTitle == item.japaneseTitle) ? 0 : 1
+        if slim {
+            jpLabel.text = item.localizedTitle
+        } else {
+            jpLabel.text = item.railLabel; subLabel.text = item.localizedTitle
+            subLabel.alpha = (item.localizedTitle == item.railLabel || item.localizedTitle == item.japaneseTitle) ? 0 : 1
+        }
         pulseRing.layer.removeAllAnimations(); pulseRing.isHidden = item.status != .current
         stampLabel.isHidden = item.status != .done
         alpha = (item.status == .upcoming && !isFocused) ? 0.62 : 1.0

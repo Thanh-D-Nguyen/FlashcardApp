@@ -280,6 +280,51 @@ final class TodayInteractorTests: XCTestCase {
         let failing = TodayInteractor(decks: decks, schedules: broken, studyPreferences: study, preferences: preferences, calendar: calendar)
         XCTAssertThrowsError(try failing.plan(ownerKey: owner, now: now)) { XCTAssertTrue($0 is Unreadable) }
     }
+
+    func test_dailyGoalTotalSurvivesSecondDeckCreationAndDeckSwitchInSameBusinessDay() throws {
+        // 1. Single deck: learner reviews 15 cards today and reaches the 15-card daily goal.
+        try addDeck("a", name: "Deck A", cards: 15)
+        for index in 1...15 {
+            try answer("a", index, .remembered, at: now.addingTimeInterval(-Double(index * 60)))
+        }
+        // Another learner's review and a future-stamped review must never inflate this learner's daily goal.
+        try answer("a", 1, .remembered, at: now.addingTimeInterval(-30), owner: other)
+        try answer("a", 2, .remembered, at: now.addingTimeInterval(3_600))
+
+        let initial = try interactor.reloadSnapshot(ownerKey: owner, now: now).plan
+        XCTAssertEqual(initial.kind, .doneToday)
+        XCTAssertEqual(initial.progress.saved, 15)
+        XCTAssertEqual(initial.totalReviewedToday, 15)
+
+        // 2. Learner saves a word and creates a second deck while selectedDeckID is still nil (.chooseDeck).
+        try addDeck("b", name: "Saved from lessons", cards: 3)
+        let afterSecondDeck = try interactor.reloadSnapshot(ownerKey: owner, now: now).plan
+        XCTAssertEqual(afterSecondDeck.kind, .chooseDeck)
+        XCTAssertEqual(afterSecondDeck.progress.saved, 0)
+        XCTAssertEqual(afterSecondDeck.totalReviewedToday, 15, "P1-01 regression: daily goal must not drop to 0/15 in .chooseDeck")
+        let goalInChooseDeck = TodayPresenter.makeDailyGoal(plan: afterSecondDeck, streak: nil)
+        XCTAssertEqual(goalInChooseDeck.reviewedToday, 15)
+        XCTAssertTrue(goalInChooseDeck.isReached)
+
+        // 3. Learner selects Deck B (0 reviews in Deck B); daily goal must stay 15/15 and then grow to 16/15 after 1 review in Deck B.
+        interactor.selectDeck(id: "b", ownerKey: owner)
+        let afterSwitch = try interactor.reloadSnapshot(ownerKey: owner, now: now).plan
+        XCTAssertEqual(afterSwitch.deckID, "b")
+        XCTAssertEqual(afterSwitch.progress.saved, 0)
+        XCTAssertEqual(afterSwitch.totalReviewedToday, 15, "P1-01 regression: switching decks must not reset daily goal to 0/15")
+        XCTAssertTrue(TodayPresenter.makeDailyGoal(plan: afterSwitch, streak: nil).isReached)
+
+        try answer("b", 1, .remembered, at: now.addingTimeInterval(-10))
+        let afterDeckBReview = try interactor.reloadSnapshot(ownerKey: owner, now: now).plan
+        XCTAssertEqual(afterDeckBReview.progress.saved, 1)
+        XCTAssertEqual(afterDeckBReview.totalReviewedToday, 16)
+        XCTAssertEqual(TodayPresenter.makeDailyGoal(plan: afterDeckBReview, streak: nil).reviewedToday, 16)
+
+        // 4. After the next 4 AM business day boundary, totalReviewedToday resets to 0.
+        let nextDayStart = TodayBusinessDay.range(containing: now, calendar: calendar).upperBound
+        let nextBusinessDay = try interactor.reloadSnapshot(ownerKey: owner, now: nextDayStart).plan
+        XCTAssertEqual(nextBusinessDay.totalReviewedToday, 0)
+    }
 }
 
 private final class StubStudyPreferences: StudyPreferencesInterface {

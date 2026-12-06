@@ -112,6 +112,8 @@ struct TodayPlan: Equatable {
     var estimatedMinutes: Int?
     var budgetMinutes = TodayBudget.defaultMinutes
     var progress = TodayProgress()
+    /// Total review attempts saved for this learner across all decks in the current `TodayBusinessDay`.
+    var totalReviewedToday = 0
     /// The deck was studied before, but not in the way the learner studies now (a quiz and a self-rating are different answers).
     var studiedAnotherWay = false
     /// Due cards a session does not hold (the budget is smaller than the backlog).
@@ -144,6 +146,7 @@ struct DayJourneyReviewProgress {
             var carried = plan
             carried.kind = .doneToday
             carried.progress = completion.progress
+            carried.totalReviewedToday = max(plan.totalReviewedToday, completion.progress.saved)
             return carried
         }
         completion = plan.kind == .doneToday && plan.progress.saved > 0 ? (context, now, plan.progress) : nil
@@ -159,12 +162,17 @@ enum TodayPlanner {
                      attemptsToday: [ReviewAttempt], budget: TodayBudget, now: Date, dueBefore: Date? = nil,
                      recentAttempts: [ReviewAttempt] = [],
                      scheduler: ReviewScheduler = ReviewScheduler()) -> TodayPlan {
+        let totalReviewedToday = attemptsToday.count
         // A deck without cards cannot be studied, so it is not offered.
         let decks = decks.filter { !$0.cards.isEmpty }
-        guard !decks.isEmpty else { return TodayPlan(kind: .noDeck, budgetMinutes: budget.minutes) }
+        guard !decks.isEmpty else {
+            return TodayPlan(kind: .noDeck, budgetMinutes: budget.minutes, totalReviewedToday: totalReviewedToday)
+        }
         // The deck the learner chose; with a single deck there is nothing to choose; a choice that no longer exists is no choice.
         let deck = decks.first { $0.id == selectedDeckID } ?? (decks.count == 1 ? decks[0] : nil)
-        guard let deck else { return TodayPlan(kind: .chooseDeck, budgetMinutes: budget.minutes) }
+        guard let deck else {
+            return TodayPlan(kind: .chooseDeck, budgetMinutes: budget.minutes, totalReviewedToday: totalReviewedToday)
+        }
 
         let skill: ReviewSkill
         switch mode {
@@ -214,6 +222,7 @@ enum TodayPlanner {
         }
         plan.budgetMinutes = budget.minutes
         plan.progress = progress
+        plan.totalReviewedToday = totalReviewedToday
         if !due.isEmpty {
             let lastStudied = current.map(\.state.lastReview).max()
             plan.kind = lastStudied.map { now.timeIntervalSince($0) >= longBreak } == true ? .returning : .due

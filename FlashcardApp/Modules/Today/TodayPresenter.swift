@@ -91,6 +91,56 @@ struct TodayStreakText: Equatable {
     }
 }
 
+/// Estimated minutes for the Today focus hero: ~8 seconds per card, rounded up, minimum 1 minute when count > 0.
+enum TodayFocusEstimate {
+    static let secondsPerCard = 8
+
+    static func minutes(forCards count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        return max(1, Int((Double(count * secondsPerCard) / 60.0).rounded(.up)))
+    }
+}
+
+/// Action triggered by the Today focus hero's primary or quiet secondary control.
+enum TodayFocusAction: Equatable {
+    case study(deckID: String, cardIDs: [String]?)
+    case createDeck
+    case chooseDeck
+    case openLesson(slug: String, title: String)
+    case openLevels
+}
+
+/// The single primary hero at the top of Today: due count + time estimate + one large CTA, or "All done for today" + next lesson.
+struct TodayFocusHero: Equatable {
+    let eyebrow: String
+    let headline: String
+    let subtitle: String?
+    let isDoneForToday: Bool
+    let dueCount: Int
+    let estimatedMinutes: Int?
+    let deckName: String?
+    let primaryCTATitle: String
+    let primaryAction: TodayFocusAction
+    let secondaryCTATitle: String?
+    let secondaryAction: TodayFocusAction?
+}
+
+/// The single daily metric below the hero: daily card goal ring (reviewed/target) plus real account streak when signed in.
+struct TodayDailyGoal: Equatable {
+    let reviewedToday: Int
+    let targetCards: Int
+    let budgetMinutes: Int
+    let fraction: Double
+    let isReached: Bool
+    let title: String
+    let detail: String
+    /// Real server streak days when signed in and loaded; `nil` for guests or unavailable (never fabricated).
+    let streakDays: Int?
+    let streakCountsToday: Bool
+    let streakBadgeText: String?
+    let streakStatusText: String?
+}
+
 struct TodayViewState: Equatable {
     enum Phase: Equatable {
         case loaded
@@ -119,6 +169,10 @@ struct TodayViewState: Equatable {
     var resumeCard: TodayResumeCard?
     /// "Một ngày ở Nhật" Day Journey state driven by the injectable clock and real learner data.
     var dayJourney: DayJourneyState?
+    /// Focused hero at the top of Today: real FSRS due count + estimate + single primary CTA. `nil` when `.failed`.
+    var focusHero: TodayFocusHero?
+    /// Single daily metric combining daily review ring (reviewed/target) and real account streak. `nil` when `.failed`.
+    var dailyGoal: TodayDailyGoal?
 }
 
 protocol TodayViewInterface: AnyObject {
@@ -167,12 +221,18 @@ protocol TodayPresenterInterface: AnyObject {
     func selectDayStation(_ id: DayStationID)
     func startDayStation(_ id: DayStationID)
     func selectOnboardingLevel(_ level: String)
+    /// Tapping the single primary button in Today's focus hero.
+    func focusPrimaryAction()
+    /// Tapping the quiet secondary link in Today's focus hero (e.g. "Practise more" when done for today).
+    func focusSecondaryAction()
     /// A widget, App Intent, link or the daily reminder asked to start today's due review.
     func startDueReview()
 }
 
 extension TodayPresenterInterface {
     func startDueReview() {}
+    func focusPrimaryAction() { primaryAction() }
+    func focusSecondaryAction() {}
 }
 
 final class TodayPresenter {
@@ -335,8 +395,12 @@ final class TodayPresenter {
             lastJourneyDay = journeyDay
             lastJourneyOwner = owner
             state.dayJourney = journey
+            state.focusHero = plan.map { Self.makeFocusHero(plan: $0, lessonSlot: lessonSlot, locale: language().locale) }
+            state.dailyGoal = plan.map { Self.makeDailyGoal(plan: $0, streak: streak?.streak, locale: language().locale) }
         } else {
             state.dayJourney = nil
+            state.focusHero = nil
+            state.dailyGoal = nil
         }
         guard self.state != state else { return }
         self.state = state
@@ -495,6 +559,149 @@ final class TodayPresenter {
         return TodayProgressText(title: String.localizedStringWithFormat(text("Saved %lld attempts"), progress.saved),
                                  detail: parts.isEmpty ? nil : parts.joined(separator: " · "))
     }
+
+    static func makeFocusHero(plan: TodayPlan, lessonSlot: TodayLessonSlot?, locale: Locale = AppLanguage.current.locale) -> TodayFocusHero {
+        let eyebrow = text("TODAY")
+        let deckID = plan.deckID ?? ""
+        let deckName = plan.deckName
+
+        switch plan.kind {
+        case .due, .returning:
+            let due = plan.dueCount
+            let minutes = TodayFocusEstimate.minutes(forCards: due)
+            let headline = String(format: text("Today: %1$lld due cards · ~%2$lld min"), locale: locale, due, minutes)
+            let subtitle: String?
+            if plan.backlog > 0 {
+                subtitle = String(format: text("Session of %1$lld cards · %2$lld more waiting"), locale: locale, plan.sessionCardIDs.count, plan.backlog)
+            } else if plan.kind == .returning {
+                subtitle = text("Welcome back. Let's start gently.")
+            } else {
+                subtitle = text("Short reviews, on what you need to remember.")
+            }
+            return TodayFocusHero(
+                eyebrow: eyebrow,
+                headline: headline,
+                subtitle: subtitle,
+                isDoneForToday: false,
+                dueCount: due,
+                estimatedMinutes: minutes,
+                deckName: deckName,
+                primaryCTATitle: text("Start"),
+                primaryAction: .study(deckID: deckID, cardIDs: plan.sessionCardIDs),
+                secondaryCTATitle: nil,
+                secondaryAction: nil
+            )
+
+        case .practice:
+            let count = plan.sessionCardIDs.count
+            let minutes = TodayFocusEstimate.minutes(forCards: count)
+            let headline = String(format: text("Today: %1$lld cards to practise · ~%2$lld min"), locale: locale, count, minutes)
+            let subtitle = plan.studiedAnotherWay ? text("No answers of this kind saved yet.") : text("No answers saved yet.")
+            return TodayFocusHero(
+                eyebrow: eyebrow,
+                headline: headline,
+                subtitle: subtitle,
+                isDoneForToday: false,
+                dueCount: 0,
+                estimatedMinutes: minutes,
+                deckName: deckName,
+                primaryCTATitle: text("Start"),
+                primaryAction: .study(deckID: deckID, cardIDs: plan.sessionCardIDs),
+                secondaryCTATitle: nil,
+                secondaryAction: nil
+            )
+
+        case .doneToday, .nothingDue:
+            let (nextHint, nextCTA, nextAction) = nextLessonSuggestion(from: lessonSlot)
+            let reviewedToday = max(0, max(plan.totalReviewedToday, plan.progress.saved))
+            let statusLine = plan.kind == .doneToday && reviewedToday > 0
+                ? String(format: text("Reviewed %lld cards today."), locale: locale, reviewedToday)
+                : text("No cards due today.")
+            let subtitle = "\(statusLine)\n\(nextHint)"
+            let practiceIDs = plan.practiceCardIDs.isEmpty ? nil : plan.practiceCardIDs
+            return TodayFocusHero(
+                eyebrow: eyebrow,
+                headline: text("All done for today"),
+                subtitle: subtitle,
+                isDoneForToday: true,
+                dueCount: 0,
+                estimatedMinutes: nil,
+                deckName: deckName,
+                primaryCTATitle: nextCTA,
+                primaryAction: nextAction,
+                secondaryCTATitle: text("Practise more"),
+                secondaryAction: .study(deckID: deckID, cardIDs: practiceIDs)
+            )
+
+        case .chooseDeck:
+            return TodayFocusHero(
+                eyebrow: eyebrow,
+                headline: text("Which deck today?"),
+                subtitle: text("You have several decks. Choose one to see what is due."),
+                isDoneForToday: false,
+                dueCount: 0,
+                estimatedMinutes: nil,
+                deckName: nil,
+                primaryCTATitle: text("Choose a deck"),
+                primaryAction: .chooseDeck,
+                secondaryCTATitle: nil,
+                secondaryAction: nil
+            )
+
+        case .noDeck:
+            let (_, nextCTA, nextAction) = nextLessonSuggestion(from: lessonSlot)
+            return TodayFocusHero(
+                eyebrow: eyebrow,
+                headline: text("Start with your own deck"),
+                subtitle: text("No due cards yet. Create a deck or start a lesson to begin."),
+                isDoneForToday: false,
+                dueCount: 0,
+                estimatedMinutes: nil,
+                deckName: nil,
+                primaryCTATitle: text("Create a deck"),
+                primaryAction: .createDeck,
+                secondaryCTATitle: nextCTA,
+                secondaryAction: nextAction
+            )
+        }
+    }
+
+    private static func nextLessonSuggestion(from slot: TodayLessonSlot?) -> (hint: String, ctaTitle: String, action: TodayFocusAction) {
+        switch slot {
+        case .continueLesson(let slug, let title, let levelCode, _, _):
+            let resolved = title ?? String(format: text("%@ lesson"), levelCode)
+            return (String(format: text("Continue: %@"), resolved), text("Continue"), .openLesson(slug: slug, title: title ?? slug))
+        case .next(let slug, let title, _):
+            return (String(format: text("Next lesson: %@"), title), text("Start lesson"), .openLesson(slug: slug, title: title))
+        case .start, .finishedOpened, nil:
+            return (text("Next up: study a short lesson by level."), text("Start next lesson"), .openLevels)
+        }
+    }
+
+    static func makeDailyGoal(plan: TodayPlan, streak: AccountStreak?, locale: Locale = AppLanguage.current.locale) -> TodayDailyGoal {
+        let reviewed = max(0, max(plan.totalReviewedToday, plan.progress.saved))
+        let target = TodayBudget(minutes: plan.budgetMinutes).itemLimit
+        let fraction = target > 0 ? min(1.0, Double(reviewed) / Double(target)) : 0
+        let reached = target > 0 && reviewed >= target
+        let baseDetail = String(format: text("%1$lld/%2$lld cards reviewed"), locale: locale, reviewed, target)
+        let detail = reached ? "\(baseDetail) · \(text("Daily goal reached"))" : baseDetail
+        let activeStreak = streak.flatMap { $0.days > 0 ? $0 : nil }
+        let badge = activeStreak.map { String(format: text("%lld-day streak"), locale: locale, $0.days) }
+        let status = activeStreak.map { $0.countsToday ? text("Studied today") : text("Not studied today") }
+        return TodayDailyGoal(
+            reviewedToday: reviewed,
+            targetCards: target,
+            budgetMinutes: plan.budgetMinutes,
+            fraction: fraction,
+            isReached: reached,
+            title: text("Daily goal"),
+            detail: detail,
+            streakDays: activeStreak?.days,
+            streakCountsToday: activeStreak?.countsToday ?? false,
+            streakBadgeText: badge,
+            streakStatusText: status
+        )
+    }
 }
 
 extension TodayPresenter: TodayPresenterInterface {
@@ -517,6 +724,31 @@ extension TodayPresenter: TodayPresenterInterface {
             changeDeck()
         case .study(let deckID, let cardIDs):
             wireframe.showStudy(deckId: deckID, cardIDs: cardIDs)
+        }
+    }
+
+    func focusPrimaryAction() {
+        guard let action = state?.focusHero?.primaryAction else { return }
+        performFocusAction(action)
+    }
+
+    func focusSecondaryAction() {
+        guard let action = state?.focusHero?.secondaryAction else { return }
+        performFocusAction(action)
+    }
+
+    private func performFocusAction(_ action: TodayFocusAction) {
+        switch action {
+        case .study(let deckID, let cardIDs):
+            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs)
+        case .createDeck:
+            wireframe.showCreateDeck { [weak self] in self?.reload() }
+        case .chooseDeck:
+            changeDeck()
+        case .openLesson(let slug, let title):
+            wireframe.showLesson(slug: slug, title: title)
+        case .openLevels:
+            wireframe.showLevels()
         }
     }
 
