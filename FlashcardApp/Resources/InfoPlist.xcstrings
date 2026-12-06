@@ -25,30 +25,6 @@
         }
       }
     },
-    "NSLocationWhenInUseUsageDescription" : {
-      "comment" : "Shown in the system location prompt",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flashcard uses your location once, only when you tap \"Use my location\", to teach you the Japanese for the places around you. It is never stored or sent anywhere."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「現在地を使う」をタップしたときに一度だけ現在地を使い、周りの場所を日本語で学べるようにします。現在地は保存も送信もされません。"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flashcard chỉ dùng vị trí của bạn một lần, khi bạn bấm “Dùng vị trí của tôi”, để dạy tiếng Nhật về những nơi quanh bạn. Vị trí không bao giờ được lưu hay gửi đi."
-          }
-        }
-      }
-    },
     "NSCameraUsageDescription" : {
       "comment" : "Shown in the system camera prompt",
       "extractionState" : "manual",
@@ -73,6 +49,30 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Shown in the system location prompt",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashcard uses your location once, only when you tap \"Use my location\", to teach you the Japanese for the places around you. It is never stored or sent anywhere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「現在地を使う」をタップしたときに一度だけ現在地を使い、周りの場所を日本語で学べるようにします。現在地は保存も送信もされません。"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashcard chỉ dùng vị trí của bạn một lần, khi bạn bấm “Dùng vị trí của tôi”, để dạy tiếng Nhật về những nơi quanh bạn. Vị trí không bao giờ được lưu hay gửi đi."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "Shown in the system microphone prompt",
       "extractionState" : "manual",
@@ -80,19 +80,43 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard uses the microphone only while you listen in voice search, to turn your Japanese speech into text for the dictionary. Audio is not saved."
+            "value" : "Flashcard uses the microphone in two places: in voice search, to turn your Japanese speech into text for the dictionary (audio is not saved), and in shadowing, to record you repeating a sentence so you can play it back. Shadowing recordings stay on this device and are deleted when you leave the screen."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音声検索で聞き取っている間だけマイクを使い、日本語の音声を辞書用のテキストに変換します。音声は保存されません。"
+            "value" : "マイクは2か所で使います。音声検索では日本語の音声を辞書用のテキストに変換します（音声は保存されません）。シャドーイングでは、文をまねして話す声を録音し、その場で聞き返せるようにします。シャドーイングの録音はこの端末内だけに置かれ、画面を離れると削除されます。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard chỉ dùng micro khi bạn nghe trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển. Âm thanh không được lưu."
+            "value" : "Flashcard dùng micro ở hai nơi: trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển (âm thanh không được lưu), và trong luyện shadowing, để ghi âm giọng bạn nói theo câu mẫu cho bạn nghe lại. Bản ghi shadowing chỉ nằm trên máy này và bị xoá khi bạn rời màn hình."
+          }
+        }
+      }
+    },
+    "NSMotionUsageDescription" : {
+      "comment" : "Shown in the system motion prompt",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashcard reads the motion sensor only while the Loto drum spins, so how you hold or shake your phone becomes one ingredient of the number mix. Readings stay on this device and are not stored or sent."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロトのドラムが回っている間だけモーションセンサーを読み取り、端末の持ち方や振り方を数字を混ぜる要素の一つにします。読み取った値はこの端末内だけで使われ、保存も送信もされません。"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flashcard chỉ đọc cảm biến chuyển động khi lồng quay Loto đang quay, để cách bạn cầm hay lắc điện thoại trở thành một yếu tố trộn số. Dữ liệu đọc được chỉ dùng trên máy này, không được lưu hay gửi đi."
           }
         }
       }

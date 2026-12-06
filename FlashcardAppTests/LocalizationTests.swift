@@ -131,4 +131,49 @@ final class LocalizationTests: XCTestCase {
         let appDomain = try XCTUnwrap(Bundle.main.bundleIdentifier)
         XCTAssertNil(defaults.persistentDomain(forName: appDomain)?["AppleLanguages"], "Following the system must not keep a stale language")
     }
+
+    /// iOS terminates an app that reads the microphone (voice search, shadowing) or motion (Loto drum) without a purpose string,
+    /// and App Review rejects one that is not shown in the learner's language.
+    func test_everyPermissionPromptHasAPurposeInAllThreeLanguages() throws {
+        let info = try XCTUnwrap(appBundle.infoDictionary)
+        let keys = info.keys.filter { $0.hasSuffix("UsageDescription") }
+        XCTAssertTrue(keys.contains("NSMicrophoneUsageDescription"))
+        XCTAssertTrue(keys.contains("NSMotionUsageDescription"))
+        for language in required {
+            let path = try XCTUnwrap(appBundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: language),
+                                     "InfoPlist.strings is missing for \(language)")
+            let strings = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String])
+            for key in keys {
+                let value = strings[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                XCTAssertFalse(value.isEmpty, "\(language): no purpose string for \(key)")
+            }
+        }
+    }
+
+    /// The archive's Privacy Report is built from this file; every collected type needs all four fields.
+    func test_privacyManifestDeclaresTrackingCollectedDataAndRequiredReasons() throws {
+        let url = try XCTUnwrap(appBundle.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let manifest = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil) as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        XCTAssertEqual((manifest["NSPrivacyTrackingDomains"] as? [String])?.isEmpty, true)
+        let collected = try XCTUnwrap(manifest["NSPrivacyCollectedDataTypes"] as? [[String: Any]])
+        XCTAssertFalse(collected.isEmpty)
+        let collectedTypes = Set(collected.compactMap { $0["NSPrivacyCollectedDataType"] as? String })
+        XCTAssertTrue(collectedTypes.contains("NSPrivacyCollectedDataTypePhotosorVideos"))
+        for entry in collected {
+            XCTAssertNotNil(entry["NSPrivacyCollectedDataType"] as? String)
+            XCTAssertNotNil(entry["NSPrivacyCollectedDataTypeLinked"] as? Bool)
+            XCTAssertEqual(entry["NSPrivacyCollectedDataTypeTracking"] as? Bool, false)
+            XCTAssertFalse((entry["NSPrivacyCollectedDataTypePurposes"] as? [String] ?? []).isEmpty)
+        }
+        let apis = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let reasons = Dictionary(uniqueKeysWithValues: apis.compactMap { entry in
+            (entry["NSPrivacyAccessedAPIType"] as? String).map { ($0, entry["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? []) }
+        })
+        XCTAssertEqual(reasons["NSPrivacyAccessedAPICategoryUserDefaults"], ["CA92.1"])
+        XCTAssertEqual(reasons["NSPrivacyAccessedAPICategoryFileTimestamp"], ["C617.1"])
+        XCTAssertEqual(reasons["NSPrivacyAccessedAPICategoryDiskSpace"], ["E174.1"])
+        XCTAssertEqual(reasons["NSPrivacyAccessedAPICategorySystemBootTime"], ["35F9.1"])
+        XCTAssertTrue(reasons.values.allSatisfy { !$0.isEmpty })
+    }
 }
