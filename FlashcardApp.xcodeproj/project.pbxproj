@@ -213,7 +213,6 @@
 		9251EBEE29A1E9A7006C1D1C /* FlashcardAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EBED29A1E9A7006C1D1C /* FlashcardAppUITests.swift */; };
 		9251EC8229A1EAA5006C1D1C /* SocialUserEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EBFE29A1EAA5006C1D1C /* SocialUserEntity.swift */; };
 		9251EC8A29A1EAA5006C1D1C /* HomeInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC0929A1EAA5006C1D1C /* HomeInteractor.swift */; };
-		9251EC8C29A1EAA5006C1D1C /* MainInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC0B29A1EAA5006C1D1C /* MainInteractor.swift */; };
 		9251EC9129A1EAA5006C1D1C /* MailLoginInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1029A1EAA5006C1D1C /* MailLoginInteractor.swift */; };
 		9251EC9429A1EAA5006C1D1C /* BaseViewControler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1529A1EAA5006C1D1C /* BaseViewControler.swift */; };
 		9251EC9529A1EAA5006C1D1C /* MainScheduleSubscribler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC1629A1EAA5006C1D1C /* MainScheduleSubscribler.swift */; };
@@ -243,7 +242,6 @@
 		9251ECE229A1EAA5006C1D1C /* EvironmentConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC7629A1EAA5006C1D1C /* EvironmentConfig.swift */; };
 		9251ECE629A1EAA5006C1D1C /* RealmService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC7B29A1EAA5006C1D1C /* RealmService.swift */; };
 		9251ECE929A1EAA5006C1D1C /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC7F29A1EAA5006C1D1C /* Constants.swift */; };
-		9251ECEA29A1EAA5006C1D1C /* Enums.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251EC8029A1EAA5006C1D1C /* Enums.swift */; };
 		9251ECEF29A1EC4A006C1D1C /* RxCocoa in Frameworks */ = {isa = PBXBuildFile; productRef = 9251ECEE29A1EC4A006C1D1C /* RxCocoa */; };
 		9251ECF129A1EC4A006C1D1C /* RxSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 9251ECF029A1EC4A006C1D1C /* RxSwift */; };
 		9251ECF629A1EC62006C1D1C /* Alamofire in Frameworks */ = {isa = PBXBuildFile; productRef = 9251ECF529A1EC62006C1D1C /* Alamofire */; };
@@ -708,7 +706,6 @@
 		9251EBED29A1E9A7006C1D1C /* FlashcardAppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardAppUITests.swift; sourceTree = "<group>"; };
 		9251EBFE29A1EAA5006C1D1C /* SocialUserEntity.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SocialUserEntity.swift; sourceTree = "<group>"; };
 		9251EC0929A1EAA5006C1D1C /* HomeInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = HomeInteractor.swift; sourceTree = "<group>"; };
-		9251EC0B29A1EAA5006C1D1C /* MainInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MainInteractor.swift; sourceTree = "<group>"; };
 		9251EC1029A1EAA5006C1D1C /* MailLoginInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MailLoginInteractor.swift; sourceTree = "<group>"; };
 		9251EC1529A1EAA5006C1D1C /* BaseViewControler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BaseViewControler.swift; sourceTree = "<group>"; };
 		9251EC1629A1EAA5006C1D1C /* MainScheduleSubscribler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MainScheduleSubscribler.swift; sourceTree = "<group>"; };
@@ -741,7 +738,6 @@
 		9251EC7929A1EAA5006C1D1C /* DevelopmentConfig.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = DevelopmentConfig.xcconfig; sourceTree = "<group>"; };
 		9251EC7B29A1EAA5006C1D1C /* RealmService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RealmService.swift; sourceTree = "<group>"; };
 		9251EC7F29A1EAA5006C1D1C /* Constants.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
-		9251EC8029A1EAA5006C1D1C /* Enums.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Enums.swift; sourceTree = "<group>"; };
 		9251ED0C29A1EE5E006C1D1C /* FlashcardApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlashcardApp.entitlements; sourceTree = "<group>"; };
 		9251ED1029A20040006C1D1C /* Setting.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Setting.storyboard; sourceTree = "<group>"; };
 		9251ED1129A20040006C1D1C /* SettingPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingPresenter.swift; sourceTree = "<group>"; };
@@ -1425,7 +1421,6 @@
 				E7FCBED349B98CAC334FEA34 /* TodayLessonSlot.swift */,
 				FB628DE2B94EF7B011B67E8A /* LessonWordSaver.swift */,
 				31D2331E83E4059C2B76EE02 /* LessonProgressStore.swift */,
-				9251EC0B29A1EAA5006C1D1C /* MainInteractor.swift */,
 				9251EC1029A1EAA5006C1D1C /* MailLoginInteractor.swift */,
 				929C4DD229A76442007651E9 /* DeskInteractor.swift */,
 				9251ED4029A2133A006C1D1C /* DictionaryInteractor.swift */,
@@ -1659,7 +1654,6 @@
 			isa = PBXGroup;
 			children = (
 				9251EC7F29A1EAA5006C1D1C /* Constants.swift */,
-				9251EC8029A1EAA5006C1D1C /* Enums.swift */,
 				D5A0000200000000000000A1 /* DesignSystem.swift */,
 				6A11C0DE00000000000000B2 /* AppLanguage.swift */,
 				9291705929AB672800894551 /* AppImages.swift */,
@@ -2326,7 +2320,6 @@
 				A84E39FF67691D3D40C30CDD /* DataExportPresenter.swift in Sources */,
 				9251ED1929A20040006C1D1C /* SettingWireframe.swift in Sources */,
 				A7C1E20171204E7F8C030B01 /* ContentTermsViewController.swift in Sources */,
-				9251ECEA29A1EAA5006C1D1C /* Enums.swift in Sources */,
 				929C4DBD29A733A2007651E9 /* CardEntity.swift in Sources */,
 				9251ED1829A20040006C1D1C /* SettingInteractor.swift in Sources */,
 				9251ED1729A20040006C1D1C /* SettingViewController.swift in Sources */,
@@ -2355,7 +2348,6 @@
 				9251EC9B29A1EAA5006C1D1C /* Storyboard.swift in Sources */,
 				92C5B44929F3C17000EE3377 /* AppErrors.swift in Sources */,
 				9251EC9829A1EAA5006C1D1C /* View.swift in Sources */,
-				9251EC8C29A1EAA5006C1D1C /* MainInteractor.swift in Sources */,
 				9251ECCE29A1EAA5006C1D1C /* MainPresenter.swift in Sources */,
 				9251ECCD29A1EAA5006C1D1C /* MainViewController.swift in Sources */,
 				9251ED4429A2133A006C1D1C /* DictionaryViewController.swift in Sources */,

@@ -23,8 +23,8 @@ final class DictionaryWireframe: BaseWireframe<DictionaryViewController> {
     init() {
         let moduleViewController = DictionaryViewController()
         super.init(viewController: moduleViewController)
-        moduleViewController.title = MainTabbarName.dictionary.title
-        moduleViewController.tabBarItem = MainTabbarName.dictionary.tabBarItem
+        moduleViewController.title = MainTab.dictionary.title
+        moduleViewController.tabBarItem = MainTab.dictionary.tabBarItem
         let interactor = DictionaryInteractor()
         let presenter = DictionaryPresenter(interactor: interactor, wireframe: self)
         self.presenter = presenter

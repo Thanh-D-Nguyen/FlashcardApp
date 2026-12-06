@@ -42,8 +42,8 @@ final class CardWireframe: BaseWireframe<CardViewController> {
     init() {
         let moduleViewController = CardViewController()
         super.init(viewController: moduleViewController)
-        moduleViewController.title = MainTabbarName.card.title
-        moduleViewController.tabBarItem = MainTabbarName.card.tabBarItem
+        moduleViewController.title = MainTab.cards.title
+        moduleViewController.tabBarItem = MainTab.cards.tabBarItem
         let deskInteractor = DeskInteractor()
         let presenter = CardPresenter(deskInteractor: deskInteractor, wireframe: self)
         presenter.view = moduleViewController

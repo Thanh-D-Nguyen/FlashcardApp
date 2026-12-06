@@ -11,7 +11,6 @@ final class HomeWireframe: BaseWireframe<HomeViewController>, HomeWireframeInter
         let controller = HomeViewController()
         super.init(viewController: controller)
         controller.title = level?.localizedName(for: .current) ?? NSLocalizedString("Levels", comment: "")
-        controller.tabBarItem = MainTabbarName.home.tabBarItem
         controller.presenter = HomePresenter(interactor: HomeInteractor(), wireframe: self, level: level, kind: kind)
     }
 

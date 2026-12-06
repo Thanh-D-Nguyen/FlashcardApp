@@ -40,8 +40,8 @@ final class TodayWireframe: BaseWireframe<TodayViewController> {
     init() {
         let controller = TodayViewController()
         super.init(viewController: controller)
-        controller.title = MainTabbarName.today.title
-        controller.tabBarItem = MainTabbarName.today.tabBarItem
+        controller.title = MainTab.today.title
+        controller.tabBarItem = MainTab.today.tabBarItem
         let clock = self.clock
         let presenter = TodayPresenter(interactor: TodayInteractor(calendar: clock.calendar), wireframe: self,
                                     daypartProvider: clock,

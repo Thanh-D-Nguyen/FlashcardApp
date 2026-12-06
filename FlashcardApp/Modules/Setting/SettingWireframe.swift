@@ -40,8 +40,8 @@ final class SettingWireframe: BaseWireframe<SettingViewController> {
     init() {
         let moduleViewController = storyboard.instantiateViewController(ofType: SettingViewController.self)
         super.init(viewController: moduleViewController)
-        moduleViewController.title = MainTabbarName.setting.title
-        moduleViewController.tabBarItem = MainTabbarName.setting.tabBarItem
+        moduleViewController.title = MainTab.settings.title
+        moduleViewController.tabBarItem = MainTab.settings.tabBarItem
 
         let interactor = SettingInteractor(
             preferences: UserDefaultsPreferences.shared
