@@ -134,6 +134,14 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         }).disposed(by: disposeBag)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if let voiceButton = search.searchBar.searchTextField.rightView {
+            voiceButton.accessibilityLabel = NSLocalizedString("Voice search", comment: "")
+            voiceButton.accessibilityIdentifier = "dictionary_voice"
+        }
+    }
+
     @objc private func openSaved() { presenter.showSaved() }
     @objc private func openScanner() { presenter.showScanner(fromNavigationBar: true) }
     @objc private func openHandwriting() { presenter.showHandwriting() }
@@ -238,8 +246,11 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         if let kana = results.kanaCandidate { newSections.append(.romaji(kana)) }
         newSections.append(.results)
 
-        if let previous = renderedResults, sameQuery, results.items.count > previous.items.count,
-           Array(results.items.prefix(previous.items.count)) == previous.items, sections == newSections {
+        if let previous = renderedResults, sameQuery, results.items == previous.items, sections == newSections {
+            // Only pagination footer state changed (e.g. loading/failed): keep table cells untouched.
+            footer = newFooter
+        } else if let previous = renderedResults, sameQuery, results.items.count > previous.items.count,
+                  Array(results.items.prefix(previous.items.count)) == previous.items, sections == newSections {
             // Next page: add the rows below the ones on screen so the scroll position does not move.
             let added = (previous.items.count..<results.items.count).map { IndexPath(row: $0, section: sections.count - 1) }
             items = results.items
@@ -390,51 +401,19 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     // MARK: Footer
 
     private func footerView() -> UIView? {
-        let width = max(max(tableView.bounds.width, view.bounds.width), 320)
-        func sized(_ content: UIView) -> UIView {
-            let holder = UIView()
-            content.translatesAutoresizingMaskIntoConstraints = false
-            holder.addSubview(content)
-            NSLayoutConstraint.activate([
-                content.topAnchor.constraint(equalTo: holder.topAnchor, constant: Design.Spacing.m),
-                content.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -Design.Spacing.m),
-                content.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: Design.Spacing.gutter),
-                content.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -Design.Spacing.gutter)
-            ])
-            let height = holder.systemLayoutSizeFitting(
-                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-            holder.frame = CGRect(x: 0, y: 0, width: width, height: max(height, Design.HitTarget.minimum + Design.Spacing.l))
-            return holder
-        }
+        let width = max(tableView.bounds.width, view.bounds.width)
         switch footer {
         case .none:
             return nil
         case .loading:
-            let spinner = UIActivityIndicatorView(style: .medium)
-            spinner.startAnimating()
-            spinner.frame = CGRect(x: 0, y: 0, width: width, height: 56)
-            return spinner
+            return TablePaginationFooter.makeView(for: .loading, width: width)
         case .failed:
-            let button = UIButton(type: .system)
-            var configuration = UIButton.Configuration.plain()
-            configuration.title = NSLocalizedString("Couldn’t load more. Tap to retry.", comment: "")
-            configuration.titleAlignment = .center
-            configuration.titleLineBreakMode = .byWordWrapping
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.gutter, bottom: Design.Spacing.m, trailing: Design.Spacing.gutter)
-            configuration.baseForegroundColor = Design.Color.accent
-            button.configuration = configuration
-            let fitHeight = button.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            button.frame = CGRect(x: 0, y: 0, width: width, height: max(fitHeight, Design.HitTarget.minimum + Design.Spacing.m))
-            button.addAction(UIAction { [weak self] _ in self?.presenter.loadMore() }, for: .touchUpInside)
-            button.accessibilityIdentifier = "dictionary_load_more_retry"
-            return button
+            return TablePaginationFooter.makeView(for: .failed(retryIdentifier: "dictionary_load_more_retry") { [weak self] in
+                self?.presenter.loadMore()
+            }, width: width)
         case .capped:
-            let note = UILabel()
-            note.apply(.metadata)
-            note.textAlignment = .center
-            note.text = String(format: NSLocalizedString("Showing the first %lld results. Refine your search to narrow them.", comment: ""), DictionaryPresenter.maximumResults)
-            return sized(note)
+            let message = String(format: NSLocalizedString("Showing the first %lld results. Refine your search to narrow them.", comment: ""), DictionaryPresenter.maximumResults)
+            return TablePaginationFooter.makeView(for: .note(message), width: width)
         }
     }
 

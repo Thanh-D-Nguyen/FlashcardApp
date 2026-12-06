@@ -206,9 +206,13 @@ final class TodayDayHeroView: UIView {
 final class TodayDayLineView: UIView {
     var onSelectStation: ((DayStationID) -> Void)?
 
-    private static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
-    private static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
-    private static let nodeWidth: CGFloat = 82
+    static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
+    static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
+    private static let standardNodeWidth: CGFloat = 82
+    private static let accessibilityNodeWidth: CGFloat = 116
+    private var currentNodeWidth: CGFloat {
+        traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? Self.accessibilityNodeWidth : Self.standardNodeWidth
+    }
 
     private let countLabel = UILabel()
     private let holidayBadge = InsetPillLabel()
@@ -216,8 +220,18 @@ final class TodayDayLineView: UIView {
     private let canvas = UIView()
     private let trainBadge = UIView()
     private var trainCenterX: NSLayoutConstraint?
+    private var railCenterY: NSLayoutConstraint?
+    private var railLeading: NSLayoutConstraint?
+    private var railTrailing: NSLayoutConstraint?
+    private var nodeWidthConstraints: [NSLayoutConstraint] = []
+    private var lastFocusedStationID: DayStationID = .wake
     private var nodeViews: [DayStationID: TodayStationNodeView] = [:]
     private var hasPositionedOnce = false
+
+    private var railVerticalOffset: CGFloat {
+        let timeFont = TodayStationNodeView.timeFont
+        return ceil(timeFont.lineHeight) + 2 + 22
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -225,7 +239,7 @@ final class TodayDayLineView: UIView {
         accessibilityIdentifier = "today_day_line"
 
         let badge = UILabel()
-        badge.font = .monospacedSystemFont(ofSize: 11, weight: .bold)
+        badge.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedSystemFont(ofSize: 11, weight: .bold), maximumPointSize: 16)
         badge.text = "JY"; badge.textColor = .white; badge.textAlignment = .center
         badge.backgroundColor = Self.yamanoteGreen; badge.layer.cornerRadius = 7; badge.clipsToBounds = true
         NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: 24), badge.heightAnchor.constraint(equalToConstant: 24)])
@@ -270,14 +284,20 @@ final class TodayDayLineView: UIView {
         nodesStack.axis = .horizontal; nodesStack.spacing = 4; nodesStack.alignment = .top
         nodesStack.translatesAutoresizingMaskIntoConstraints = false
         canvas.addSubview(nodesStack)
+        let initialWidth = currentNodeWidth
         for id in DayStationID.allCases {
             let node = TodayStationNodeView(id: id)
-            node.widthAnchor.constraint(equalToConstant: Self.nodeWidth).isActive = true
+            let widthConstraint = node.widthAnchor.constraint(equalToConstant: initialWidth)
+            widthConstraint.isActive = true
+            nodeWidthConstraints.append(widthConstraint)
             node.addAction(UIAction { [weak self] _ in self?.onSelectStation?(id) }, for: .touchUpInside)
             nodeViews[id] = node; nodesStack.addArrangedSubview(node)
         }
 
-        let trainX = trainBadge.centerXAnchor.constraint(equalTo: canvas.leadingAnchor, constant: Self.nodeWidth / 2); trainCenterX = trainX
+        let trainX = trainBadge.centerXAnchor.constraint(equalTo: canvas.leadingAnchor, constant: initialWidth / 2); trainCenterX = trainX
+        let leading = railTrack.leadingAnchor.constraint(equalTo: nodesStack.leadingAnchor, constant: initialWidth / 2); railLeading = leading
+        let trailing = railTrack.trailingAnchor.constraint(equalTo: nodesStack.trailingAnchor, constant: -initialWidth / 2); railTrailing = trailing
+        let centerY = railTrack.centerYAnchor.constraint(equalTo: nodesStack.topAnchor, constant: railVerticalOffset); railCenterY = centerY
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
             header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
@@ -293,28 +313,41 @@ final class TodayDayLineView: UIView {
             nodesStack.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 24),
             nodesStack.leadingAnchor.constraint(equalTo: canvas.leadingAnchor), nodesStack.trailingAnchor.constraint(equalTo: canvas.trailingAnchor),
             nodesStack.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -4),
-            railTrack.centerYAnchor.constraint(equalTo: nodesStack.topAnchor, constant: 34),
-            railTrack.leadingAnchor.constraint(equalTo: nodesStack.leadingAnchor, constant: Self.nodeWidth / 2),
-            railTrack.trailingAnchor.constraint(equalTo: nodesStack.trailingAnchor, constant: -Self.nodeWidth / 2),
+            centerY, leading, trailing,
             railTrack.heightAnchor.constraint(equalToConstant: 6),
             trainBadge.topAnchor.constraint(equalTo: canvas.topAnchor),
             trainBadge.widthAnchor.constraint(equalToConstant: 26), trainBadge.heightAnchor.constraint(equalToConstant: 22), trainX,
             trainIcon.centerXAnchor.constraint(equalTo: trainBadge.centerXAnchor), trainIcon.centerYAnchor.constraint(equalTo: trainBadge.centerYAnchor)
         ])
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TodayDayLineView, _) in
+            view.updateNodeWidths()
+        }
+    }
+
+    private func updateNodeWidths() {
+        let width = currentNodeWidth
+        nodeWidthConstraints.forEach { $0.constant = width }
+        railLeading?.constant = width / 2
+        railTrailing?.constant = -width / 2
+        railCenterY?.constant = railVerticalOffset
+        let fIdx = DayStationID.allCases.firstIndex(of: lastFocusedStationID) ?? 0
+        trainCenterX?.constant = width / 2 + CGFloat(fIdx) * (width + 4)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(_ state: DayJourneyState) {
+        lastFocusedStationID = state.focusedStationID
         countLabel.text = "\(state.completedCount)/\(state.totalCount) 済"
         holidayBadge.isHidden = !state.showsHolidayIdentity
         holidayBadge.accessibilityLabel = state.holidayName
         for item in state.stations {
             nodeViews[item.id]?.configure(item, isFocused: item.id == state.focusedStationID, bounceStamp: item.id == state.justCompletedStationID)
         }
-        let step = Self.nodeWidth + 4
+        let width = currentNodeWidth
+        let step = width + 4
         let fIdx = DayStationID.allCases.firstIndex(of: state.focusedStationID) ?? 0
-        let targetX = Self.nodeWidth / 2 + CGFloat(fIdx) * step
+        let targetX = width / 2 + CGFloat(fIdx) * step
         let animate = hasPositionedOnce && !UIAccessibility.isReduceMotionEnabled && window != nil
         hasPositionedOnce = true
         trainCenterX?.constant = targetX
@@ -353,35 +386,43 @@ final class TodayDayLineView: UIView {
 }
 
 private final class TodayStationNodeView: UIControl {
-    private static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
-    private static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
+    static var timeFont: UIFont {
+        UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 10, weight: .semibold), maximumPointSize: 16)
+    }
 
     private let timeLabel = UILabel(), pulseRing = UIView(), circle = UIView(), icon = UIImageView()
     private let stampLabel = UILabel(), jpLabel = UILabel(), subLabel = UILabel()
+    private var lastStatus: DayStationStatus = .upcoming
+    private var lastFocused = false
 
     init(id: DayStationID) {
         super.init(frame: .zero)
         accessibilityIdentifier = "today_station_\(id.rawValue)"; isAccessibilityElement = true; accessibilityTraits = .button
 
-        timeLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        timeLabel.font = Self.timeFont
+        timeLabel.adjustsFontForContentSizeCategory = true
         timeLabel.textColor = Design.Color.textSecondary; timeLabel.textAlignment = .center
-        pulseRing.layer.cornerRadius = 22; pulseRing.layer.borderWidth = 2; pulseRing.layer.borderColor = Self.yamanoteGreen.cgColor
+        pulseRing.layer.cornerRadius = 22; pulseRing.layer.borderWidth = 2
         pulseRing.translatesAutoresizingMaskIntoConstraints = false
         circle.layer.cornerRadius = 18; circle.layer.borderWidth = 2; circle.translatesAutoresizingMaskIntoConstraints = false
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         icon.translatesAutoresizingMaskIntoConstraints = false; circle.addSubview(icon)
 
         stampLabel.text = "済"; stampLabel.font = Design.TextRole.mincho(size: 10, style: .caption2, maximum: 12)
-        stampLabel.textColor = Self.hankoRed; stampLabel.textAlignment = .center; stampLabel.backgroundColor = Design.Color.surface
-        stampLabel.layer.cornerRadius = 9; stampLabel.layer.borderWidth = 1.5; stampLabel.layer.borderColor = Self.hankoRed.cgColor
+        stampLabel.textColor = TodayDayLineView.hankoRed; stampLabel.textAlignment = .center; stampLabel.backgroundColor = Design.Color.surface
+        stampLabel.layer.cornerRadius = 9; stampLabel.layer.borderWidth = 1.5
         stampLabel.clipsToBounds = true
         stampLabel.isHidden = true; stampLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        for (lbl, size, weight, color) in [(jpLabel, CGFloat(12), UIFont.Weight.bold, Design.Color.textPrimary),
-                                           (subLabel, CGFloat(10), UIFont.Weight.medium, Design.Color.textSecondary)] {
-            lbl.font = .systemFont(ofSize: size, weight: weight); lbl.textColor = color
-            lbl.textAlignment = .center; lbl.numberOfLines = 1; lbl.adjustsFontSizeToFitWidth = true; lbl.minimumScaleFactor = 0.75
-        }
+        jpLabel.font = Design.TextRole.weighted(.caption1, weight: .bold)
+        jpLabel.adjustsFontForContentSizeCategory = true
+        jpLabel.textColor = Design.Color.textPrimary
+        jpLabel.textAlignment = .center; jpLabel.numberOfLines = 1; jpLabel.adjustsFontSizeToFitWidth = true; jpLabel.minimumScaleFactor = 0.8
+        subLabel.font = Design.TextRole.weighted(.caption2, weight: .medium)
+        subLabel.adjustsFontForContentSizeCategory = true
+        subLabel.textColor = Design.Color.textSecondary
+        subLabel.textAlignment = .center; subLabel.numberOfLines = 1; subLabel.adjustsFontSizeToFitWidth = true; subLabel.minimumScaleFactor = 0.8
+
         let holder = UIView(); holder.isUserInteractionEnabled = false; holder.translatesAutoresizingMaskIntoConstraints = false
         [pulseRing, circle, stampLabel].forEach(holder.addSubview)
 
@@ -400,11 +441,31 @@ private final class TodayStationNodeView: UIControl {
             stampLabel.widthAnchor.constraint(equalToConstant: 18), stampLabel.heightAnchor.constraint(equalToConstant: 18),
             stampLabel.topAnchor.constraint(equalTo: holder.topAnchor, constant: 1), stampLabel.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -1)
         ])
+        applyBorderColors()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: TodayStationNodeView, _) in
+            view.applyBorderColors()
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    private func applyBorderColors() {
+        let trait = traitCollection
+        pulseRing.layer.borderColor = TodayDayLineView.yamanoteGreen.resolvedColor(with: trait).cgColor
+        stampLabel.layer.borderColor = TodayDayLineView.hankoRed.resolvedColor(with: trait).cgColor
+        let circleBorder: UIColor
+        switch lastStatus {
+        case .done: circleBorder = lastFocused ? Design.Color.accent : TodayDayLineView.yamanoteGreen
+        case .current: circleBorder = TodayDayLineView.yamanoteGreen
+        case .missed: circleBorder = lastFocused ? Design.Color.accent : Design.Color.warning
+        case .upcoming: circleBorder = lastFocused ? Design.Color.accent : Design.Color.separator
+        }
+        circle.layer.borderColor = circleBorder.resolvedColor(with: trait).cgColor
+    }
+
     func configure(_ item: DayStationItem, isFocused: Bool, bounceStamp: Bool) {
+        lastStatus = item.status
+        lastFocused = isFocused
         timeLabel.text = item.startTime; icon.image = UIImage(systemName: item.symbolName)
         jpLabel.text = item.railLabel; subLabel.text = item.localizedTitle
         subLabel.alpha = (item.localizedTitle == item.railLabel || item.localizedTitle == item.japaneseTitle) ? 0 : 1
@@ -414,11 +475,9 @@ private final class TodayStationNodeView: UIControl {
 
         switch item.status {
         case .done:
-            circle.backgroundColor = Self.yamanoteGreen; icon.tintColor = .white
-            circle.layer.borderColor = (isFocused ? Design.Color.accent : Self.yamanoteGreen).cgColor
+            circle.backgroundColor = TodayDayLineView.yamanoteGreen; icon.tintColor = .white
         case .current:
             circle.backgroundColor = Design.Color.accent; icon.tintColor = Design.Color.onAccent
-            circle.layer.borderColor = Self.yamanoteGreen.cgColor
             if !UIAccessibility.isReduceMotionEnabled {
                 let p = CABasicAnimation(keyPath: "transform.scale")
                 p.fromValue = 0.94; p.toValue = 1.12; p.duration = 1.15; p.autoreverses = true; p.repeatCount = .infinity
@@ -426,20 +485,25 @@ private final class TodayStationNodeView: UIControl {
             }
         case .missed:
             circle.backgroundColor = Design.Color.surface; icon.tintColor = Design.Color.warning
-            circle.layer.borderColor = (isFocused ? Design.Color.accent : Design.Color.warning).cgColor
         case .upcoming:
             circle.backgroundColor = Design.Color.surfaceTint; icon.tintColor = Design.Color.textSecondary
-            circle.layer.borderColor = (isFocused ? Design.Color.accent : Design.Color.separator).cgColor
         }
+        applyBorderColors()
         if bounceStamp && !UIAccessibility.isReduceMotionEnabled {
             let pop = CASpringAnimation(keyPath: "transform.scale")
             pop.fromValue = 1.85; pop.toValue = 1.0; pop.damping = 10; pop.stiffness = 180; pop.duration = pop.settlingDuration
             stampLabel.layer.add(pop, forKey: "stampPop")
         }
         jpLabel.textColor = isFocused ? Design.Color.accent : Design.Color.textPrimary
+        accessibilityTraits = isFocused ? [.button, .selected] : .button
         accessibilityLabel = [item.japaneseTitle, item.localizedTitle == item.japaneseTitle ? nil : item.localizedTitle, item.timeRange]
             .compactMap { $0 }.joined(separator: ", ")
-        accessibilityValue = item.status == .done ? NSLocalizedString("DONE · 済", comment: "") : nil
+        switch item.status {
+        case .current:  accessibilityValue = NSLocalizedString("CURRENT STATION", comment: "")
+        case .done:     accessibilityValue = NSLocalizedString("DONE · 済", comment: "")
+        case .missed:   accessibilityValue = NSLocalizedString("CATCH UP", comment: "")
+        case .upcoming: accessibilityValue = NSLocalizedString("UPCOMING", comment: "")
+        }
     }
 }
 
@@ -503,7 +567,8 @@ final class TodayStationActionCardView: UIView {
             }
         }()
         statusBadge.text = badge; statusBadge.textColor = tint; statusBadge.backgroundColor = Design.Color.statusFill(tint)
-        layer.borderColor = (item.status == .upcoming ? Design.Color.separator : tint).resolvedColor(with: traitCollection).cgColor
+        let borderColor = item.status == .upcoming ? Design.Color.separator : tint
+        observeAdaptiveBorder { borderColor }
         timeLabel.text = item.timeRange
         recTag.isHidden = item.recommendationTag == nil; recTag.text = item.recommendationTag
         titleLabel.text = item.localizedTitle == item.japaneseTitle ? item.japaneseTitle : "\(item.japaneseTitle) · \(item.localizedTitle)"

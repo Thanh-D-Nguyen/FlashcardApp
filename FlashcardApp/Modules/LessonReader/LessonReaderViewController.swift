@@ -35,25 +35,9 @@ final class LessonReaderViewController: BaseVC {
     }
 
     private func setupUI() {
-        view.backgroundColor = Design.Color.background
-        navigationItem.largeTitleDisplayMode = .never
-        tableView.translatesAutoresizingMaskIntoConstraints = false
-        tableView.backgroundColor = .clear
-        tableView.dataSource = self
-        tableView.delegate = self
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "entry")
-        tableView.estimatedRowHeight = 72
-        tableView.rowHeight = UITableView.automaticDimension
-        tableView.accessibilityIdentifier = "lesson_reader"
-        tableView.backgroundView = stateView
-        view.addSubview(tableView)
-        NSLayoutConstraint.activate([
-            tableView.topAnchor.constraint(equalTo: view.topAnchor),
-            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        stateView.accessibilityIdentifier = "lesson_reader_status"
+        configureLessonTable(tableView, stateView: stateView,
+                             cellIdentifier: "entry", estimatedRowHeight: 72,
+                             tableIdentifier: "lesson_reader", stateIdentifier: "lesson_reader_status")
 
         titleLabel.apply(.headword)
         titleLabel.font = Design.TextRole.weighted(.title2, weight: .semibold)

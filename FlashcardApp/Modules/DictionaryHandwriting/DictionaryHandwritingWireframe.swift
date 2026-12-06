@@ -20,7 +20,6 @@ final class DictionaryHandwritingWireframe: BaseWireframe<DictionaryHandwritingV
 
 extension DictionaryHandwritingWireframe: DictionaryHandwritingWireframeInterface {
     func finish(lookingUp text: String) {
-        let completion = onLookUp
-        viewController.presentingViewController?.dismiss(animated: true) { completion(text) }
+        dismissAndFinish(with: text, completion: onLookUp)
     }
 }

@@ -255,8 +255,6 @@ final class SyncAccountLifecycleTests: XCTestCase {
 
 final class SyncCoordinatorSpy: SyncCoordinating {
     let statusRelay = BehaviorRelay<SyncStatus>(value: .idle)
-    private let syncedRelay = PublishRelay<Void>()
-    var didSyncData: Observable<Void> { syncedRelay.asObservable() }
 
     var pendingCount = 0
     var flushRemaining = 0

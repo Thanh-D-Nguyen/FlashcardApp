@@ -129,11 +129,7 @@ final class BJTDailyRadarAPI: BJTDailyRadarAPIInterface {
     private let baseURL: () -> String
 
     init(session: Session? = nil, baseURL: @escaping () -> String = { EnvironmentConfig.baseUrl() }) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCredentialStorage = nil
-        self.session = session ?? Session(configuration: configuration)
+        self.session = session ?? BJTPublicGet.makeEphemeralSession()
         self.baseURL = baseURL
     }
 
@@ -158,30 +154,10 @@ final class BJTDailyRadarAPI: BJTDailyRadarAPIInterface {
 
     func cards(limit: Int) -> Single<(cards: [BJTRadarCardDTO], data: Data)> {
         guard (1...100).contains(limit) else { return .error(LearnerAPIError.invalidRequest(nil)) }
-        return Single.create { [self] observer in
-            guard let base = URL(string: baseURL()), let scheme = base.scheme, ["https", "http"].contains(scheme),
-                  base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
-                  var components = URLComponents(url: base.appendingPathComponent("daily-radar").appendingPathComponent("cards"),
-                                                 resolvingAgainstBaseURL: false) else {
-                observer(.failure(LearnerAPIError.server(0)))
-                return Disposables.create()
-            }
-            components.queryItems = [URLQueryItem(name: "limit", value: String(limit))]
-            guard let url = components.url else {
-                observer(.failure(LearnerAPIError.server(0)))
-                return Disposables.create()
-            }
-            let request = session.request(url, method: .get, headers: ["Accept": "application/json"], requestModifier: { $0.timeoutInterval = 30 })
-            request.responseData { response in
-                if let error = response.error, response.response == nil {
-                    return observer(.failure(BJTLearnerAPI.transportError(error)))
-                }
-                guard let status = response.response?.statusCode else { return observer(.failure(LearnerAPIError.invalidResponse)) }
-                let data = response.data ?? Data()
-                guard (200..<300).contains(status) else { return observer(.failure(BJTLearnerAPI.statusError(status, data: data))) }
-                do { observer(.success((try Self.decode(data), data))) } catch { observer(.failure(error)) }
-            }
-            return Disposables.create { request.cancel() }
-        }
+        return BJTPublicGet.getData(session: session, baseURL: baseURL,
+                                    path: ["daily-radar", "cards"],
+                                    query: [URLQueryItem(name: "limit", value: String(limit))],
+                                    timeout: 30)
+            .map { data in (try Self.decode(data), data) }
     }
 }

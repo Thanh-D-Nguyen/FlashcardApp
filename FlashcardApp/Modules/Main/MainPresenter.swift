@@ -24,23 +24,79 @@ enum MainTab: Int {
     case cards
     case discover
     case settings
+
+    var title: String {
+        switch self {
+        case .today:
+            return NSLocalizedString("Today", comment: "Tab and screen title")
+        case .dictionary:
+            return NSLocalizedString("Dictionary", comment: "")
+        case .cards:
+            return NSLocalizedString("Cards", comment: "")
+        case .discover:
+            return NSLocalizedString("Discover", comment: "Tab and screen title")
+        case .settings:
+            return NSLocalizedString("Settings", comment: "")
+        }
+    }
+
+    var image: UIImage? {
+        switch self {
+        case .today:
+            return UIImage(systemName: "sun.max")
+        case .dictionary:
+            return UIImage(systemName: "character.book.closed")
+        case .cards:
+            return UIImage(systemName: "rectangle.stack")
+        case .discover:
+            return UIImage(systemName: "safari")
+        case .settings:
+            return UIImage(systemName: "gearshape")
+        }
+    }
+
+    /// Filled variant used for the selected tab.
+    var selectedImage: UIImage? {
+        switch self {
+        case .today:
+            return UIImage(systemName: "sun.max.fill")
+        case .dictionary:
+            return UIImage(systemName: "character.book.closed.fill")
+        case .cards:
+            return UIImage(systemName: "rectangle.stack.fill")
+        case .discover:
+            return UIImage(systemName: "safari.fill")
+        case .settings:
+            return UIImage(systemName: "gearshape.fill")
+        }
+    }
+
+    /// Preserves the legacy `tab_levels` identifier on the Today tab for existing UI tests.
+    var accessibilityIdentifier: String {
+        switch self {
+        case .today: return "tab_levels"
+        case .dictionary: return "tab_dictionary"
+        case .cards: return "tab_cards"
+        case .discover: return "tab_discover"
+        case .settings: return "tab_settings"
+        }
+    }
+
+    var tabBarItem: UITabBarItem {
+        let item = UITabBarItem(title: title, image: image, selectedImage: selectedImage)
+        item.tag = rawValue
+        item.accessibilityIdentifier = accessibilityIdentifier
+        return item
+    }
 }
 
 final class MainPresenter {
 
-    private let interactor: MainInteractorInterface
-    private let wireframe: MainWireframeInterface
     private let selectedTab: MainTab
 
     let createdTabbarControllerRelay = PublishRelay<MainTabbarController>()
 
-    init(
-        interactor: MainInteractorInterface,
-        wireframe: MainWireframeInterface,
-        selectedTab: MainTab = .today
-    ) {
-        self.interactor = interactor
-        self.wireframe = wireframe
+    init(selectedTab: MainTab = .today) {
         self.selectedTab = selectedTab
     }
 }
@@ -65,11 +121,6 @@ extension MainPresenter: MainPresenterInterface {
         let dictionaryNav = BaseNavigationController(rootViewController: dictionary.viewController)
         let setting = SettingWireframe()
         let settingNav = BaseNavigationController(rootViewController: setting.viewController)
-        today.viewController.tabBarItem.accessibilityIdentifier = "tab_levels"
-        dictionary.viewController.tabBarItem.accessibilityIdentifier = "tab_dictionary"
-        card.viewController.tabBarItem.accessibilityIdentifier = "tab_cards"
-        discover.viewController.tabBarItem.accessibilityIdentifier = "tab_discover"
-        setting.viewController.tabBarItem.accessibilityIdentifier = "tab_settings"
         let viewControllers = [todayNav, dictionaryNav, cardNav, discoverNav, settingNav]
         tabbarController.viewControllers = viewControllers
         tabbarController.selectedIndex = selectedTab.rawValue

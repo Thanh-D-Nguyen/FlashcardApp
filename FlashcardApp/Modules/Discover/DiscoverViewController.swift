@@ -240,7 +240,7 @@ final class DiscoverFeatureCard: UIControl {
     /// The featured entry sits on the indigo hero block with a row of plain spheres: light, not a promise of any number.
     private func styleAsHero() {
         tile.configure(symbol: "circle.hexagongrid.fill", tint: LotoPalette.gold)
-        tile.backgroundColor = UIColor.white.withAlphaComponent(0.14)
+        tile.backgroundColor = Design.Color.heroChipFill
         titleLabel.textColor = Design.Color.onHero
         subtitleLabel.textColor = Design.Color.onHeroSecondary
         chevron.tintColor = Design.Color.onHero
@@ -260,6 +260,18 @@ final class DiscoverFeatureCard: UIControl {
                 sphere.centerYAnchor.constraint(equalTo: topAnchor, constant: [32, 58, 24, 112, 128][index])
             ])
         }
+        applyHeroContrast()
+        registerForTraitChanges([UITraitAccessibilityContrast.self, UITraitUserInterfaceStyle.self]) { (card: DiscoverFeatureCard, _) in
+            card.applyHeroContrast()
+        }
+    }
+
+    private func applyHeroContrast() {
+        let highContrast = traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+        tile.backgroundColor = highContrast ? UIColor.white.withAlphaComponent(0.28) : Design.Color.heroChipFill
+        layer.borderWidth = highContrast ? 1.5 : 0
+        layer.borderColor = highContrast ? Design.Color.onHero.withAlphaComponent(0.6).cgColor : nil
+        spheres.forEach { $0.alpha = highContrast ? 0.25 : 1 }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -346,31 +358,33 @@ final class DiscoverFeatureCard: UIControl {
 
 }
 
-/// Short labels laid out left to right and wrapped to the next row when they do not fit.
+/// Short labels laid out left to right and wrapped to the next row using the shared `LotoFlowView`.
 final class DiscoverTagFlow: UIView {
-    private let tags: [String]
-    private var labels: [UIView] = []
-    private let rowSpacing = Design.Spacing.s
-    private let columnSpacing = Design.Spacing.s
+    private final class TagChipLabel: UILabel {
+        override func sizeThatFits(_ size: CGSize) -> CGSize {
+            let base = super.sizeThatFits(size)
+            return CGSize(width: min(base.width + Design.Spacing.m * 2, size.width),
+                          height: base.height + Design.Spacing.xs * 2)
+        }
+    }
+
+    private let flowView: LotoFlowView
 
     init(tags: [String], isOnHero: Bool = false) {
-        self.tags = tags
+        let chips = tags.map { Self.chip($0, isOnHero: isOnHero) }
+        flowView = LotoFlowView(views: chips)
+        flowView.spacing = Design.Spacing.s
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         setContentHuggingPriority(.required, for: .vertical)
         setContentCompressionResistancePriority(.required, for: .vertical)
-        labels = tags.map { Self.chip($0, isOnHero: isOnHero) }
-        labels.forEach(addSubview)
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: DiscoverTagFlow, _) in
-            view.invalidateIntrinsicContentSize()
-            view.setNeedsLayout()
-        }
+        fill(with: flowView)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     private static func chip(_ text: String, isOnHero: Bool) -> UIView {
-        let label = UILabel()
+        let label = TagChipLabel()
         label.apply(.metadata)
         label.numberOfLines = 1
         label.text = text
@@ -383,56 +397,7 @@ final class DiscoverTagFlow: UIView {
         return label
     }
 
-    private func chipSize(_ view: UIView, maxWidth: CGFloat) -> CGSize {
-        guard let label = view as? UILabel else { return .zero }
-        let size = label.sizeThatFits(CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
-        return CGSize(width: min(size.width + Design.Spacing.m * 2, maxWidth), height: size.height + Design.Spacing.xs * 2)
-    }
-
-    private func arrange(width: CGFloat, apply: Bool) -> CGSize {
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for view in labels {
-            let size = chipSize(view, maxWidth: width)
-            if x > 0, x + size.width > width {
-                x = 0
-                y += rowHeight + rowSpacing
-                rowHeight = 0
-            }
-            if apply { view.frame = CGRect(origin: CGPoint(x: x, y: y), size: size) }
-            x += size.width + columnSpacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: width, height: y + rowHeight)
-    }
-
-    /// Height at the width the view was last laid out with; the stack reads it through `intrinsicContentSize`.
-    private var fittedHeight: CGFloat = 0
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let size = arrange(width: bounds.width, apply: true)
-        if abs(size.height - fittedHeight) > 0.5 {
-            fittedHeight = size.height
-            invalidateIntrinsicContentSize()
-        }
-    }
-
-    override func sizeThatFits(_ size: CGSize) -> CGSize { arrange(width: size.width, apply: false) }
-
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: fittedHeight)
-    }
-
-    override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
-                                          verticalFittingPriority: UILayoutPriority) -> CGSize {
-        let width = targetSize.width > 0 ? targetSize.width : (bounds.width > 0 ? bounds.width : 320)
-        let height = arrange(width: width, apply: false).height
-        if abs(height - fittedHeight) > 0.5 {
-            fittedHeight = height
-            invalidateIntrinsicContentSize()
-        }
-        return CGSize(width: targetSize.width, height: height)
-    }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { flowView.sizeThatFits(size) }
 }
 
 extension UIColor {

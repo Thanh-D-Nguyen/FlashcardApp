@@ -102,12 +102,16 @@ final class LotoDrumView: UIView {
 
     // MARK: Spinning
 
+    private var lastNudge: CFTimeInterval = 0
+
     func startSpinning() {
         guard !spinning else { return }
         spinning = true
         guard !UIAccessibility.isReduceMotionEnabled else { return }
         spinStart = CACurrentMediaTime()
-        let link = CADisplayLink(target: self, selector: #selector(step))
+        lastNudge = 0
+        link?.invalidate()
+        let link = CADisplayLink(target: DrumLinkTarget(self), selector: #selector(DrumLinkTarget.tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -119,12 +123,13 @@ final class LotoDrumView: UIView {
         gravity.gravityDirection = CGVector(dx: 0, dy: 1)
     }
 
-    @objc private func step() {
+    fileprivate func step() {
         let elapsed = CACurrentMediaTime() - spinStart
         // The gravity turns round the drum, faster as the spin goes on, so the balls are carried up the wall and fall back.
         let angle = elapsed * (7 + elapsed * 2)
         gravity.gravityDirection = CGVector(dx: cos(angle) * 2.4, dy: sin(angle) * 2.4)
-        guard let ball = balls.randomElement() else { return }
+        guard elapsed - lastNudge >= 0.066, let ball = balls.randomElement() else { return }
+        lastNudge = elapsed
         let push = UIPushBehavior(items: [ball], mode: .instantaneous)
         push.pushDirection = CGVector(dx: CGFloat.random(in: -0.12...0.12), dy: CGFloat.random(in: -0.12...0.12))
         animator.addBehavior(push)
@@ -603,5 +608,15 @@ final class LotoLabView: UIView {
                 UIView.animate(withDuration: 0.4, delay: 0.1) { row.alpha = 1 }
             }
         }
+    }
+}
+
+/// Keeps the display link from retaining the drum (a display link retains its target).
+private final class DrumLinkTarget {
+    weak var drum: LotoDrumView?
+    init(_ drum: LotoDrumView) { self.drum = drum }
+    @objc func tick(_ link: CADisplayLink) {
+        guard let drum else { link.invalidate(); return }
+        drum.step()
     }
 }

@@ -52,51 +52,45 @@ final class StudyRatingView: UIStackView {
     }
 
     private static func makeButton(title: String, symbol: String, identifier: String) -> UIButton {
-        var configuration = UIButton.Configuration.filled()
-        configuration.cornerStyle = .capsule
-        configuration.buttonSize = .large
-        configuration.baseBackgroundColor = Design.Color.surface
-        configuration.baseForegroundColor = Design.Color.textPrimary
-        configuration.background.strokeColor = Design.Color.accent.withAlphaComponent(0.38)
-        configuration.background.strokeWidth = 1.5
-        configuration.image = UIImage(systemName: symbol)
-        configuration.imagePadding = Design.Spacing.s
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.m, bottom: Design.Spacing.m, trailing: Design.Spacing.m)
-        configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in Design.Color.accent }
-        var text = AttributedString(title)
-        text.font = UIFont.preferredFont(forTextStyle: .headline)
-        configuration.attributedTitle = text
-        let button = UIButton(configuration: configuration)
+        let button = UIButton(configuration: Design.Button.rating(title: title, symbol: symbol))
         button.enableAdaptiveCornerStyle()
         button.accessibilityIdentifier = identifier
-        button.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
+        button.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.Button.largeActionHeight).isActive = true
         return button
     }
 }
 
 /// An answer that could not be saved. The session waits here: the learner can try again or leave, knowing it will not count.
 final class StudySaveFailureView: UIStackView {
-    var onRetry: (() -> Void)?
-    var onLeave: (() -> Void)?
+    var onRetry: (() -> Void)? {
+        get { panel.onPrimary }
+        set { panel.onPrimary = newValue }
+    }
+    var onLeave: (() -> Void)? {
+        get { panel.onSecondary }
+        set { panel.onSecondary = newValue }
+    }
 
-    private let retryButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Try again", comment: "")))
-    private let leaveButton = UIButton(configuration: .plain())
+    private let panel = InlineErrorPanel(configuration: .init(
+        symbol: nil,
+        symbolTint: Design.Color.error,
+        primaryTitle: NSLocalizedString("Try again", comment: ""),
+        primaryIdentifier: "study_retry_save",
+        primaryHeight: Design.Button.largeActionHeight,
+        secondaryTitle: NSLocalizedString("Leave session", comment: ""),
+        secondaryTint: Design.Color.error,
+        secondaryIdentifier: "study_leave_unsaved",
+        messageIdentifier: nil,
+        messageColor: Design.Color.error,
+        detailText: nil,
+        cardSurface: false
+    ))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         axis = .vertical
         alignment = .fill
-        spacing = Design.Spacing.s
-        retryButton.accessibilityIdentifier = "study_retry_save"
-        retryButton.enableAdaptiveCornerStyle()
-        retryButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
-        retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
-        leaveButton.configuration?.title = NSLocalizedString("Leave session", comment: "")
-        leaveButton.configuration?.baseForegroundColor = Design.Color.error
-        leaveButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
-        leaveButton.accessibilityIdentifier = "study_leave_unsaved"
-        leaveButton.addAction(UIAction { [weak self] _ in self?.onLeave?() }, for: .primaryActionTriggered)
-        [retryButton, leaveButton].forEach(addArrangedSubview)
+        addArrangedSubview(panel)
     }
 
     @available(*, unavailable) required init(coder: NSCoder) { fatalError("init(coder:) is not supported") }

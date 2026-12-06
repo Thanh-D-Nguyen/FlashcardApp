@@ -9,6 +9,70 @@ protocol BJTMagazineAPIInterface: AnyObject {
     func article(slug: String) -> Single<BJTMagazineArticleDTO>
 }
 
+/// Shared public GET transport for anonymous read-only BJT endpoints (no bearer, no cookies, no URL cache).
+enum BJTPublicGet {
+    static func makeEphemeralSession() -> Session {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        return Session(configuration: configuration)
+    }
+
+    static func makeURL(baseURL: String, path: [String], query: [URLQueryItem]) -> URL? {
+        guard let base = URL(string: baseURL), let scheme = base.scheme, ["https", "http"].contains(scheme), base.host != nil,
+              base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
+              var components = URLComponents(url: path.reduce(base) { $0.appendingPathComponent($1) }, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        if !query.isEmpty { components.queryItems = query }
+        return components.url
+    }
+
+    static func get<Response: Decodable>(session: Session,
+                                         baseURL: @escaping () -> String,
+                                         path: [String],
+                                         query: [URLQueryItem],
+                                         timeout: TimeInterval = 15) -> Single<Response> {
+        Single.create { observer in
+            guard let url = makeURL(baseURL: baseURL(), path: path, query: query) else {
+                observer(.failure(LearnerAPIError.server(0)))
+                return Disposables.create()
+            }
+            let request = session.request(url, headers: ["Accept": "application/json"], requestModifier: { $0.timeoutInterval = timeout })
+            request.responseData { response in
+                observer(BJTLearnerAPI.result(of: response))
+            }
+            return Disposables.create { request.cancel() }
+        }
+    }
+
+    static func getData(session: Session,
+                        baseURL: @escaping () -> String,
+                        path: [String],
+                        query: [URLQueryItem],
+                        timeout: TimeInterval = 30) -> Single<Data> {
+        Single.create { observer in
+            guard let url = makeURL(baseURL: baseURL(), path: path, query: query) else {
+                observer(.failure(LearnerAPIError.server(0)))
+                return Disposables.create()
+            }
+            let request = session.request(url, method: .get, headers: ["Accept": "application/json"], requestModifier: { $0.timeoutInterval = timeout })
+            request.responseData { response in
+                if let error = response.error, response.response == nil {
+                    return observer(.failure(BJTLearnerAPI.transportError(error)))
+                }
+                guard let status = response.response?.statusCode else { return observer(.failure(LearnerAPIError.invalidResponse)) }
+                let data = response.data ?? Data()
+                guard (200..<300).contains(status) else { return observer(.failure(BJTLearnerAPI.statusError(status, data: data))) }
+                observer(.success(data))
+            }
+            return Disposables.create { request.cancel() }
+        }
+    }
+}
+
 /// Public read of the magazine. It sends no token and no cookie: the articles are the same for everyone, so a session
 /// never has to reach these requests. Disposing the subscription cancels the request.
 final class BJTMagazineAPI: BJTMagazineAPIInterface {
@@ -21,12 +85,7 @@ final class BJTMagazineAPI: BJTMagazineAPIInterface {
     private let baseURL: () -> String
 
     init(session: Session? = nil, baseURL: @escaping () -> String = { EnvironmentConfig.baseUrl() }) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        configuration.urlCredentialStorage = nil
-        self.session = session ?? Session(configuration: configuration)
+        self.session = session ?? BJTPublicGet.makeEphemeralSession()
         self.baseURL = baseURL
     }
 
@@ -45,24 +104,7 @@ final class BJTMagazineAPI: BJTMagazineAPIInterface {
     }
 
     fileprivate func get<Response: Decodable>(path: [String], query: [URLQueryItem]) -> Single<Response> {
-        Single.create { [self] observer in
-            guard let base = URL(string: baseURL()), let scheme = base.scheme, ["https", "http"].contains(scheme), base.host != nil,
-                  base.user == nil, base.password == nil, base.query == nil, base.fragment == nil,
-                  var components = URLComponents(url: path.reduce(base) { $0.appendingPathComponent($1) }, resolvingAgainstBaseURL: false) else {
-                observer(.failure(LearnerAPIError.server(0)))
-                return Disposables.create()
-            }
-            if !query.isEmpty { components.queryItems = query }
-            guard let url = components.url else {
-                observer(.failure(LearnerAPIError.server(0)))
-                return Disposables.create()
-            }
-            let request = session.request(url, headers: ["Accept": "application/json"], requestModifier: { $0.timeoutInterval = 15 })
-            request.responseData { response in
-                observer(BJTLearnerAPI.result(of: response))
-            }
-            return Disposables.create { request.cancel() }
-        }
+        BJTPublicGet.get(session: session, baseURL: baseURL, path: path, query: query)
     }
 }
 

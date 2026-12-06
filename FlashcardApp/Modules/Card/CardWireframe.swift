@@ -42,8 +42,8 @@ final class CardWireframe: BaseWireframe<CardViewController> {
     init() {
         let moduleViewController = CardViewController()
         super.init(viewController: moduleViewController)
-        moduleViewController.title = MainTabbarName.card.title
-        moduleViewController.tabBarItem = MainTabbarName.card.tabBarItem
+        moduleViewController.title = MainTab.cards.title
+        moduleViewController.tabBarItem = MainTab.cards.tabBarItem
         let deskInteractor = DeskInteractor()
         let presenter = CardPresenter(deskInteractor: deskInteractor, wireframe: self)
         presenter.view = moduleViewController
@@ -105,11 +105,7 @@ extension CardWireframe: CardWireframeInterface {
     }
 
     func showSignIn(onFinish: @escaping () -> Void) {
-        let login = MailLoginWireframe(onFinish: onFinish)
-        // Read once: the wireframe hands out its only strong reference to the controller on first access.
-        let loginController = login.viewController
-        loginController.modalPresentationStyle = .fullScreen
-        viewController.present(loginController, animated: true)
+        MailLoginWireframe.present(from: viewController, onFinish: onFinish)
     }
 
     func confirmDelete(deckName: String, onConfirm: @escaping () -> Void) {

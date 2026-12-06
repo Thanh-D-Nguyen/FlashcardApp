@@ -94,7 +94,7 @@ enum Design {
             color.withAlphaComponent(0.12)
         }
 
-        private static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
+        static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
             dynamic(light: light, dark: rgb(dark))
         }
 
@@ -103,7 +103,7 @@ enum Design {
             return UIColor { $0.userInterfaceStyle == .dark ? dark : lightColor }
         }
 
-        private static func rgb(_ value: UInt32) -> UIColor {
+        static func rgb(_ value: UInt32) -> UIColor {
             UIColor(red: CGFloat((value >> 16) & 0xFF) / 255,
                     green: CGFloat((value >> 8) & 0xFF) / 255,
                     blue: CGFloat(value & 0xFF) / 255, alpha: 1)
@@ -366,6 +366,30 @@ enum Design {
             configuration.contentInsets = .zero
             configuration.baseBackgroundColor = Color.onHero
             configuration.baseForegroundColor = Color.heroDeep
+            return configuration
+        }
+
+        /// Minimum height for large study/review action buttons (comfortably above 44 pt hit target).
+        static let largeActionHeight: CGFloat = 56
+        /// Minimum face height shared by Study and Review flashcards.
+        static let studyCardMinimumHeight: CGFloat = 320
+
+        /// Self-rating choice button shared by Study and Review (equal visual weight; words and icons differentiate).
+        static func rating(title: String, symbol: String, traits: UITraitCollection = .current) -> UIButton.Configuration {
+            var configuration = UIButton.Configuration.filled()
+            configuration.cornerStyle = cornerStyle(for: traits)
+            configuration.buttonSize = .large
+            configuration.baseBackgroundColor = Color.surface
+            configuration.baseForegroundColor = Color.textPrimary
+            configuration.background.strokeColor = Color.accent.withAlphaComponent(0.38)
+            configuration.background.strokeWidth = 1.5
+            configuration.image = UIImage(systemName: symbol)
+            configuration.imagePadding = Spacing.s
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: Spacing.m, leading: Spacing.m, bottom: Spacing.m, trailing: Spacing.m)
+            configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in Color.accent }
+            var text = AttributedString(title)
+            text.font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
+            configuration.attributedTitle = text
             return configuration
         }
 

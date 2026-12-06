@@ -10,7 +10,7 @@
 import Foundation
 
 protocol StartUpInteractorInterface: AnyObject {
-    /// Installs the bundled offline database when needed and opens it. Both callbacks run on the main thread.
+    /// Opens and migrates the local Realm store, then starts sync. Both callbacks run on the main thread.
     func prepareDatabase(onComplete: @escaping () -> Void, onError: @escaping (AppError) -> Void)
 }
 

@@ -248,8 +248,27 @@ final class CardStudyPresenter {
             session = StudySession(cards: cards, quizPool: cardIDs == nil ? nil : wholeDeck, mode: preferences.mode,
                                    shuffled: cardIDs == nil && preferences.isShuffled, random: random)
             startRun()
+            preloadCredits(for: cards)
         }
         publish(.none)
+    }
+
+    /// Reads local image attribution JSON off the main thread for upcoming cards so flipping cards does not block main.
+    private func preloadCredits(for cards: [StudyCard]) {
+        let missing = Array(Set(cards.map(\.imageReference).filter { !$0.isEmpty && creditCache[$0] == nil }))
+        guard !missing.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var loaded: [String: String] = [:]
+            for reference in missing {
+                loaded[reference] = CardImageStore.shared.attribution(for: reference)?.creditLine ?? ""
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                for (reference, line) in loaded where self.creditCache[reference] == nil {
+                    self.creditCache[reference] = line
+                }
+            }
+        }
     }
 
     /// Starts counting a new run: the owner is fixed and nothing is saved or pending yet.

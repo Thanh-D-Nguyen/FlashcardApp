@@ -7,6 +7,14 @@ struct TodayDeckChoice: Equatable {
     let cardCount: Int
 }
 
+/// A single consistent read of the local data Today needs on reload, avoiding repeated Realm scans.
+struct TodayReloadSnapshot {
+    let plan: TodayPlan
+    let deckChoices: [TodayDeckChoice]
+    let studiedDaysInCurrentWeek: Set<Date>
+    let weakSkill: LearnerWeakSkill?
+}
+
 protocol TodayInteractorInterface: AnyObject {
     /// What Today offers this learner now. Throws when the saved progress cannot be read: the learner is told, never shown zeros.
     func plan(ownerKey: String, now: Date) throws -> TodayPlan
@@ -18,11 +26,20 @@ protocol TodayInteractorInterface: AnyObject {
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date>
     /// Weakest skill inferred from recent real review attempts, or `nil` when not enough history exists.
     func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill?
+    /// Loads plan, deck choices, weekly activity and weak skill in one pass over the local store.
+    func reloadSnapshot(ownerKey: String, now: Date) throws -> TodayReloadSnapshot
 }
 
 extension TodayInteractorInterface {
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date> { [] }
     func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? { nil }
+    func reloadSnapshot(ownerKey: String, now: Date) throws -> TodayReloadSnapshot {
+        let studiedDays = studiedDaysInCurrentWeek(ownerKey: ownerKey, now: now)
+        let choices = deckChoices()
+        let weak = weakSkill(ownerKey: ownerKey, now: now)
+        let latest = try plan(ownerKey: ownerKey, now: now)
+        return TodayReloadSnapshot(plan: latest, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays, weakSkill: weak)
+    }
 }
 
 final class TodayInteractor: TodayInteractorInterface {
@@ -45,6 +62,46 @@ final class TodayInteractor: TodayInteractorInterface {
         self.studyPreferences = studyPreferences
         self.preferences = preferences
         self.calendar = calendar
+    }
+
+    func reloadSnapshot(ownerKey: String, now: Date) throws -> TodayReloadSnapshot {
+        let allDecks = decks.getAll()
+        let choices = allDecks.map { TodayDeckChoice(id: $0.id, name: $0.name, cardCount: $0.cards.count) }
+        let todayDecks = allDecks.map(Self.todayDeck(from:))
+
+        try schedules.ensureSchedules(ownerKey: ownerKey)
+
+        let day = TodayBusinessDay.range(containing: now, calendar: calendar)
+        let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? day.lowerBound
+        let weekStart = TodayStreakStripBuilder.currentWeekStart(for: now, calendar: calendar)
+        let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
+        let todayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? weekEnd
+        let upperBound = min(weekEnd, todayEnd)
+
+        let earliest = min(recent, weekStart)
+        let allAttempts = schedules.attempts(ownerKey: ownerKey, answeredSince: earliest)
+        let recentAttempts = allAttempts.filter { $0.answeredAt >= recent }
+        let attemptsToday = recentAttempts.filter { day.contains($0.answeredAt) && $0.answeredAt <= now }
+
+        var studiedDays: Set<Date> = []
+        for attempt in allAttempts where attempt.answeredAt >= weekStart && attempt.answeredAt < upperBound {
+            studiedDays.insert(calendar.startOfDay(for: attempt.answeredAt))
+        }
+        for lesson in lessonProgress.allProgress(ownerKey: ownerKey) {
+            if let done = lesson.completedAt, done >= weekStart, done < upperBound {
+                studiedDays.insert(calendar.startOfDay(for: done))
+            }
+        }
+
+        let weak = LearnerWeakSkill.infer(from: recentAttempts.filter { $0.answeredAt <= now })
+        let todayPlan = TodayPlanner.plan(decks: todayDecks,
+                                          selectedDeckID: preferences.selectedDeckID(ownerKey: ownerKey),
+                                          mode: studyPreferences.mode,
+                                          schedules: schedules.schedules(ownerKey: ownerKey),
+                                          attemptsToday: attemptsToday,
+                                          budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
+                                          now: now, dueBefore: day.upperBound, recentAttempts: recentAttempts)
+        return TodayReloadSnapshot(plan: todayPlan, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays, weakSkill: weak)
     }
 
     func plan(ownerKey: String, now: Date) throws -> TodayPlan {

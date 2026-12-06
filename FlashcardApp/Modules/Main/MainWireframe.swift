@@ -9,10 +9,6 @@
 
 import UIKit
 
-protocol MainWireframeInterface: AnyObject {
-    
-}
-
 final class MainWireframe: BaseWireframe<MainViewController> {
 
     private let storyboard = UIStoryboard(name: "Main", bundle: nil)
@@ -20,12 +16,8 @@ final class MainWireframe: BaseWireframe<MainViewController> {
     init(selectedTab: MainTab = .today) {
         let moduleViewController = storyboard.instantiateViewController(ofType: MainViewController.self)
         super.init(viewController: moduleViewController)
-        let interactor = MainInteractor()
-        let presenter = MainPresenter(interactor: interactor, wireframe: self, selectedTab: selectedTab)
+        let presenter = MainPresenter(selectedTab: selectedTab)
         moduleViewController.presenter = presenter
     }
 
-}
-
-extension MainWireframe: MainWireframeInterface {
 }

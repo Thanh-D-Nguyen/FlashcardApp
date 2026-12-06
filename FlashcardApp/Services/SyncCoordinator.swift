@@ -47,7 +47,6 @@ enum SyncBackoff {
 
 protocol SyncCoordinating: AnyObject {
     var statusRelay: BehaviorRelay<SyncStatus> { get }
-    var didSyncData: Observable<Void> { get }
     func syncNow()
     func pendingSyncCount(for userId: String) -> Int
     func flushBeforeLogout(timeout: TimeInterval) -> Single<Int>
@@ -71,8 +70,6 @@ final class SyncCoordinator: SyncCoordinating {
     private static let maxPermanentFailureAttempts = 3
 
     let statusRelay = BehaviorRelay<SyncStatus>(value: .idle)
-    private let didSyncRelay = PublishRelay<Void>()
-    var didSyncData: Observable<Void> { didSyncRelay.asObservable() }
 
     private let api: BJTSyncAPIInterface
     private let realmProvider: () -> Realm?
@@ -389,7 +386,6 @@ final class SyncCoordinator: SyncCoordinating {
                 statusRelay.accept(.synced(timestamp))
             }
             if report.decksPulled > 0 || report.attemptsPulled > 0 || report.schedulesRebuilt {
-                didSyncRelay.accept(())
                 NotificationCenter.default.post(name: Self.didSyncNotification, object: self)
             }
         }
@@ -1359,7 +1355,6 @@ final class SyncCoordinator: SyncCoordinating {
             todayPreferences.setSelectedDeckID(guestDeckId, ownerKey: userId)
         }
         recordSignedInUser(userId)
-        didSyncRelay.accept(())
         NotificationCenter.default.post(name: Self.didSyncNotification, object: self)
     }
 
@@ -1438,7 +1433,6 @@ final class SyncCoordinator: SyncCoordinating {
             }
         }
         mediaMaintenance()
-        didSyncRelay.accept(())
         NotificationCenter.default.post(name: Self.didSyncNotification, object: self)
     }
 
@@ -1456,7 +1450,6 @@ final class SyncCoordinator: SyncCoordinating {
         }
         legacyLinks.clear(forAccount: userId)
         mediaMaintenance()
-        didSyncRelay.accept(())
         NotificationCenter.default.post(name: Self.didSyncNotification, object: self)
     }
 

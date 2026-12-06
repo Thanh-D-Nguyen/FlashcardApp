@@ -5,8 +5,6 @@
 //  Created by タイン・グエン on 2023/02/23.
 //
 import Foundation
-import Kingfisher
-import UIKit
 
 class CardEntity: Codable {
     var id: String
@@ -47,10 +45,5 @@ extension CardEntity {
         card.imageUrl = imageUrl
         card.videoUrl = videoUrl
         return card
-    }
-    
-    func setImageToImageView(_ imageView: UIImageView) {
-        let imageUrl = URL(string: imageUrl)
-        imageView.kf.setImage(with: imageUrl)
     }
 }

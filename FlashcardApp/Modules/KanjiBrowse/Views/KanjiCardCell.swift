@@ -37,7 +37,7 @@ final class KanjiCardCell: UICollectionViewCell {
         contentView.layer.cornerRadius = Design.Radius.card
         contentView.layer.cornerCurve = .continuous
         contentView.layer.borderWidth = 1
-        contentView.layer.borderColor = Design.Color.border.cgColor
+        contentView.observeAdaptiveBorder { Design.Color.border }
         contentView.clipsToBounds = true
 
         readingLabel.font = .preferredFont(forTextStyle: .subheadline)
@@ -46,7 +46,7 @@ final class KanjiCardCell: UICollectionViewCell {
         kanjiLabel.font = Self.kanjiFont
         kanjiLabel.textColor = Self.faceText
         kanjiLabel.textAlignment = .center
-        glossLabel.font = .preferredFont(forTextStyle: .subheadline).withTraits(.traitBold)
+        glossLabel.font = Design.TextRole.weighted(.subheadline, weight: .bold)
         glossLabel.adjustsFontForContentSizeCategory = true
         glossLabel.textColor = Self.glossColor
         glossLabel.numberOfLines = 2
@@ -113,6 +113,16 @@ final class KanjiCardCell: UICollectionViewCell {
         ])
         isAccessibilityElement = true
         accessibilityTraits = .button
+        updateLineLimits()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: KanjiCardCell, _) in
+            cell.updateLineLimits()
+        }
+    }
+
+    private func updateLineLimits() {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        glossLabel.numberOfLines = isAX ? 0 : 2
+        meaningLabel.numberOfLines = isAX ? 0 : 1
     }
 
     private static var kanjiFont: UIFont {
@@ -129,12 +139,24 @@ final class KanjiCardCell: UICollectionViewCell {
         glossLabel.text = card.glossVi ?? card.meaningVi
         meaningLabel.text = card.glossVi != nil ? card.meaningVi : nil
         radicalLabel.text = card.radical ?? card.character
-        accessibilityLabel = [card.character, card.reading, card.glossVi ?? card.meaningVi]
+        let voiceOverParts: [String?] = AppLanguage.current == .japanese
+            ? [card.character, card.reading]
+            : [card.character, card.reading, card.glossVi ?? card.meaningVi]
+        accessibilityLabel = voiceOverParts
             .compactMap { $0 }
+            .filter { !$0.isEmpty }
             .joined(separator: " ")
         showPlaceholder()
         guard let url = card.illustrationURL else { return }
-        imageView.kf.setImage(with: url, options: [.cacheOriginalImage]) { [weak self] result in
+        let side = max(illustrationBox.bounds.width, 120)
+        let scale = max(traitCollection.displayScale, 2)
+        let targetPixels = CGSize(width: side * scale, height: side * scale)
+        let options: KingfisherOptionsInfo = [
+            .processor(DownsamplingImageProcessor(size: targetPixels)),
+            .scaleFactor(1),
+            .cacheOriginalImage
+        ]
+        imageView.kf.setImage(with: url, options: options) { [weak self] result in
             guard let self else { return }
             if case .success = result {
                 self.imageView.isHidden = false
@@ -160,12 +182,5 @@ final class KanjiCardCell: UICollectionViewCell {
         glossLabel.text = nil
         meaningLabel.text = nil
         accessibilityLabel = nil
-    }
-}
-
-private extension UIFont {
-    func withTraits(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        guard let descriptor = fontDescriptor.withSymbolicTraits(traits) else { return self }
-        return UIFont(descriptor: descriptor, size: 0)
     }
 }

@@ -171,22 +171,15 @@ final class MailLoginViewController: BaseViewController {
     /// Google's light/dark button theme (white or near-black fill, grey outline, standard "G"), in the screen's capsule
     /// shape and Dynamic Type headline so it sits with the other two actions.
     private static func googleConfiguration(title: String, traits: UITraitCollection) -> UIButton.Configuration {
-        func color(light: UInt32, dark: UInt32) -> UIColor {
-            func rgb(_ value: UInt32) -> UIColor {
-                UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
-                        blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-            }
-            return UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) }
-        }
         var configuration = UIButton.Configuration.plain()
         configuration.title = title
         configuration.image = googleLogo()
         configuration.imagePadding = Design.Spacing.m
         configuration.cornerStyle = Design.Button.cornerStyle(for: traits)
         configuration.buttonSize = .large
-        configuration.baseForegroundColor = color(light: 0x1F1F1F, dark: 0xE3E3E3)
-        configuration.background.backgroundColor = color(light: 0xFFFFFF, dark: 0x131314)
-        configuration.background.strokeColor = color(light: 0x747775, dark: 0x8E918F)
+        configuration.baseForegroundColor = Design.Color.dynamic(light: 0x1F1F1F, dark: 0xE3E3E3)
+        configuration.background.backgroundColor = Design.Color.dynamic(light: 0xFFFFFF, dark: 0x131314)
+        configuration.background.strokeColor = Design.Color.dynamic(light: 0x747775, dark: 0x8E918F)
         configuration.background.strokeWidth = 1
         return styled(configuration)
     }

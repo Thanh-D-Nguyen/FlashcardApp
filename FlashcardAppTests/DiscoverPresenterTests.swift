@@ -43,7 +43,7 @@ final class DiscoverPresenterTests: XCTestCase {
     func test_theTabIsTheFourthAndSettingsStaysLast() {
         XCTAssertEqual(MainTab.discover.rawValue, 3)
         XCTAssertEqual(MainTab.settings.rawValue, 4)
-        XCTAssertEqual(MainTabbarName.discover.title, NSLocalizedString("Discover", comment: ""))
+        XCTAssertEqual(MainTab.discover.title, NSLocalizedString("Discover", comment: ""))
     }
 
     // MARK: Today's find

@@ -31,7 +31,10 @@ enum NewDeckFlow {
         let generator = DeckGeneratorWireframe(onImported: onImported)
         let navigation = UINavigationController(rootViewController: generator.viewController)
         navigation.modalPresentationStyle = .pageSheet
-        navigation.sheetPresentationController?.detents = [.large()]
+        if let sheet = navigation.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+        }
         presenter.present(navigation, animated: true)
     }
 

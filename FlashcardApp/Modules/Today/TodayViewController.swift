@@ -174,51 +174,74 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
 
     // MARK: TodayViewInterface
 
+    private var lastRenderedState: TodayViewState?
+
     func render(_ state: TodayViewState) {
-        switch state.phase {
-        case .failed:
-            deckControls.isHidden = true
-            failureView.isHidden = false
-            failureView.configure(title: state.failureTitle ?? "", message: state.failureMessage ?? "")
-        case .loaded:
-            failureView.isHidden = true
-            deckControls.isHidden = state.hero == nil
-            if let hero = state.hero { deckControls.configure(hero, rows: state.rows) }
+        let previous = lastRenderedState
+        defer { lastRenderedState = state }
+
+        if previous == nil || previous?.phase != state.phase || previous?.failureTitle != state.failureTitle
+            || previous?.failureMessage != state.failureMessage || previous?.hero != state.hero || previous?.rows != state.rows {
+            switch state.phase {
+            case .failed:
+                deckControls.isHidden = true
+                failureView.isHidden = false
+                failureView.configure(title: state.failureTitle ?? "", message: state.failureMessage ?? "")
+            case .loaded:
+                failureView.isHidden = true
+                deckControls.isHidden = state.hero == nil
+                if let hero = state.hero { deckControls.configure(hero, rows: state.rows) }
+            }
         }
-        lessonSlot.isHidden = state.lessonCard == nil
-        if let card = state.lessonCard { lessonSlot.configure(card) }
-        radarCard.isHidden = state.radar == nil
-        if let radar = state.radar {
-            radarCard.configure(radar)
+        if previous == nil || previous?.lessonCard != state.lessonCard {
+            lessonSlot.isHidden = state.lessonCard == nil
+            if let card = state.lessonCard { lessonSlot.configure(card) }
         }
-        streakView.isHidden = state.streak == nil
-        if let streak = state.streak { streakView.configure(streak) }
-        resumeCard.isHidden = state.resumeCard == nil
-        if let resume = state.resumeCard { resumeCard.configure(resume) }
-        questView.isHidden = state.quest == nil
-        if let quest = state.quest { questView.configure(quest) }
-        progressGroup.isHidden = state.progress == nil
-        if let progress = state.progress {
-            progressTitle.text = progress.title
-            progressDetail.text = progress.detail
-            progressDetail.isHidden = progress.detail == nil
+        if previous == nil || previous?.radar != state.radar {
+            radarCard.isHidden = state.radar == nil
+            if let radar = state.radar { radarCard.configure(radar) }
+        }
+        if previous == nil || previous?.streak != state.streak {
+            streakView.isHidden = state.streak == nil
+            if let streak = state.streak { streakView.configure(streak) }
+        }
+        if previous == nil || previous?.resumeCard != state.resumeCard {
+            resumeCard.isHidden = state.resumeCard == nil
+            if let resume = state.resumeCard { resumeCard.configure(resume) }
+        }
+        if previous == nil || previous?.quest != state.quest {
+            questView.isHidden = state.quest == nil
+            if let quest = state.quest { questView.configure(quest) }
+        }
+        if previous == nil || previous?.progress != state.progress {
+            progressGroup.isHidden = state.progress == nil
+            if let progress = state.progress {
+                progressTitle.text = progress.title
+                progressDetail.text = progress.detail
+                progressDetail.isHidden = progress.detail == nil
+            }
         }
         let hasJourney = state.dayJourney != nil
-        dayHeroView.isHidden = !hasJourney
-        dayLineView.isHidden = !hasJourney
-        stationActionCard.isHidden = !hasJourney
-        dayFooterView.isHidden = !hasJourney
-        if let journey = state.dayJourney {
-            dayHeroView.configure(journey)
-            dayLineView.configure(journey)
-            stationActionCard.configure(journey.focusedStation)
-            dayFooterView.configure(journey)
+        if previous == nil || previous?.dayJourney != state.dayJourney {
+            dayHeroView.isHidden = !hasJourney
+            dayLineView.isHidden = !hasJourney
+            stationActionCard.isHidden = !hasJourney
+            dayFooterView.isHidden = !hasJourney
+            if let journey = state.dayJourney {
+                dayHeroView.configure(journey)
+                dayLineView.configure(journey)
+                stationActionCard.configure(journey.focusedStation)
+                dayFooterView.configure(journey)
+            }
         }
-        dateHeader.isHidden = hasJourney || state.life == nil
-        hubView.isHidden = state.life == nil
-        if let life = state.life {
-            dateHeader.configure(life.header, monthNumber: life.header.month)
-            hubView.configure(life)
+        let hadJourney = previous?.dayJourney != nil
+        if previous == nil || previous?.life != state.life || hadJourney != hasJourney {
+            dateHeader.isHidden = hasJourney || state.life == nil
+            hubView.isHidden = state.life == nil
+            if let life = state.life {
+                dateHeader.configure(life.header, monthNumber: life.header.month)
+                hubView.configure(life)
+            }
         }
     }
 
@@ -462,47 +485,35 @@ final class TodayRowView: UIControl {
 
 /// Shown instead of the hero when the saved progress cannot be read.
 final class TodayFailureView: UIView {
-    var onRetry: (() -> Void)?
+    var onRetry: (() -> Void)? {
+        get { panel.onPrimary }
+        set { panel.onPrimary = newValue }
+    }
 
-    private let icon = UIImageView(image: UIImage(systemName: "exclamationmark.triangle"))
-    private let titleLabel = UILabel()
-    private let messageLabel = UILabel()
-    private let retryButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Try again", comment: "")))
+    private let panel = InlineErrorPanel(configuration: .init(
+        symbol: "exclamationmark.triangle",
+        symbolTint: Design.Color.warning,
+        primaryTitle: NSLocalizedString("Try again", comment: ""),
+        primaryIdentifier: "today_retry",
+        primaryHeight: nil,
+        secondaryTitle: nil,
+        secondaryTint: nil,
+        secondaryIdentifier: nil,
+        messageIdentifier: nil,
+        messageColor: Design.Color.textSecondary,
+        detailText: nil,
+        cardSurface: true
+    ))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        applyCardSurface(radius: Design.Radius.card)
-        icon.tintColor = Design.Color.warning
-        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title1)
-        icon.isAccessibilityElement = false
-        titleLabel.apply(.title)
-        titleLabel.textAlignment = .center
-        titleLabel.accessibilityTraits = .header
-        messageLabel.apply(.reading)
-        messageLabel.textAlignment = .center
-        retryButton.accessibilityIdentifier = "today_retry"
-        retryButton.enableAdaptiveCornerStyle()
-        retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
-        let stack = UIStackView(arrangedSubviews: [icon, titleLabel, messageLabel, retryButton])
-        stack.axis = .vertical
-        stack.alignment = .center
-        stack.spacing = Design.Spacing.s
-        stack.setCustomSpacing(Design.Spacing.l, after: messageLabel)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.xl),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.xl),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
-        ])
+        fill(with: panel)
         isHidden = true
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func configure(title: String, message: String) {
-        titleLabel.text = title
-        messageLabel.text = message
+        panel.update(title: title, message: message)
     }
 }

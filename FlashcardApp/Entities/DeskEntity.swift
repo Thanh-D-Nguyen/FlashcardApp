@@ -57,11 +57,6 @@ class DeskEntity {
     }
 }
 
-struct CreateDeskEntity {
-    var name: String
-    var description: String
-}
-
 extension DeskEntity {
     func toRealm() -> RDesk {
         let desk = RDesk()

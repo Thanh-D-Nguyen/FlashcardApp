@@ -42,6 +42,17 @@ extension BaseWireframe: WireframeInterface {
             viewController.present(alert, animated: true, completion: nil)
         }
     }
+
+    func presentActionSheet(title: String?, message: String? = nil, actions: [UIAlertAction]) {
+        let sheet = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+        actions.forEach { sheet.addAction($0) }
+        sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        if viewController.traitCollection.userInterfaceIdiom == .pad {
+            sheet.popoverPresentationController?.sourceView = viewController.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: viewController.view.bounds.midX, y: viewController.view.bounds.midY, width: 0, height: 0)
+        }
+        viewController.present(sheet, animated: true)
+    }
     
     func back() {
         navigationController?.popViewController(animated: true)
@@ -49,6 +60,16 @@ extension BaseWireframe: WireframeInterface {
     
     func close() {
         viewController.dismiss(animated: true)
+    }
+
+    /// Dismisses a presented module and passes its result to `completion` once the transition completes.
+    func dismissAndFinish<Result>(with value: Result, completion: @escaping (Result) -> Void) {
+        viewController.presentingViewController?.dismiss(animated: true) { completion(value) }
+    }
+
+    func presentSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 }
 
@@ -67,12 +88,6 @@ extension BaseWireframe {
         return viewController.tabBarController
     }
     
-}
-
-extension UIViewController {
-    func presentWireframe<ViewController>(_ wireframe: BaseWireframe<ViewController>, animated: Bool = true, completion: (() -> Void)? = nil) {
-        present(wireframe.viewController, animated: animated, completion: completion)
-    }
 }
 
 extension UINavigationController {

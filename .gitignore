@@ -90,3 +90,9 @@ fastlane/test_output
 iOSInjectionProject/
 # Developer endpoint overrides
 FlashcardApp/Environments/*.local.xcconfig
+
+# macOS and Python generated files
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo

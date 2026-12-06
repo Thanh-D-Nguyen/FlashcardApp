@@ -151,11 +151,7 @@ enum ServerDeckMapper {
     }
 
     static func date(from iso: String?) -> Date? {
-        guard let iso else { return nil }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let plain = ISO8601DateFormatter()
-        return fractional.date(from: iso) ?? plain.date(from: iso)
+        BJTSyncDate.parse(iso)
     }
 
     private static func make(id: String, owned: Bool, titleVi: String, titleJa: String?, descriptionVi: String?, descriptionJa: String?,

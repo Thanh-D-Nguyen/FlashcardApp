@@ -24,7 +24,6 @@ final class SkeletonCell: UITableViewCell {
     }
 
     private let content = UIView()
-    private var widthConstraints: [NSLayoutConstraint] = []
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)

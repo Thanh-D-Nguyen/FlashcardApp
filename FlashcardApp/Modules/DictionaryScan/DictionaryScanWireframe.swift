@@ -41,12 +41,10 @@ extension DictionaryScanWireframe: DictionaryScanWireframeInterface {
     }
 
     func finish(lookingUp text: String) {
-        let completion = onLookUp
-        viewController.presentingViewController?.dismiss(animated: true) { completion(text) }
+        dismissAndFinish(with: text, completion: onLookUp)
     }
 
     func openSystemSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url)
+        presentSystemSettings()
     }
 }
