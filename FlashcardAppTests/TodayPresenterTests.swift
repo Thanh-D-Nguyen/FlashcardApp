@@ -1171,4 +1171,82 @@ final class TodayFocusTests: XCTestCase {
             XCTFail("Expected today_station_wake control inside slim Day Journey rail")
         }
     }
+
+    func test_dailyGoalKeepsTotalReviewedAcrossChooseDeckAndDeckSwitchAndHidesZeroDayStreak() throws {
+        var choosePlan = TodayPlan(kind: .chooseDeck, budgetMinutes: 5)
+        choosePlan.totalReviewedToday = 12
+
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(choosePlan)
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let streak = FakeStreak()
+        streak.streak = AccountStreak(days: 0, countsToday: false)
+
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { "u1" },
+                                       now: { Date(timeIntervalSince1970: 1_800_000_000) }, streak: streak)
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let chooseGoal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertEqual(chooseGoal.reviewedToday, 12, "P1-01: .chooseDeck must display real total reviews today, not 0")
+        XCTAssertEqual(chooseGoal.targetCards, 15)
+        XCTAssertFalse(chooseGoal.isReached)
+        XCTAssertNil(chooseGoal.streakDays, "P2-03: a 0-day AccountStreak must not render a streak pill")
+        XCTAssertNil(chooseGoal.streakBadgeText)
+
+        var switchedPlan = TodayPlan(kind: .practice, deckID: "b", deckName: "Deck B", cardCount: 10, skill: .selfRecall)
+        switchedPlan.sessionCardIDs = (1...10).map { "b-c\($0)" }
+        switchedPlan.budgetMinutes = 5
+        switchedPlan.progress = TodayProgress(saved: 0, quizCorrect: 0, quizIncorrect: 0, selfRated: 0)
+        switchedPlan.totalReviewedToday = 15
+        interactor.result = .success(switchedPlan)
+        presenter.refresh()
+
+        let switchedGoal = try XCTUnwrap(view.renders.last?.dailyGoal)
+        XCTAssertEqual(switchedGoal.reviewedToday, 15, "P1-01: switching to an unstudied deck must keep today's goal reached")
+        XCTAssertTrue(switchedGoal.isReached)
+    }
+
+    func test_englishFocusHeroUsesSingularCardCopyWhenCountIsOne() {
+        defer { AppLocalization.reset() }
+        AppLocalization.activate(.english)
+
+        var dueOne = TodayPlan(kind: .due, deckID: "d1", deckName: "N5", cardCount: 10, skill: .selfRecall)
+        dueOne.dueCount = 1
+        dueOne.sessionCardIDs = ["c1"]
+        let dueOneHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(dueOneHero.headline, "Today: 1 due card · ~1 min")
+
+        var dueTwo = dueOne
+        dueTwo.dueCount = 2
+        dueTwo.sessionCardIDs = ["c1", "c2"]
+        let dueTwoHero = TodayPresenter.makeFocusHero(plan: dueTwo, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(dueTwoHero.headline, "Today: 2 due cards · ~1 min")
+
+        var backlogOne = dueOne
+        backlogOne.dueCount = 3
+        backlogOne.sessionCardIDs = ["c1"]
+        let backlogHero = TodayPresenter.makeFocusHero(plan: backlogOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(backlogHero.subtitle, "Session of 1 card · 2 more waiting")
+
+        var practiceOne = TodayPlan(kind: .practice, deckID: "d1", deckName: "N5", cardCount: 1, skill: .selfRecall)
+        practiceOne.sessionCardIDs = ["c1"]
+        let practiceHero = TodayPresenter.makeFocusHero(plan: practiceOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertEqual(practiceHero.headline, "Today: 1 card to practise · ~1 min")
+
+        var doneOne = TodayPlan(kind: .doneToday, deckID: "d1", deckName: "N5", cardCount: 1, skill: .selfRecall)
+        doneOne.progress = TodayProgress(saved: 1, quizCorrect: 1, quizIncorrect: 0, selfRated: 0)
+        doneOne.totalReviewedToday = 1
+        let doneHero = TodayPresenter.makeFocusHero(plan: doneOne, lessonSlot: nil, locale: AppLanguage.english.locale)
+        XCTAssertTrue(doneHero.subtitle?.contains("Reviewed 1 card today.") == true)
+
+        AppLocalization.activate(.vietnamese)
+        let viHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.vietnamese.locale)
+        XCTAssertEqual(viHero.headline, "Hôm nay: 1 thẻ đến hạn · ~1 phút")
+
+        AppLocalization.activate(.japanese)
+        let jaHero = TodayPresenter.makeFocusHero(plan: dueOne, lessonSlot: nil, locale: AppLanguage.japanese.locale)
+        XCTAssertEqual(jaHero.headline, "今日: 復習1枚 · 約1分")
+    }
 }

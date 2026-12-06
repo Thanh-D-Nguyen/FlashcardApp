@@ -2,7 +2,7 @@
 
 **Ngày:** 2026-12-07  
 **Nhánh:** `council-today-focus-2026-12-07`  
-**Phạm vi:** `FlashcardApp/Modules/Today`, điểm nối tối thiểu `FlashcardApp/Modules/Discover`, `FlashcardApp/Resources/Localizable.xcstrings`, và unit test liên quan.
+**Phạm vi:** `FlashcardApp/Modules/Today`, `FlashcardApp/Entities/TodayPlan.swift` (`totalReviewedToday`), điểm nối tối thiểu `FlashcardApp/Modules/Discover`, `FlashcardApp/Resources/Localizable.xcstrings`, và unit test liên quan.
 
 ## 1. Đã làm gì
 
@@ -18,7 +18,7 @@
    - Khi đọc dữ liệu cục bộ lỗi (`phase == .failed`): ẩn Hero, Mục tiêu ngày và Day Journey, chỉ hiện `TodayFailureView` + nút thử lại (không bao giờ hiển thị số 0 giả).
 
 2. **Một thước đo ngày duy nhất (`TodayDailyGoalView`, `TodayDailyGoalRingView`, `TodayPresenter.makeDailyGoal`)**
-   - Hợp nhất tiến độ ngày vào 1 thẻ duy nhất gồm: vòng tròn mục tiêu ngày (`thẻ đã ôn hôm nay / mục tiêu ngày`, lấy từ `plan.progress.saved` thật và `TodayBudget(minutes: plan.budgetMinutes).itemLimit` thật, có nút đổi thời lượng phiên `3 / 5 / 10 phút`) + huy hiệu **streak** thật từ `AccountStreak` khi đã đăng nhập (ẩn hoàn toàn khi là khách/chưa tải được, không bịa streak).
+   - Hợp nhất tiến độ ngày vào 1 thẻ duy nhất gồm: vòng tròn mục tiêu ngày (`thẻ đã ôn hôm nay / mục tiêu ngày`, lấy từ `plan.totalReviewedToday` — tổng số lượt ôn thật trong `TodayBusinessDay` trên mọi bộ thẻ của `ownerKey`, luôn giữ `>= plan.progress.saved` — và `TodayBudget(minutes: plan.budgetMinutes).itemLimit` thật, có nút đổi thời lượng phiên `3 / 5 / 10 phút` dùng `AppLanguage.current.locale`) + huy hiệu **streak** thật từ `AccountStreak` khi đã đăng nhập và `days > 0` (ẩn hoàn toàn khi là khách/chưa tải được/`days <= 0`, không bịa streak).
    - Gỡ bỏ hiển thị **XP riêng** (`TodayDayHeroView`, `TodayDayFooterView`) và **Quest checklist** (`TodayQuestCardView`) khỏi `TodayViewController` (giữ nguyên file mã nguồn của các module để không phá vỡ nơi khác và test hiện có).
 
 3. **Day Journey thu thành rail mỏng (`TodayDayLineView(style: .slim)`)**
@@ -38,14 +38,24 @@
 ## 2. Kiểm chứng & số liệu thực tế
 
 - **Build & Unit Tests (focused suites)** trên Simulator (`FlashcardApp-Local`, `CODE_SIGNING_ALLOWED=NO`, `-derivedDataPath /tmp/dd-todayfocus`):
-  - Lệnh: `xcodebuild test-without-building -project FlashcardApp.xcodeproj -scheme FlashcardApp-Local -destination "id=29D08734-11CA-4305-82CA-7891EA9584BC" -derivedDataPath /tmp/dd-todayfocus -parallel-testing-enabled NO` với 11 suite:
+  - Lệnh: `xcodebuild test -project FlashcardApp.xcodeproj -scheme FlashcardApp-Local -destination "platform=iOS Simulator,id=29D08734-11CA-4305-82CA-7891EA9584BC" -derivedDataPath /tmp/dd-todayfocus -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO` với 11 suite:
     `TodayFocusTests`, `TodayPresenterTests`, `TodayPresenterStreakTests`, `TodayPresenterRadarTests`, `TodayDayJourneyTests`, `TodayInteractorTests`, `TodayPlannerTests`, `TodayQuestTests`, `TodayStreakStripTests`, `DiscoverPresenterTests`, `LocalizationTests`.
-  - **Kết quả đo được:** **169/169 test PASS, 0 failures** (`TEST EXECUTE SUCCEEDED`, 2.985s).
-  - Bao gồm `TodayFocusTests` mới (5 test): kiểm tra công thức 8 giây/thẻ, Hero `.due` + FSRS session, Hero `N=0` (`All done for today` + gợi ý bài tiếp theo + `Practise more`), trạng thái `.failed` không hiện số 0 giả, kiểm tra cấu trúc view của `TodayViewController` (không còn `TodayDayHeroView`, `TodayDayFooterView`, `TodayStationActionCardView`, `TodayQuestCardView`, `TodayLifeHubView`, `TodayRadarCardView`, `TodayScenarioBannerView`, `TodayRowView`) và xác nhận bấm trạm trên rail mỏng mở trạm thành công.
-  - `LocalizationTests`: PASS toàn bộ (xác nhận đủ 3 ngôn ngữ `en/vi/ja`, đúng placeholder, tiếng Nhật có ký tự kana/kanji).
+  - **Kết quả đo được:** **173/173 test PASS, 0 failures** (`TEST SUCCEEDED`, 2.237s). Chạy thêm `StudyOverviewTests` + `StudySnapshotTests`: **18/18 PASS** (`0.151s`), và `bash scripts/tests/environment-validation.sh`: **26/26 PASS**.
+  - Bao gồm `TodayFocusTests` (7 test) + regression test trong `TodayPlannerTests` và `TodayInteractorTests`: chứng minh `P1-01` không còn reset mục tiêu ngày về `0/15` khi tạo bộ thẻ thứ 2 (`.chooseDeck`) hoặc chuyển sang bộ thẻ khác trong cùng `TodayBusinessDay`, không đếm nhầm người học khác hay mốc thời gian tương lai, reset đúng ở mốc 4:00 sáng, chặn `AccountStreak(days: 0)`, và kiểm chứng số ít/số nhiều tiếng Anh (`N = 1` / `N = 2`) cùng `vi`/`ja`.
+  - `LocalizationTests`: PASS toàn bộ (12/12, xác nhận đủ 3 ngôn ngữ `en/vi/ja`, đúng placeholder, tiếng Nhật có ký tự kana/kanji).
 - **Ảnh chụp màn hình Simulator (trước / sau, cỡ chữ mặc định, tiếng Việt `-AppleLanguages (vi)`):**
   - Trước: `docs/plans/council-night-2026-12-07/shots/today-before.png` (`iPhone 17e`, Dark appearance — hiển thị hero chào mừng `+0 XP`, Day Line lớn và `TRẠM HIỆN TẠI` che khuất CTA ôn tập).
-  - Sau: `docs/plans/council-night-2026-12-07/shots/today-after.png` (`Glass Lane iPhone 17`, Light appearance — hiển thị đúng 3 khối gọn trên màn hình đầu: Hero một CTA duy nhất, Mục tiêu ngày `0/15`, Rail Day Journey mỏng `0/8 済` không cắt chữ, 5 tab giữ nguyên).
+  - Sau: `docs/plans/council-night-2026-12-07/shots/today-after.png` (`Glass Lane iPhone 17`, Light appearance với `-SeedCardsFixture -SeedDueReviewFixture` — hiển thị đúng 3 khối gọn trên màn hình đầu: Hero `"Hôm nay: 4 thẻ đến hạn · ~1 phút"` + nút `"▶ Bắt đầu"`, Mục tiêu ngày `0/15`, Rail Day Journey mỏng `0/8 済` không cắt chữ, 5 tab giữ nguyên).
+
+## 2b. Sửa lỗi theo `REVIEW-todayfocus.md` (Fix P1 + P2 rẻ)
+
+- **`P1-01` (Đã sửa):** Thêm `TodayPlan.totalReviewedToday` được tính trong `TodayPlanner.plan` từ `attemptsToday.count` (tổng lượt ôn trong `TodayBusinessDay` cho `ownerKey` trên mọi bộ thẻ, tính trước các nhánh return sớm `.noDeck`/`.chooseDeck`, và giữ nguyên khi `DayJourneyReviewProgress` bảo toàn qua nửa đêm). `TodayPresenter.makeDailyGoal` và dòng trạng thái `.doneToday` của `makeFocusHero` đọc `max(0, max(plan.totalReviewedToday, plan.progress.saved))`, giữ nguyên hợp đồng `plan.progress.saved` theo từng bộ thẻ. Thêm 3 bộ regression test trong `TodayPlannerTests`, `TodayInteractorTests` (end-to-end Realm), và `TodayFocusTests`.
+- **`P2-02` (Đã cập nhật ảnh `today-after.png`):** Chụp lại `shots/today-after.png` với `-SeedCardsFixture -SeedDueReviewFixture` hiển thị trực tiếp trạng thái có thẻ đến hạn (`"Hôm nay: 4 thẻ đến hạn · ~1 phút"` + `"▶ Bắt đầu"`).
+- **`P2-03` (Đã sửa phần trong phạm vi):**
+  - Bổ sung `variations.plural` / `substitutions` cho 4 khóa tiếng Anh (`"Today: %1$lld due cards · ~%2$lld min"`, `"Today: %1$lld cards to practise · ~%2$lld min"`, `"Reviewed %lld cards today."`, `"Session of %1$lld cards · %2$lld more waiting"`) với cấu trúc đồng bộ `en`/`vi`/`ja` trong `Localizable.xcstrings` (`N = 1` hiển thị `"1 due card"` / `"1 card"`).
+  - Sửa `TodayDailyGoalView.updateBudgetButton()` dùng `String(format: ..., locale: AppLanguage.current.locale, currentBudgetMinutes)`.
+  - Chặn `streak.days > 0` trong `TodayPresenter.makeDailyGoal` để không bao giờ hiện `"0-day streak"`.
+- **`P2-01` & `FlashcardAppUITests` (Giữ lại ghi nhận khi merge):** Thống nhất hằng số tốc độ `8s/thẻ` vs `TodayBudget.assumedSecondsPerItem = 20` và cập nhật `FlashcardAppUITests` nằm ngoài phạm vi sửa nhỏ của lane, ghi nhận để đồng bộ khi hợp nhất nhánh.
 
 ## 3. GAP & NOT_VERIFIED (trung thực)
 
@@ -55,4 +65,4 @@
 - **NOT_VERIFIED:**
   - `FlashcardAppUITests` trên Simulator (chưa chạy vì không có backend local chạy trong phiên này và nằm ngoài phạm vi sửa).
   - Thiết bị iPhone thật, VoiceOver thực tế trên thiết bị, ma trận cỡ chữ Accessibility lớn / Dark+Light cho tất cả 3 ngôn ngữ, và hiển thị AdMob banner thực tế trong môi trường mạng có quảng cáo.
-  - Màn Today thực tế với tài khoản đang đăng nhập có streak server và bộ thẻ có thẻ FSRS đến hạn trên Simulator (đã xác minh logic & render qua unit test `TodayFocusTests` với dữ liệu `TodayPlan` và `AccountStreak`).
+  - Màn Today thực tế với tài khoản đang đăng nhập có streak server trên Simulator (đã xác minh logic & render qua unit test `TodayFocusTests` với dữ liệu `TodayPlan` và `AccountStreak`; trạng thái bộ thẻ có thẻ FSRS đến hạn đã được xác minh và chụp lại tại `shots/today-after.png`).

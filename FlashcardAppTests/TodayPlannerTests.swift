@@ -234,6 +234,20 @@ final class TodayPlannerTests: XCTestCase {
         let today = [attempt("deck-c1", .correct), attempt("elsewhere-c1", .correct)]
         let plan = plan([deck(), deck("elsewhere")], selected: "deck", schedules: [schedule("deck-c1", dueIn: 2)], today: today)
         XCTAssertEqual(plan.progress.saved, 1)
+        XCTAssertEqual(plan.totalReviewedToday, 2)
+    }
+
+    func test_totalReviewedTodayPreservesDailyCountAcrossChooseDeckAndDeckSwitch() {
+        let today = [attempt("a-c1", .remembered), attempt("a-c2", .remembered), attempt("a-c3", .remembered)]
+        let choose = plan([deck("a"), deck("b")], selected: nil, today: today)
+        XCTAssertEqual(choose.kind, .chooseDeck)
+        XCTAssertEqual(choose.progress.saved, 0)
+        XCTAssertEqual(choose.totalReviewedToday, 3, "Adding a second deck without selecting one must not zero today's total")
+
+        let switched = plan([deck("a"), deck("b")], selected: "b", today: today)
+        XCTAssertEqual(switched.deckID, "b")
+        XCTAssertEqual(switched.progress.saved, 0)
+        XCTAssertEqual(switched.totalReviewedToday, 3, "Switching to another deck must keep today's total review count")
     }
 
     func test_dueItemsStayDueAfterSomethingWasSavedToday() {

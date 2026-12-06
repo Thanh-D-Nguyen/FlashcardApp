@@ -613,8 +613,9 @@ final class TodayPresenter {
 
         case .doneToday, .nothingDue:
             let (nextHint, nextCTA, nextAction) = nextLessonSuggestion(from: lessonSlot)
-            let statusLine = plan.kind == .doneToday && plan.progress.saved > 0
-                ? String(format: text("Reviewed %lld cards today."), locale: locale, plan.progress.saved)
+            let reviewedToday = max(0, max(plan.totalReviewedToday, plan.progress.saved))
+            let statusLine = plan.kind == .doneToday && reviewedToday > 0
+                ? String(format: text("Reviewed %lld cards today."), locale: locale, reviewedToday)
                 : text("No cards due today.")
             let subtitle = "\(statusLine)\n\(nextHint)"
             let practiceIDs = plan.practiceCardIDs.isEmpty ? nil : plan.practiceCardIDs
@@ -678,14 +679,15 @@ final class TodayPresenter {
     }
 
     static func makeDailyGoal(plan: TodayPlan, streak: AccountStreak?, locale: Locale = AppLanguage.current.locale) -> TodayDailyGoal {
-        let reviewed = max(0, plan.progress.saved)
+        let reviewed = max(0, max(plan.totalReviewedToday, plan.progress.saved))
         let target = TodayBudget(minutes: plan.budgetMinutes).itemLimit
         let fraction = target > 0 ? min(1.0, Double(reviewed) / Double(target)) : 0
         let reached = target > 0 && reviewed >= target
         let baseDetail = String(format: text("%1$lld/%2$lld cards reviewed"), locale: locale, reviewed, target)
         let detail = reached ? "\(baseDetail) · \(text("Daily goal reached"))" : baseDetail
-        let badge = streak.map { String(format: text("%lld-day streak"), locale: locale, $0.days) }
-        let status = streak.map { $0.countsToday ? text("Studied today") : text("Not studied today") }
+        let activeStreak = streak.flatMap { $0.days > 0 ? $0 : nil }
+        let badge = activeStreak.map { String(format: text("%lld-day streak"), locale: locale, $0.days) }
+        let status = activeStreak.map { $0.countsToday ? text("Studied today") : text("Not studied today") }
         return TodayDailyGoal(
             reviewedToday: reviewed,
             targetCards: target,
@@ -694,8 +696,8 @@ final class TodayPresenter {
             isReached: reached,
             title: text("Daily goal"),
             detail: detail,
-            streakDays: streak?.days,
-            streakCountsToday: streak?.countsToday ?? false,
+            streakDays: activeStreak?.days,
+            streakCountsToday: activeStreak?.countsToday ?? false,
             streakBadgeText: badge,
             streakStatusText: status
         )

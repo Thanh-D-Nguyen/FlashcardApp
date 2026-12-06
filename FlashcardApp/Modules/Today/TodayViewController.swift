@@ -573,7 +573,7 @@ final class TodayDailyGoalView: UIView {
     }
 
     private func updateBudgetButton() {
-        let minutesTitle = String.localizedStringWithFormat(NSLocalizedString("%lld minutes", comment: ""), currentBudgetMinutes)
+        let minutesTitle = String(format: NSLocalizedString("%lld minutes", comment: ""), locale: AppLanguage.current.locale, currentBudgetMinutes)
         var cfg = UIButton.Configuration.tinted()
         cfg.title = minutesTitle
         cfg.baseForegroundColor = Design.Color.accent
