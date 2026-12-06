@@ -37,3 +37,29 @@ Command: `xcodebuild test -project FlashcardApp.xcodeproj -scheme FlashcardApp-L
 
 - Final merged HEAD before this report: `6de5a66`. This report is committed on top of it.
 - Push: `origin main` (fast-forward, no force) after green suite — see commit log / final line.
+
+---
+
+# MERGE-2 — STORE-PRIVACY into main (2026-12-06)
+
+- Base: `main` @ `8084cc9` (DJFIX+GLASS+UGC+AUDIT already merged and pushed).
+- Merged: `store-privacy-2026-12-05` @ `f7b4d9a` (review ĐẠT, P0=0 P1=0), `--no-ff` merge commit `1b40807`.
+- Not merged: `widget-store-2026-12-05` (fix round in progress).
+- Merge base `061d0e6`. Branch touched 6 files (`Info.plist`, `InfoPlist.xcstrings`, `PrivacyInfo.xcprivacy`,
+  `LocalizationTests.swift`, two docs); none overlap files changed on main since the merge base →
+  merge completed with **no conflicts**, no manual resolution. `Localizable.xcstrings` not touched.
+- Post-merge static checks: `InfoPlist.xcstrings` / `Localizable.xcstrings` valid JSON;
+  `plutil -lint` OK for `Info.plist` and `PrivacyInfo.xcprivacy`; `PrivacyInfo.xcprivacy` present in the pbxproj.
+
+## Verification
+
+Command: `xcodebuild test -project FlashcardApp.xcodeproj -scheme FlashcardApp-Local
+-destination 'platform=iOS Simulator,id=AAEE78CE-966D-4502-B637-C4A5C83CDC36' (iPhone 17 / iOS 27.2)
+-only-testing:FlashcardAppTests -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO`
+
+- Build: succeeded (`** TEST SUCCEEDED **`).
+- XCTest: **1677 executed, 14 skipped, 0 failures** → 1663 passed / 1677 (+2 vs MERGE-1: the branch's new
+  `LocalizationTests.test_everyPermissionPromptHasAPurposeInAllThreeLanguages` and
+  `test_privacyManifestDeclaresTrackingCollectedDataAndRequiredReasons`, both passed).
+- UI tests not run — out of scope for the unit-suite gate.
+- Push: `origin main` fast-forward, no force, after green suite.
