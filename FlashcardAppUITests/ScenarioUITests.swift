@@ -46,7 +46,7 @@ final class ScenarioUITests: XCTestCase {
             throw XCTSkip("No disposable local account supplied")
         }
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-SkipOnboarding"]
         app.launch()
         signInIfNeeded(app, email: email, password: password)
 

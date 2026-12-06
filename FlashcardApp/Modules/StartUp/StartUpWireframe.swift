@@ -12,6 +12,14 @@ import UIKit
 protocol StartUpWireframeInterface: WireframeInterface {
     /// Replaces the start-up screen with the app. `animated` cross-fades; the default hand-off is an invisible cut.
     func navigateToMain(animated: Bool)
+    /// Replaces the start-up screen with first-launch onboarding.
+    func navigateToOnboarding(animated: Bool)
+}
+
+extension StartUpWireframeInterface {
+    func navigateToOnboarding(animated: Bool) {
+        navigateToMain(animated: animated)
+    }
 }
 
 final class StartUpWireframe: BaseWireframe<StartUpViewController> {
@@ -29,14 +37,21 @@ final class StartUpWireframe: BaseWireframe<StartUpViewController> {
 
 extension StartUpWireframe: StartUpWireframeInterface {
     func navigateToMain(animated: Bool) {
+        replaceRoot(with: MainWireframe(), animated: animated)
+    }
+
+    func navigateToOnboarding(animated: Bool) {
+        replaceRoot(with: OnboardingWireframe(), animated: animated)
+    }
+
+    private func replaceRoot<VC: BaseVC>(with wireframe: BaseWireframe<VC>, animated: Bool) {
         guard let navigationController else { return }
-        let main = MainWireframe()
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
-            navigationController.setRootWireframe(main, animated: false)
+            navigationController.setRootWireframe(wireframe, animated: false)
             return
         }
         UIView.transition(with: navigationController.view, duration: 0.3, options: .transitionCrossDissolve) {
-            navigationController.setRootWireframe(main, animated: false)
+            navigationController.setRootWireframe(wireframe, animated: false)
         }
     }
 }

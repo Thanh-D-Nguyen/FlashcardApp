@@ -8,7 +8,7 @@ final class GoogleLoginUITests: XCTestCase {
 
     private func openLogin() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-SkipOnboarding"]
         app.launch()
         let settings = app.tabBars.buttons["tab_settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 40))

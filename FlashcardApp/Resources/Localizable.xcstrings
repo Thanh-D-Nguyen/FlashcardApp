@@ -30888,6 +30888,7 @@
       }
     },
     "Daily goal": {
+      "comment": "Onboarding summary row: daily study goal",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -30896,16 +30897,16 @@
             "value": "Daily goal"
           }
         },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mục tiêu ngày"
-          }
-        },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "今日の目標"
+            "value": "1日の目標"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục tiêu mỗi ngày"
           }
         }
       }
@@ -31414,6 +31415,1206 @@
           "stringUnit": {
             "state": "translated",
             "value": "目標達成"
+          }
+        }
+      }
+    },
+    "%@ daily": {
+      "comment": "Onboarding summary reminder enabled time",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ daily"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎日 %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hằng ngày"
+          }
+        }
+      }
+    },
+    "%lld cards ready to review": {
+      "comment": "Onboarding step 4 preview detail when a local deck exists",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cards ready to review"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld枚のカードを復習できます"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld thẻ sẵn sàng ôn tập"
+          }
+        }
+      }
+    },
+    "%lld min / day": {
+      "comment": "Daily study goal summary",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min / day"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1日 %lld分"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld phút / ngày"
+          }
+        }
+      }
+    },
+    "Build your daily habit": {
+      "comment": "Onboarding step 3 title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build your daily habit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎日の学習リズムを決めよう"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đặt nhịp học mỗi ngày"
+          }
+        }
+      }
+    },
+    "Business Japanese, articles and meetings": {
+      "comment": "Onboarding level description for N2",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Business Japanese, articles and meetings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビジネス日本語や記事・会議の内容"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Nhật công sở, báo chí và họp hành"
+          }
+        }
+      }
+    },
+    "Choose a daily target and reminder time that fits your routine.": {
+      "comment": "Onboarding step 3 subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a daily target and reminder time that fits your routine."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無理のない学習時間と通知時刻を選びましょう。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn thời lượng mỗi ngày và giờ nhắc phù hợp với lịch của bạn."
+          }
+        }
+      }
+    },
+    "Daily expressions, workplace words and polite Japanese": {
+      "comment": "Onboarding goal subtitle: life and work",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily expressions, workplace words and polite Japanese"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日常表現、職場の語彙、敬語を身につける"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giao tiếp hằng ngày, từ vựng công sở và kính ngữ"
+          }
+        }
+      }
+    },
+    "Daily reminder": {
+      "comment": "Onboarding step 3 reminder section title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily reminder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎日のリマインダー"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhắc học hằng ngày"
+          }
+        }
+      }
+    },
+    "Daily study goal": {
+      "comment": "Onboarding step 3 minutes section title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily study goal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1日の学習時間"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thời lượng học mỗi ngày"
+          }
+        }
+      }
+    },
+    "Essential phrases, signs and everyday conversations": {
+      "comment": "Onboarding goal subtitle: travel",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essential phrases, signs and everyday conversations"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旅行で役立つ表現・案内表示・基本会話"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mẫu câu thiết yếu, biển báo và hội thoại đi lại"
+          }
+        }
+      }
+    },
+    "Everyday reading, news and workplace basics": {
+      "comment": "Onboarding level description for N3",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyday reading, news and workplace basics"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日常の読解やニュース、職場の基礎表現"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc hiểu đời sống, tin tức và giao tiếp cơ bản nơi làm việc"
+          }
+        }
+      }
+    },
+    "Everything is saved locally and can be updated anytime in Settings.": {
+      "comment": "Onboarding step 4 subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything is saved locally and can be updated anytime in Settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定は端末に保存され、いつでも設定画面から変更できます。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi lựa chọn được lưu trên máy và có thể đổi bất cứ lúc nào trong Cài đặt."
+          }
+        }
+      }
+    },
+    "First %@ lesson": {
+      "comment": "Onboarding step 4 preview subtitle with level code",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First %@ lesson"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の%@レッスン"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài học %@ đầu tiên"
+          }
+        }
+      }
+    },
+    "Focused": {
+      "comment": "Daily study pace label for 20 minutes",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Focused"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "しっかり"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tập trung"
+          }
+        }
+      }
+    },
+    "Gentle": {
+      "comment": "Daily study pace label for 5 minutes",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gentle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゆるめ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhẹ nhàng"
+          }
+        }
+      }
+    },
+    "Go to Today": {
+      "comment": "Onboarding step 4 secondary button to enter Today tab",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「今日」画面へ進む"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Về màn Hôm nay"
+          }
+        }
+      }
+    },
+    "Just starting out with hiragana and basics": {
+      "comment": "Onboarding level description for N5",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just starting out with hiragana and basics"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ひらがなや基礎から始める方向け"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mới bắt đầu với hiragana và kiến thức nền tảng"
+          }
+        }
+      }
+    },
+    "Level": {
+      "comment": "Onboarding summary row: level",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レベル"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trình độ"
+          }
+        }
+      }
+    },
+    "Live or work in Japan": {
+      "comment": "Onboarding goal option: life and work in Japan",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live or work in Japan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日本での生活・仕事"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sống & làm việc ở Nhật"
+          }
+        }
+      }
+    },
+    "N1 · Advanced": {
+      "comment": "Onboarding level option",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N1 · Advanced"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N1・上級"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N1 · Cao cấp"
+          }
+        }
+      }
+    },
+    "N2 · Upper-intermediate": {
+      "comment": "Onboarding level option",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N2 · Upper-intermediate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N2・中上級"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N2 · Trung cao cấp"
+          }
+        }
+      }
+    },
+    "N3 · Intermediate": {
+      "comment": "Onboarding level option",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N3 · Intermediate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N3・中級"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N3 · Trung cấp"
+          }
+        }
+      }
+    },
+    "N4 · Elementary": {
+      "comment": "Onboarding level option",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N4 · Elementary"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N4・初中級"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N4 · Sơ trung cấp"
+          }
+        }
+      }
+    },
+    "N5 · Beginner": {
+      "comment": "Onboarding level option",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N5 · Beginner"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N5・初級"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "N5 · Sơ cấp"
+          }
+        }
+      }
+    },
+    "Not sure yet": {
+      "comment": "Onboarding level option when learner does not know their level",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sure yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだわからない"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa biết"
+          }
+        }
+      }
+    },
+    "Nuanced expressions and complex texts": {
+      "comment": "Onboarding level description for N1",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuanced expressions and complex texts"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高度な表現や専門的な文章の理解"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sắc thái tinh tế và văn bản chuyên sâu"
+          }
+        }
+      }
+    },
+    "Off (change in Settings)": {
+      "comment": "Onboarding summary reminder disabled status",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off (change in Settings)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ（設定で変更可能）"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt (bật lại trong Cài đặt)"
+          }
+        }
+      }
+    },
+    "Pass JLPT / BJT": {
+      "comment": "Onboarding goal option: exam preparation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pass JLPT / BJT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JLPT・BJTに合格する"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thi JLPT / BJT"
+          }
+        }
+      }
+    },
+    "Pick where you feel comfortable. You can change this anytime in Settings.": {
+      "comment": "Onboarding step 2 subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick where you feel comfortable. You can change this anytime in Settings."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今の自分に近いレベルを選んでください。設定からいつでも変更できます。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn mức bạn thấy phù hợp nhất. Bạn có thể đổi bất cứ lúc nào trong Cài đặt."
+          }
+        }
+      }
+    },
+    "Previous step": {
+      "comment": "Onboarding back button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous step"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前のステップ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bước trước"
+          }
+        }
+      }
+    },
+    "Recommended": {
+      "comment": "Daily study pace label for 10 minutes",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おすすめ"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khuyên dùng"
+          }
+        }
+      }
+    },
+    "Reminder": {
+      "comment": "Onboarding summary row: reminder",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リマインダー"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giờ nhắc"
+          }
+        }
+      }
+    },
+    "Reminder time": {
+      "comment": "Onboarding step 3 reminder time row label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder time"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知時刻"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giờ nhắc học"
+          }
+        }
+      }
+    },
+    "Review and build your daily habit": {
+      "comment": "Onboarding today preview detail",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review and build your daily habit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復習して毎日の学習習慣をつけましょう"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ôn tập và duy trì thói quen mỗi ngày"
+          }
+        }
+      }
+    },
+    "Set up your Japanese study plan in under a minute.": {
+      "comment": "Onboarding step 1 subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up your Japanese study plan in under a minute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1分以内であなたに合った学習プランを設定します。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thiết lập lộ trình học tiếng Nhật trong chưa đầy 1 phút."
+          }
+        }
+      }
+    },
+    "Simple daily conversations and basic kanji": {
+      "comment": "Onboarding level description for N4",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simple daily conversations and basic kanji"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日常の基本会話と基礎漢字"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hội thoại đơn giản hằng ngày và kanji cơ bản"
+          }
+        }
+      }
+    },
+    "Skip setup and open the app": {
+      "comment": "VoiceOver hint for onboarding skip button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip setup and open the app"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "初期設定をスキップしてアプリを開く"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua thiết lập và mở ứng dụng"
+          }
+        }
+      }
+    },
+    "Start from N5 and adjust anytime": {
+      "comment": "Onboarding level description when unsure",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start from N5 and adjust anytime"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まずはN5から始めて、いつでも調整できます"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu từ N5 và điều chỉnh bất cứ lúc nào"
+          }
+        }
+      }
+    },
+    "Start learning now": {
+      "comment": "Onboarding step 4 primary button",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start learning now"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐ学習を始める"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu học ngay"
+          }
+        }
+      }
+    },
+    "Start with the first structured lesson for your level": {
+      "comment": "Onboarding step 4 preview fallback subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the first structured lesson for your level"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レベルに合った最初のレッスンから始めます"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu từ bài học có sẵn đầu tiên theo trình độ của bạn"
+          }
+        }
+      }
+    },
+    "Step %lld of %lld": {
+      "comment": "Onboarding step progress label",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %lld of %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ %lld / %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bước %lld / %lld"
+          }
+        }
+      }
+    },
+    "Structured lessons and spaced repetition for exams": {
+      "comment": "Onboarding goal subtitle: exam",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structured lessons and spaced repetition for exams"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体系的なレッスンと間隔反復で試験対策"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài học theo lộ trình và ôn tập lặp lại ngắt quãng cho kỳ thi"
+          }
+        }
+      }
+    },
+    "Study plan": {
+      "comment": "Settings section for onboarding goal, level and daily target",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Study plan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習プラン"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kế hoạch học"
+          }
+        }
+      }
+    },
+    "Travel to Japan": {
+      "comment": "Onboarding goal option: traveling to Japan",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel to Japan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日本旅行"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du lịch Nhật Bản"
+          }
+        }
+      }
+    },
+    "UP NEXT": {
+      "comment": "Onboarding step 4 next session eyebrow",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UP NEXT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の学習"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BẮT ĐẦU VỚI"
+          }
+        }
+      }
+    },
+    "We'll ask for notification permission after you tap Continue. You can continue even if you decline.": {
+      "comment": "Onboarding step 3 notification permission explanation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll ask for notification permission after you tap Continue. You can continue even if you decline."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「続ける」を押した後に通知の許可を確認します。許可しなくても先に進めます。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ứng dụng sẽ xin quyền thông báo sau khi bạn nhấn Tiếp tục. Từ chối vẫn tiếp tục bình thường."
+          }
+        }
+      }
+    },
+    "What's your current level?": {
+      "comment": "Onboarding step 2 title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's your current level?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在のレベルは？"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trình độ hiện tại của bạn?"
+          }
+        }
+      }
+    },
+    "What's your main goal?": {
+      "comment": "Onboarding step 1 title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's your main goal?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日本語を学ぶ目的は？"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục tiêu học của bạn?"
+          }
+        }
+      }
+    },
+    "YOUR PLAN": {
+      "comment": "Onboarding step 4 summary card eyebrow",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YOUR PLAN"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたの学習プラン"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LỘ TRÌNH CỦA BẠN"
+          }
+        }
+      }
+    },
+    "Your study plan is ready": {
+      "comment": "Onboarding step 4 title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your study plan is ready"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習プランの準備ができました"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lộ trình học đã sẵn sàng"
           }
         }
       }

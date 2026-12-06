@@ -36,6 +36,13 @@ protocol SettingInteractorInterface: AnyObject {
     func requestNotificationPermission(completion: @escaping (Bool) -> Void)
     func getSoundEnabled() -> Bool
     func setSoundEnabled(_ enabled: Bool)
+    func getStudyGoal() -> String?
+    func setStudyGoal(_ value: String?)
+    func getStudyLevel() -> String?
+    func setStudyLevel(_ value: String?)
+    func getDailyGoalMinutes() -> Int?
+    func setDailyGoalMinutes(_ minutes: Int)
+    func getHasCompletedOnboarding() -> Bool
 }
 
 extension SettingInteractorInterface {
@@ -48,6 +55,13 @@ extension SettingInteractorInterface {
     func deleteAccountSession(appleReauthProof: AppleIDTokenProof?) -> Single<Void> {
         deleteAccountSession()
     }
+    func getStudyGoal() -> String? { nil }
+    func setStudyGoal(_ value: String?) {}
+    func getStudyLevel() -> String? { nil }
+    func setStudyLevel(_ value: String?) {}
+    func getDailyGoalMinutes() -> Int? { nil }
+    func setDailyGoalMinutes(_ minutes: Int) {}
+    func getHasCompletedOnboarding() -> Bool { false }
 }
 
 final class SettingInteractor: SettingInteractorInterface {
@@ -156,6 +170,44 @@ final class SettingInteractor: SettingInteractorInterface {
 
     func setSoundEnabled(_ enabled: Bool) {
         preferences.isSoundEnabled = enabled
+    }
+
+    // MARK: - Study Plan
+
+    func getStudyGoal() -> String? {
+        preferences.studyGoal
+    }
+
+    func setStudyGoal(_ value: String?) {
+        preferences.studyGoal = value
+    }
+
+    func getStudyLevel() -> String? {
+        preferences.studyLevel
+    }
+
+    func setStudyLevel(_ value: String?) {
+        preferences.studyLevel = value
+        let ownerKey = session.currentUser?.id ?? ""
+        if let value, let level = OnboardingLevel(rawValue: value) {
+            UserDefaultsDayJourneyStore.shared.setSelectedOnboardingLevel(level.dayJourneyLevel, ownerKey: ownerKey)
+        }
+    }
+
+    func getDailyGoalMinutes() -> Int? {
+        preferences.dailyGoalMinutes
+    }
+
+    func setDailyGoalMinutes(_ minutes: Int) {
+        preferences.dailyGoalMinutes = minutes
+        let ownerKey = session.currentUser?.id ?? ""
+        if let option = OnboardingDailyMinutes(rawValue: minutes) {
+            UserDefaultsTodayPreferences.shared.setBudgetMinutes(option.todayBudgetMinutes, ownerKey: ownerKey)
+        }
+    }
+
+    func getHasCompletedOnboarding() -> Bool {
+        preferences.hasCompletedOnboarding
     }
 }
 
