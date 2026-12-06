@@ -43,6 +43,7 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
     private func playEntrance() {
         guard !hasEntered else { return }
         hasEntered = true
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
         for (index, view) in stack.arrangedSubviews.enumerated() {
             UIView.animate(withDuration: 0.7, delay: 0.07 * Double(index), usingSpringWithDamping: 0.78, initialSpringVelocity: 0.5, options: [.allowUserInteraction]) {
                 view.alpha = 1
@@ -114,7 +115,7 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
     }
 
     private func card(for feature: DiscoverFeature) -> UIView {
-        let card = DiscoverFeatureCard(feature: feature)
+        let card = DiscoverFeatureCard(feature: feature, tags: presenter.tags(for: feature))
         card.addAction(UIAction { [weak self] _ in self?.presenter.select(feature) }, for: .touchUpInside)
         return card
     }
@@ -146,9 +147,10 @@ final class DiscoverFeatureCard: UIControl {
     private var timer: Timer?
     private let sheen = CAGradientLayer()
 
-    init(feature: DiscoverFeature) {
+    init(feature: DiscoverFeature, tags: [String]? = nil) {
+        let resolvedTags = tags ?? feature.tags
         isFeatured = feature.isFeatured
-        isCompact = feature.tags.isEmpty
+        isCompact = resolvedTags.isEmpty
         restingColor = feature.isFeatured ? Design.Color.hero : Design.Color.surface
         super.init(frame: .zero)
         if feature.isFeatured {
@@ -185,7 +187,7 @@ final class DiscoverFeatureCard: UIControl {
             }
         } else {
             // The featured entry keeps room for what it contains. Tags wrap on a narrow screen or at large text.
-            let tagFlow = DiscoverTagFlow(tags: feature.tags, isOnHero: feature.isFeatured)
+            let tagFlow = DiscoverTagFlow(tags: resolvedTags, isOnHero: feature.isFeatured)
             let top = UIStackView(arrangedSubviews: [tile, UIView(), chevron])
             top.alignment = .center
             countdownLabel.apply(.metadata)

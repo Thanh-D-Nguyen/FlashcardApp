@@ -6,12 +6,15 @@ protocol DiscoverWireframeInterface: AnyObject {
 }
 
 final class DiscoverWireframe: BaseWireframe<DiscoverViewController> {
-    init() {
+    private let flags: () -> FeatureFlags
+
+    init(flags: @escaping () -> FeatureFlags = { FeatureFlags.current }) {
+        self.flags = flags
         let controller = DiscoverViewController()
         super.init(viewController: controller)
         controller.title = MainTab.discover.title
         controller.tabBarItem = MainTab.discover.tabBarItem
-        let presenter = DiscoverPresenter(wireframe: self)
+        let presenter = DiscoverPresenter(wireframe: self, flags: flags())
         presenter.view = controller
         controller.presenter = presenter
     }
@@ -19,14 +22,21 @@ final class DiscoverWireframe: BaseWireframe<DiscoverViewController> {
 
 extension DiscoverWireframe: DiscoverWireframeInterface {
     func show(_ feature: DiscoverFeature) {
+        let activeFlags = flags()
         switch feature {
-        case .loto: navigationController?.pushWireframe(LotoWireframe())
-        case .magazine: navigationController?.pushWireframe(MagazineWireframe())
-        case .levels: navigationController?.pushWireframe(HomeWireframe())
+        case .loto:
+            guard activeFlags.isLotoEnabled else { return }
+            navigationController?.pushWireframe(LotoWireframe())
+        case .levels:
+            navigationController?.pushWireframe(HomeWireframe())
+        case .magazine:
+            navigationController?.pushWireframe(MagazineWireframe(interactor: MagazineInteractor(flags: flags), flags: flags))
+        case .scenarios:
+            navigationController?.pushWireframe(ScenarioListWireframe())
         }
     }
 
     func showMagazineArticle(slug: String, day: MagazineDay?) {
-        navigationController?.pushWireframe(MagazineArticleWireframe(slug: slug, day: day))
+        navigationController?.pushWireframe(MagazineArticleWireframe(slug: slug, day: day, interactor: MagazineInteractor(flags: flags)))
     }
 }

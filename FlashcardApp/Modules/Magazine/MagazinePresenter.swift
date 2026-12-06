@@ -9,6 +9,20 @@ enum MagazineFilter: Equatable, CaseIterable {
 
     static let allCases: [MagazineFilter] = [.all] + MagazineKind.allCases.map(MagazineFilter.kind)
 
+    /// Filters visible on iOS under the active feature flags.
+    static var available: [MagazineFilter] { available(flags: .current) }
+
+    static func available(flags: FeatureFlags) -> [MagazineFilter] {
+        [.all] + MagazineKind.available(flags: flags).map(MagazineFilter.kind)
+    }
+
+    func isAvailable(flags: FeatureFlags = .current) -> Bool {
+        switch self {
+        case .all: return true
+        case .kind(let kind): return kind.isAvailable(flags: flags)
+        }
+    }
+
     var kind: MagazineKind? {
         if case .kind(let kind) = self { return kind }
         return nil
@@ -71,6 +85,7 @@ protocol MagazineViewInterface: AnyObject {
 }
 
 protocol MagazinePresenterInterface: AnyObject {
+    var availableFilters: [MagazineFilter] { get }
     func viewDidLoad()
     func select(_ filter: MagazineFilter)
     /// Pull to refresh: reloads the first page and keeps what is on screen if that fails.
@@ -80,6 +95,10 @@ protocol MagazinePresenterInterface: AnyObject {
     func loadMore()
     func retryLoadMore()
     func open(slug: String)
+}
+
+extension MagazinePresenterInterface {
+    var availableFilters: [MagazineFilter] { MagazineFilter.available }
 }
 
 // MARK: Presenter
@@ -93,6 +112,7 @@ final class MagazinePresenter {
 
     private let interactor: MagazineInteractorInterface
     private let wireframe: MagazineWireframeInterface
+    private let flags: () -> FeatureFlags
     private let language: () -> AppLanguage
     private let now: () -> Date
     private let scheduler: ImmediateSchedulerType
@@ -113,13 +133,19 @@ final class MagazinePresenter {
     private let loadingNext = SerialDisposable()
 
     init(interactor: MagazineInteractorInterface, wireframe: MagazineWireframeInterface,
+         flags: @escaping () -> FeatureFlags = { FeatureFlags.current },
          language: @escaping () -> AppLanguage = { AppLanguage.current }, now: @escaping () -> Date = Date.init,
          scheduler: ImmediateSchedulerType = MainScheduler.instance) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.flags = flags
         self.language = language
         self.now = now
         self.scheduler = scheduler
+    }
+
+    var availableFilters: [MagazineFilter] {
+        MagazineFilter.available(flags: flags())
     }
 
     deinit {
@@ -194,11 +220,12 @@ final class MagazinePresenter {
             hasMore = false
             publish()
         }
+        let activeFlags = flags()
         loading.disposable = interactor.loadPage(kind: filter.kind, page: 1)
             .observe(on: scheduler)
             .subscribe(onSuccess: { [weak self] page in
                 guard let self, token == self.generation else { return }
-                self.items = page.items
+                self.items = page.items.filter { $0.kind.isAvailable(flags: activeFlags) }
                 self.nextPage = 2
                 self.hasMore = page.hasMore
                 self.phase = .loaded
@@ -233,7 +260,7 @@ extension MagazinePresenter: MagazinePresenterInterface {
     func viewDidLoad() { loadFirstPage(keepingItems: false) }
 
     func select(_ newFilter: MagazineFilter) {
-        guard newFilter != filter else { return }
+        guard availableFilters.contains(newFilter), newFilter != filter else { return }
         filter = newFilter
         loadFirstPage(keepingItems: false)
     }
@@ -249,12 +276,13 @@ extension MagazinePresenter: MagazinePresenterInterface {
         publish()
         let token = generation
         let page = nextPage
+        let activeFlags = flags()
         loadingNext.disposable = interactor.loadPage(kind: filter.kind, page: page)
             .observe(on: scheduler)
             .subscribe(onSuccess: { [weak self] result in
                 guard let self, token == self.generation else { return }
                 let known = Set(self.items.map(\.slug))
-                self.items += result.items.filter { !known.contains($0.slug) }
+                self.items += result.items.filter { $0.kind.isAvailable(flags: activeFlags) && !known.contains($0.slug) }
                 self.nextPage = page + 1
                 self.hasMore = result.hasMore
                 self.loadingMore = false

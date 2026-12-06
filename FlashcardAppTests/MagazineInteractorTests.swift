@@ -35,8 +35,8 @@ final class MagazineInteractorTests: XCTestCase {
         try JSONDecoder().decode(BJTMagazineListDTO.self, from: Data(MagazineFixtures.list(items, page: page, limit: limit, total: total).utf8))
     }
 
-    func test_aPageKeepsTheKindsTheAppHasAndDropsLotteryAndUnknownOnes() throws {
-        let page = MagazineInteractor.page(from: try dto([
+    func test_aPageKeepsTheKindsTheAppHasAndDropsLotteryHoroscopeAndUnknownOnesWhenFlagIsOff() throws {
+        let list = try dto([
             MagazineFixtures.listItem(slug: "v", kind: "magazine_vocab"),
             MagazineFixtures.listItem(slug: "l6", kind: "magazine_loto6"),
             MagazineFixtures.listItem(slug: "l7", kind: "magazine_loto7"),
@@ -45,9 +45,14 @@ final class MagazineInteractorTests: XCTestCase {
             MagazineFixtures.listItem(slug: "w", kind: "magazine_weather"),
             MagazineFixtures.listItem(slug: "h", kind: "magazine_horoscope"),
             MagazineFixtures.listItem(slug: "b", kind: "magazine_bjt_phrase")
-        ], total: 8), requestedPage: 1)
-        XCTAssertEqual(page.items.map(\.slug), ["v", "w", "h", "b"])
-        XCTAssertEqual(page.items.map(\.kind), [.vocabulary, .weather, .horoscope, .businessPhrase])
+        ], total: 8)
+        let defaultPage = MagazineInteractor.page(from: list, requestedPage: 1, flags: .defaultIOS)
+        XCTAssertEqual(defaultPage.items.map(\.slug), ["v", "w", "b"])
+        XCTAssertEqual(defaultPage.items.map(\.kind), [.vocabulary, .weather, .businessPhrase])
+
+        let enabledPage = MagazineInteractor.page(from: list, requestedPage: 1, flags: FeatureFlags(isMagazineHoroscopeEnabled: true))
+        XCTAssertEqual(enabledPage.items.map(\.slug), ["v", "w", "h", "b"])
+        XCTAssertEqual(enabledPage.items.map(\.kind), [.vocabulary, .weather, .horoscope, .businessPhrase])
     }
 
     func test_morePagesFollowFromTheTotal() throws {
@@ -117,8 +122,13 @@ final class MagazineInteractorTests: XCTestCase {
         XCTAssertEqual(weather.adviceJapanese, "傘を持って出かけましょう。")
     }
 
-    func test_aHoroscopeSkipsAnEntryWithoutASignAndReadsTheGeneratorsKeys() throws {
-        let article = try MagazineFixtures.article(MagazineFixtures.horoscopeArticle)
+    func test_aHoroscopeIsHiddenByDefaultAndDecodedWhenFlagIsEnabled() throws {
+        let horoscopeDTO = try MagazineFixtures.decodeArticle(MagazineFixtures.horoscopeArticle)
+        XCTAssertThrowsError(try MagazineInteractor.article(from: horoscopeDTO, flags: .defaultIOS)) {
+            XCTAssertEqual($0 as? LearnerAPIError, .invalidResponse)
+        }
+
+        let article = try MagazineInteractor.article(from: horoscopeDTO, flags: FeatureFlags(isMagazineHoroscopeEnabled: true))
         guard case .horoscope(let fortunes)? = article.blocks.first else { return XCTFail("no horoscope block") }
         XCTAssertEqual(fortunes.count, 1)
         XCTAssertEqual(fortunes[0].sign, "牡羊座")
@@ -183,6 +193,23 @@ final class MagazineInteractorTests: XCTestCase {
         XCTAssertEqual(page.items.map(\.slug), ["a"])
         XCTAssertEqual(api.listCalls.first?.kind, .weather)
         XCTAssertEqual(api.listCalls.first?.limit, MagazineInteractor.pageSize)
+    }
+
+    func test_loadingHoroscopePageIsBlockedWhenFlagIsOffAndAllowedWhenEnabled() throws {
+        let api = FakeMagazineAPI()
+        api.listResult = { _, _ in .just(try! JSONDecoder().decode(BJTMagazineListDTO.self, from: Data(MagazineFixtures.list([MagazineFixtures.listItem(slug: "h", kind: "magazine_horoscope")], total: 1).utf8))) }
+
+        let hiddenInteractor = MagazineInteractor(api: api, flags: { .defaultIOS })
+        var hiddenPage: MagazinePage?
+        _ = hiddenInteractor.loadPage(kind: .horoscope, page: 1).subscribe(onSuccess: { hiddenPage = $0 })
+        XCTAssertTrue(try XCTUnwrap(hiddenPage).items.isEmpty)
+        XCTAssertTrue(api.listCalls.isEmpty, "API must not be queried for horoscope when flag is off")
+
+        let enabledInteractor = MagazineInteractor(api: api, flags: { FeatureFlags(isMagazineHoroscopeEnabled: true) })
+        var enabledPage: MagazinePage?
+        _ = enabledInteractor.loadPage(kind: .horoscope, page: 1).subscribe(onSuccess: { enabledPage = $0 })
+        XCTAssertEqual(try XCTUnwrap(enabledPage).items.map(\.slug), ["h"])
+        XCTAssertEqual(api.listCalls.first?.kind, .horoscope)
     }
 
     // MARK: Saving words

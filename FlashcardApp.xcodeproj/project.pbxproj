@@ -476,6 +476,7 @@
 		FCA120261205000000000020 /* StudyDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000002 /* StudyDeepLink.swift */; };
 		FCA120261205000000000021 /* StudyIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000003 /* StudyIntents.swift */; };
 		FCA120261205000000000022 /* DeepLinkRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000004 /* DeepLinkRouter.swift */; };
+		F1A620261207000000000002 /* FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A620261207000000000001 /* FeatureFlags.swift */; };
 		FCA120261205000000000023 /* StudySnapshotRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000005 /* StudySnapshotRefresher.swift */; };
 		FCA120261205000000000024 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000006 /* AppShortcuts.xcstrings */; };
 		FCA120261205000000000025 /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000007 /* WidgetSnapshotTests.swift */; };
@@ -995,6 +996,7 @@
 		FCA120261205000000000002 /* StudyDeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/StudyDeepLink.swift; sourceTree = "<group>"; };
 		FCA120261205000000000003 /* StudyIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents/StudyIntents.swift; sourceTree = "<group>"; };
 		FCA120261205000000000004 /* DeepLinkRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/DeepLinkRouter.swift; sourceTree = "<group>"; };
+		F1A620261207000000000001 /* FeatureFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/FeatureFlags.swift; sourceTree = "<group>"; };
 		FCA120261205000000000005 /* StudySnapshotRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/StudySnapshotRefresher.swift; sourceTree = "<group>"; };
 		FCA120261205000000000006 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/AppShortcuts.xcstrings; sourceTree = "<group>"; };
 		FCA120261205000000000007 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
@@ -1282,6 +1284,7 @@
 				FCA120261205000000000002 /* StudyDeepLink.swift */,
 				FCA120261205000000000003 /* StudyIntents.swift */,
 				FCA120261205000000000004 /* DeepLinkRouter.swift */,
+				F1A620261207000000000001 /* FeatureFlags.swift */,
 				FCA120261205000000000005 /* StudySnapshotRefresher.swift */,
 				FCA120261205000000000006 /* AppShortcuts.xcstrings */,
 				9226D80C29D00E0F0042F6DA /* Networks */,
@@ -2304,6 +2307,7 @@
 				FCA120261205000000000020 /* StudyDeepLink.swift in Sources */,
 				FCA120261205000000000021 /* StudyIntents.swift in Sources */,
 				FCA120261205000000000022 /* DeepLinkRouter.swift in Sources */,
+				F1A620261207000000000002 /* FeatureFlags.swift in Sources */,
 				FCA120261205000000000023 /* StudySnapshotRefresher.swift in Sources */,
 				AADE00000000000000000001 /* AdsService.swift in Sources */,
 				E66000000000000000000C01 /* KanjiBrowseInteractor.swift in Sources */,

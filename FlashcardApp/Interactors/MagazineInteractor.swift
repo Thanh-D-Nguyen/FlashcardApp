@@ -45,26 +45,34 @@ final class MagazineInteractor: MagazineInteractorInterface {
     private let api: BJTMagazineAPIInterface
     private let decks: DeskRepositoryInterface
     private let cards: CardRepositoryInterface
+    private let flags: () -> FeatureFlags
     private let now: () -> Date
 
     init(api: BJTMagazineAPIInterface = BJTMagazineAPI.shared,
          decks: DeskRepositoryInterface = DeskManagement.shared,
          cards: CardRepositoryInterface = CardManagement.shared,
+         flags: @escaping () -> FeatureFlags = { FeatureFlags.current },
          now: @escaping () -> Date = Date.init) {
         self.api = api
         self.decks = decks
         self.cards = cards
+        self.flags = flags
         self.now = now
     }
 
     // MARK: Loading
 
     func loadPage(kind: MagazineKind?, page: Int) -> Single<MagazinePage> {
-        api.articles(kind: kind, page: page, limit: Self.pageSize).map { Self.page(from: $0, requestedPage: page) }
+        let activeFlags = flags()
+        if let kind, !kind.isAvailable(flags: activeFlags) {
+            return .just(MagazinePage(items: [], page: page, hasMore: false))
+        }
+        return api.articles(kind: kind, page: page, limit: Self.pageSize).map { Self.page(from: $0, requestedPage: page, flags: activeFlags) }
     }
 
     func loadArticle(slug: String) -> Single<MagazineArticle> {
-        api.article(slug: slug).map { try Self.article(from: $0) }
+        let activeFlags = flags()
+        return api.article(slug: slug).map { try Self.article(from: $0, flags: activeFlags) }
     }
 
     // MARK: Saving
@@ -135,16 +143,16 @@ final class MagazineInteractor: MagazineInteractorInterface {
 
     /// Articles of a kind the app shows. The server clamps a page past the end to the last page, so a reply for another page
     /// than the one asked for means there is nothing more (and its items are not repeated).
-    static func page(from dto: BJTMagazineListDTO, requestedPage: Int) -> MagazinePage {
+    static func page(from dto: BJTMagazineListDTO, requestedPage: Int, flags: FeatureFlags = .current) -> MagazinePage {
         guard dto.page == requestedPage else { return MagazinePage(items: [], page: requestedPage, hasMore: false) }
         var seen = Set<String>()
-        let items = dto.data.compactMap { summary(from: $0) }.filter { seen.insert($0.slug).inserted }
+        let items = dto.data.compactMap { summary(from: $0, flags: flags) }.filter { seen.insert($0.slug).inserted }
         let hasMore = dto.limit > 0 && dto.page * dto.limit < dto.total
         return MagazinePage(items: items, page: dto.page, hasMore: hasMore)
     }
 
-    static func summary(from dto: BJTMagazineSummaryDTO) -> MagazineSummary? {
-        guard let kind = MagazineKind(widgetKind: dto.widgetKind), let titleJapanese = clean(dto.titleJp), !dto.slug.isEmpty else { return nil }
+    static func summary(from dto: BJTMagazineSummaryDTO, flags: FeatureFlags = .current) -> MagazineSummary? {
+        guard let kind = MagazineKind(widgetKind: dto.widgetKind), kind.isAvailable(flags: flags), let titleJapanese = clean(dto.titleJp), !dto.slug.isEmpty else { return nil }
         return MagazineSummary(
             id: dto.id, slug: dto.slug, kind: kind,
             titleJapanese: titleJapanese, titleVietnamese: clean(dto.titleVi) ?? "",
@@ -153,8 +161,8 @@ final class MagazineInteractor: MagazineInteractorInterface {
     }
 
     /// Turns the payload into an article, or `invalidResponse` when it cannot be shown: a kind the app does not have, or no title.
-    static func article(from dto: BJTMagazineArticleDTO) throws -> MagazineArticle {
-        guard let kind = MagazineKind(widgetKind: dto.widgetKind), let titleJapanese = clean(dto.titleJp), !dto.slug.isEmpty else {
+    static func article(from dto: BJTMagazineArticleDTO, flags: FeatureFlags = .current) throws -> MagazineArticle {
+        guard let kind = MagazineKind(widgetKind: dto.widgetKind), kind.isAvailable(flags: flags), let titleJapanese = clean(dto.titleJp), !dto.slug.isEmpty else {
             throw LearnerAPIError.invalidResponse
         }
         let vocabulary: [MagazineArticle.Vocabulary] = dto.vocabItems.enumerated().compactMap { index, item in

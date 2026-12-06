@@ -22,13 +22,19 @@ protocol DiscoverViewInterface: AnyObject {
 
 protocol DiscoverPresenterInterface: AnyObject {
     var features: [DiscoverFeature] { get }
+    func tags(for feature: DiscoverFeature) -> [String]
     func viewDidLoad()
     func select(_ feature: DiscoverFeature)
     func openFind()
 }
 
+extension DiscoverPresenterInterface {
+    func tags(for feature: DiscoverFeature) -> [String] { feature.tags }
+}
+
 final class DiscoverPresenter: DiscoverPresenterInterface {
     private let wireframe: DiscoverWireframeInterface
+    private let flags: FeatureFlags
     private let loto: LotoInteractorInterface
     private let magazine: MagazineInteractorInterface
     private let scheduler: ImmediateSchedulerType
@@ -38,20 +44,25 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
     let features: [DiscoverFeature]
     weak var view: DiscoverViewInterface?
 
-    init(wireframe: DiscoverWireframeInterface, features: [DiscoverFeature] = DiscoverFeature.available,
-         loto: LotoInteractorInterface = LotoInteractor(), magazine: MagazineInteractorInterface = MagazineInteractor(),
+    init(wireframe: DiscoverWireframeInterface, flags: FeatureFlags = .current, features: [DiscoverFeature]? = nil,
+         loto: LotoInteractorInterface = LotoInteractor(), magazine: MagazineInteractorInterface? = nil,
          scheduler: ImmediateSchedulerType = MainScheduler.instance, now: @escaping () -> Date = Date.init) {
         self.wireframe = wireframe
-        self.features = features
+        self.flags = flags
+        self.features = features ?? DiscoverFeature.available(flags: flags)
         self.loto = loto
-        self.magazine = magazine
+        self.magazine = magazine ?? MagazineInteractor(flags: { flags })
         self.scheduler = scheduler
         self.now = now
     }
 
+    func tags(for feature: DiscoverFeature) -> [String] {
+        feature.tags(flags: flags)
+    }
+
     /// Both extras are best effort: when the server cannot be reached the hub is simply the plain list of features.
     func viewDidLoad() {
-        if features.contains(.loto) {
+        if flags.isLotoEnabled, features.contains(.loto) {
             loto.load().observe(on: scheduler).subscribe(onSuccess: { [weak self] overview in
                 guard let self else { return }
                 self.view?.showNextDraw(Self.nextDraw(in: overview, now: self.now()))
@@ -60,7 +71,7 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
         if features.contains(.magazine) {
             magazine.loadPage(kind: nil, page: 1).observe(on: scheduler).subscribe(onSuccess: { [weak self] page in
                 guard let self else { return }
-                let find = Self.find(in: page, now: self.now())
+                let find = Self.find(in: page, now: self.now(), flags: self.flags)
                 self.currentFind = find
                 self.view?.showFind(find)
             }).disposed(by: disposeBag)
@@ -68,7 +79,7 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
     }
 
     func select(_ feature: DiscoverFeature) {
-        guard features.contains(feature) else { return }
+        guard features.contains(feature), feature.isAvailable(flags: flags) else { return }
         wireframe.show(feature)
     }
 
@@ -86,12 +97,14 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
 
     /// One headword of the latest articles. The pick depends only on the Japanese calendar day, so it is the same all day
     /// and changes at midnight in Japan.
-    static func find(in page: MagazinePage, now: Date) -> DiscoverFind? {
-        let candidates = page.items.flatMap { item in
-            item.words.filter { !$0.isEmpty }.map {
-                DiscoverFind(word: $0, articleJapanese: item.titleJapanese, slug: item.slug, day: item.day)
+    static func find(in page: MagazinePage, now: Date, flags: FeatureFlags = .current) -> DiscoverFind? {
+        let candidates = page.items
+            .filter { $0.kind.isAvailable(flags: flags) }
+            .flatMap { item in
+                item.words.filter { !$0.isEmpty }.map {
+                    DiscoverFind(word: $0, articleJapanese: item.titleJapanese, slug: item.slug, day: item.day)
+                }
             }
-        }
         guard !candidates.isEmpty else { return nil }
         let day = MagazineDay.today(now: now)
         var hash: UInt64 = 14_695_981_039_346_656_037
