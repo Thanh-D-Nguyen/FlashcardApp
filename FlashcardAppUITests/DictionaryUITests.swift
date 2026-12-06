@@ -39,6 +39,12 @@ final class DictionaryUITests: XCTestCase {
         app.tables["dictionary_results"].cells["dictionary_row_\(number)"]
     }
 
+    private func openFirstResult(_ app: XCUIApplication, timeout: TimeInterval = 20, file: StaticString = #filePath, line: UInt = #line) {
+        let first = row(app)
+        XCTAssertTrue(first.waitForExistence(timeout: timeout), "Search results arrive before opening the first entry", file: file, line: line)
+        first.tap()
+    }
+
     private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
@@ -164,7 +170,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         let listen = element(app, "entry_speak")
         XCTAssertTrue(listen.waitForExistence(timeout: 15))
         listen.tap()
@@ -182,7 +188,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         let save = element(app, "entry_favorite")
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
@@ -205,7 +211,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         let add = element(app, "entry_add_deck")
         XCTAssertTrue(add.waitForExistence(timeout: 15))
         XCTAssertTrue(waitForLabel(element(app, "entry_meaning_1"), containing: "ăn"), "The meaning is loaded before saving")
@@ -256,7 +262,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         XCTAssertTrue(element(app, "entry_title").waitForExistence(timeout: 10))
         back(app)
 
@@ -344,7 +350,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         let chip = element(app, "entry_kanji_食")
         XCTAssertTrue(chip.waitForExistence(timeout: 15))
         scrollTo(chip, in: app, maxSwipes: 2)
@@ -371,7 +377,7 @@ final class DictionaryUITests: XCTestCase {
         app.launch()
         openDictionary(app)
         search(app, "食べる")
-        row(app).tap()
+        openFirstResult(app)
         let save = element(app, "entry_favorite")
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()

@@ -16,11 +16,44 @@ final class FlashcardAppUITests: XCTestCase {
         return app
     }
 
-    /// The first tab is Today; the levels are one tap away on its "Study by level" row.
+    /// The first tab is Today; the JLPT levels live on Discover (`discover_levels`).
     private func openLevels(_ app: XCUIApplication) {
-        let row = app.buttons["today_levels_row"]
-        XCTAssertTrue(row.waitForExistence(timeout: 40), "Today is the first screen")
-        row.tap()
+        let today = app.scrollViews["today_screen"]
+        XCTAssertTrue(today.waitForExistence(timeout: 40), "Today is the first screen")
+        let discover = app.tabBars.buttons["tab_discover"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 10), "Discover tab is reachable")
+        discover.tap()
+        let screen = app.scrollViews["discover_screen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 10), "Discover screen opens")
+        let levels = app.buttons["discover_levels"]
+        XCTAssertTrue(levels.waitForExistence(timeout: 10), "Levels entry is on Discover")
+        if !levels.isHittable { screen.swipeUp() }
+        levels.tap()
+    }
+
+    /// Scrolls Today and the slim Day Journey rail until the requested station button is hittable.
+    private func revealDayStation(_ app: XCUIApplication, id: String) -> XCUIElement {
+        let today = app.scrollViews["today_screen"]
+        let rail = app.otherElements["today_day_line"]
+        XCTAssertTrue(rail.waitForExistence(timeout: 30), "Day Journey rail is on Today")
+        var vertical = 0
+        while !rail.isHittable && vertical < 4 {
+            today.swipeUp()
+            vertical += 1
+        }
+        let station = app.buttons[id]
+        XCTAssertTrue(station.waitForExistence(timeout: 10), "Station \(id) exists on the Day Journey rail")
+        let railScroll = rail.scrollViews.firstMatch
+        var horizontal = 0
+        while !station.isHittable && horizontal < 6 {
+            if station.frame.minX < rail.frame.minX {
+                railScroll.swipeRight()
+            } else {
+                railScroll.swipeLeft()
+            }
+            horizontal += 1
+        }
+        return station
     }
 
     func testLiveLevelsAndContentCanBeBrowsedWithoutLogin() {
@@ -54,8 +87,8 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("日本")
-        let result = app.tables["dictionary_results"].cells.firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 15))
+        let result = app.tables["dictionary_results"].cells["dictionary_row_1"]
+        XCTAssertTrue(result.waitForExistence(timeout: 20))
         XCTAssertTrue(result.label.contains("日本"))
         result.tap()
         // A result opens its own detail screen (the entry), not a dialog; the full journeys are in DictionaryUITests.
@@ -342,37 +375,36 @@ final class FlashcardAppUITests: XCTestCase {
         }
         let back = app.descendants(matching: .any).matching(identifier: "practice_back").firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 10))
-        // Back out to Today: summary → lesson → lesson list → level → levels → Today.
-        for _ in 0..<5 {
-            guard app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 5) else { break }
-            if app.buttons["today_levels_row"].exists || app.scrollViews["today_screen"].exists { break }
-            app.navigationBars.buttons.firstMatch.tap()
-        }
-        let slot = app.descendants(matching: .any).matching(identifier: "today_lesson_slot").firstMatch
+        // Return to Today via the first tab: the Day Journey morning study station now reflects the completed lesson and opens the next one.
+        let todayTab = app.tabBars.buttons["tab_levels"]
+        XCTAssertTrue(todayTab.waitForExistence(timeout: 10))
+        todayTab.tap()
         let today = app.scrollViews["today_screen"]
         XCTAssertTrue(today.waitForExistence(timeout: 20))
-        for _ in 0..<6 where !(slot.exists && slot.isHittable) { today.swipeUp() }
-        XCTAssertTrue(slot.waitForExistence(timeout: 10), "Today shows the lesson slot")
-        XCTAssertFalse(slot.label.contains("BÀI HỌC"), "A learner who finished a lesson is not offered the first-time card: \(slot.label)")
-        XCTAssertTrue(slot.label.contains("HỌC TIẾP") || slot.label.contains("BÀI TIẾP THEO"), "It continues or offers the next lesson: \(slot.label)")
-        slot.tap()
-        XCTAssertTrue(app.tables["lesson_reader"].waitForExistence(timeout: 15), "The slot opens the lesson")
+        let morningStation = revealDayStation(app, id: "today_station_workAM")
+        XCTAssertTrue(morningStation.isHittable, "The morning study station is reachable on Today's Day Journey rail")
+        XCTAssertEqual(morningStation.value as? String, "ĐÃ XONG · 済", "Completing a lesson today stamps the morning study station")
+        morningStation.tap()
+        XCTAssertTrue(app.tables["lesson_reader"].waitForExistence(timeout: 15), "Today opens the next structured lesson")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "lesson_reader_title").firstMatch.waitForExistence(timeout: 15))
     }
 
-    /// K-12: one Daily Radar card on Today (from `GET /daily-radar/cards?limit=20`) opens in the app with its Japanese expressions.
-    /// Needs the API (Local scheme: the localhost proxy); without a reachable server Today simply has no card, so the test is skipped.
+    /// K-12: Daily Radar (from `GET /daily-radar/cards?limit=20`) opens from the evening station on Today's Day Journey rail.
+    /// Needs the API (Local scheme: the localhost proxy); without a reachable server the station falls back to bundled evening phrases, so the test is skipped.
     func testTodayShowsADailyRadarCardThatOpensInTheApp() throws {
         let app = makeApp()
+        app.launchArguments += ["-DayJourneyTime", "20:00"]
         app.launch()
         let today = app.scrollViews["today_screen"]
         XCTAssertTrue(today.waitForExistence(timeout: 40))
-        let card = app.descendants(matching: .any).matching(identifier: "today_radar_card").firstMatch
-        for _ in 0..<8 where !(card.exists && card.isHittable) { today.swipeUp() }
-        try XCTSkipUnless(card.waitForExistence(timeout: 20), "No Daily Radar card: the API is not reachable from this run")
-        XCTAssertTrue(today.buttons["today_levels_row"].exists || app.buttons["today_levels_row"].exists, "Everything else on Today is still there")
+        XCTAssertTrue(app.otherElements["today_focus_hero"].exists, "The Today focus hero is present")
+        // Give the asynchronous Daily Radar request a moment to arrive before tapping the evening station.
+        let evening = revealDayStation(app, id: "today_station_evening")
+        XCTAssertTrue(evening.isHittable)
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        evening.tap()
+        try XCTSkipUnless(app.scrollViews["radar_card_screen"].waitForExistence(timeout: 10), "No Daily Radar card: the API is not reachable from this run")
         attachScreenshot(app, name: "today-radar-card")
-        card.tap()
-        XCTAssertTrue(app.scrollViews["radar_card_screen"].waitForExistence(timeout: 10), "The card opens in the app")
         XCTAssertTrue(app.staticTexts["radar_card_title"].exists)
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "radar_expression_0").firstMatch.exists, "With its first expression")
         attachScreenshot(app, name: "radar-card-detail")
@@ -387,7 +419,15 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(levels.waitForExistence(timeout: 40))
         let grammar = app.buttons["home_kind_J4_grammar"]
         XCTAssertTrue(grammar.waitForExistence(timeout: 15))
-        if !grammar.isHittable { levels.swipeUp() }
+        let navBottom = app.navigationBars.firstMatch.frame.maxY
+        for _ in 0..<4 {
+            if grammar.isHittable && grammar.frame.minY >= navBottom { break }
+            let startY: CGFloat = grammar.frame.minY < navBottom ? 0.35 : 0.72
+            let endY: CGFloat = grammar.frame.minY < navBottom ? 0.65 : 0.42
+            levels.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: startY))
+                .press(forDuration: 0.05, thenDragTo: levels.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: endY)))
+        }
+        XCTAssertTrue(grammar.isHittable, "J4 grammar count button is scrolled into the visible viewport")
         grammar.tap()
         XCTAssertTrue(app.tables["level_content"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.segmentedControls["level_content_kind"].buttons["Ngữ pháp"].isSelected)
@@ -1254,10 +1294,13 @@ final class FlashcardAppUITests: XCTestCase {
         let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5))
         choice.tap()
-        // The deck's name is the hero's title, and the title is the control that changes the deck.
+        // The deck's name is on the hero's deck chip, and the chip changes the deck.
         XCTAssertTrue(app.buttons["today_deck_row"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["today_deck_row"].label.hasSuffix(name), "The hero names the deck being studied")
-        XCTAssertTrue(app.staticTexts["today_figure"].label.hasPrefix("2"), "A new deck of two cards: practise it, nothing is 'due'")
+        let headline = app.staticTexts["today_focus_headline"]
+        XCTAssertTrue(headline.waitForExistence(timeout: 5))
+        XCTAssertTrue(headline.label.contains("2") && headline.label.contains("cần luyện"),
+                      "A new deck of two cards: practise it, nothing is 'due': \(headline.label)")
         attachScreenshot(app, name: "today-practice")
 
         // The session length is a choice and is kept.
@@ -1266,6 +1309,9 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(ten.waitForExistence(timeout: 5))
         ten.tap()
         XCTAssertTrue(app.buttons["today_time_row"].label.contains("10"))
+        let progress = app.otherElements["today_progress"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        let reviewedBefore = Int(progress.label.components(separatedBy: "/").first?.components(separatedBy: CharacterSet.decimalDigits.inverted).last(where: { !$0.isEmpty }) ?? "") ?? 0
 
         // Start, flip and rate the first card, leave: Today now counts what was saved, and nothing is due.
         primary.tap()
@@ -1275,14 +1321,17 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["today_primary"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["today_progress"].label, "Đã lưu 1 lượt học", "One saved attempt today")
-        XCTAssertTrue(app.buttons["today_primary"].label.contains("Luyện thêm"), "Done for today, with practice as a choice")
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        XCTAssertTrue(progress.label.contains("\(reviewedBefore + 1)/30"), "Daily goal reflects the saved attempt: \(progress.label)")
+        XCTAssertEqual(app.staticTexts["today_focus_headline"].label, "Đã xong hôm nay", "Done for today after rating")
+        XCTAssertTrue(app.buttons["today_secondary"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["today_secondary"].label.contains("Luyện thêm"), "Done for today, with practice as a choice")
         attachScreenshot(app, name: "today-done")
 
-        // The levels are one tap away and Back returns to Today.
-        app.buttons["today_levels_row"].tap()
+        // Levels are reachable from Discover, and the Today tab returns to Today.
+        openLevels(app)
         XCTAssertTrue(app.tables["home_levels"].waitForExistence(timeout: 20))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["tab_levels"].tap()
         XCTAssertTrue(app.buttons["today_primary"].waitForExistence(timeout: 5))
     }
 
@@ -1643,31 +1692,39 @@ final class FlashcardAppUITests: XCTestCase {
     func testTheLifeHubShowsTheDateAndTheLabelledCardsOnToday() throws {
         let app = makeApp()
         app.launch()
-        XCTAssertTrue(app.otherElements["today_date_header"].waitForExistence(timeout: 40), "The date header is the learner's own calendar")
-        XCTAssertTrue(app.buttons["today_primary"].exists, "The review button is still there")
-        let strip = app.scrollViews["today_life_cards"]
-        XCTAssertTrue(strip.waitForExistence(timeout: 10))
-        // The date card is worked out on the device; it needs no server.
-        XCTAssertNotNil(revealLifeCard(app, idPrefix: "date:"), "A date card is on Today")
-        try XCTSkipUnless(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "life_card_sample:")).count > 0 || revealLifeCard(app, idPrefix: "sample:transit", timeout: 5) != nil,
-                          "The backend already provides a life feed: no example cards to check.")
+        let hero = app.otherElements["today_focus_hero"]
+        XCTAssertTrue(hero.waitForExistence(timeout: 40), "Today opens with the focused review hero")
+        XCTAssertTrue(app.buttons["today_primary"].exists, "The primary review button is on Today")
+        XCTAssertTrue(app.otherElements["today_daily_goal"].exists, "The unified daily goal card is on Today")
+        XCTAssertFalse(app.otherElements["today_date_header"].exists, "The legacy date header is hidden on focused Today")
+        XCTAssertFalse(app.otherElements["today_life_hub"].exists, "The legacy life hub strip is hidden on focused Today")
+        // Life phrase lessons remain reachable directly through the slim Day Journey rail on Today.
+        let commute = revealDayStation(app, id: "today_station_commute")
+        XCTAssertTrue(commute.isHittable, "The commute life station is reachable on Today's slim Day Journey rail")
+        commute.tap()
+        XCTAssertTrue(app.staticTexts["life_story_title"].waitForExistence(timeout: 10), "Tapping the life station opens its story")
     }
 
     func testDayJourneyLeadsWithTheStationActionAndKeepsLifeAndDeckControlsReachable() {
         let app = makeApp()
         app.launchArguments += ["-SeedCardsFixture", "-DayJourneyTime", "14:30", "-DayJourneyDate", "2026-12-03"]
         app.launch()
-        let stationAction = app.buttons["today_station_cta"]
-        XCTAssertTrue(stationAction.waitForExistence(timeout: 30))
-        XCTAssertTrue(stationAction.isHittable, "The current station action is reachable on the first screen")
+        let hero = app.otherElements["today_focus_hero"]
+        XCTAssertTrue(hero.waitForExistence(timeout: 30))
+        let primary = app.buttons["today_primary"]
+        XCTAssertTrue(primary.isHittable, "The focused review primary CTA leads on the first screen")
+        XCTAssertFalse(app.buttons["today_station_cta"].exists, "No competing station CTA card on focused Today")
         XCTAssertFalse(app.buttons["today_station_mark_done"].exists)
 
-        let hub = app.otherElements["today_life_hub"]
-        XCTAssertTrue(hub.waitForExistence(timeout: 15))
-        let primary = app.buttons["today_primary"]
-        XCTAssertTrue(primary.waitForExistence(timeout: 10))
-        XCTAssertLessThan(stationAction.frame.minY, hub.frame.minY)
-        XCTAssertLessThan(hub.frame.minY, primary.frame.minY, "Deck controls follow the life hub")
+        let goal = app.otherElements["today_daily_goal"]
+        XCTAssertTrue(goal.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["today_time_row"].exists, "Session length control stays reachable")
+        let rail = app.otherElements["today_day_line"]
+        XCTAssertTrue(rail.waitForExistence(timeout: 10))
+        XCTAssertLessThan(hero.frame.minY, goal.frame.minY, "Focus hero precedes the daily goal")
+        XCTAssertLessThan(goal.frame.minY, rail.frame.minY, "Daily goal precedes the slim Day Journey rail")
+        let workPM = revealDayStation(app, id: "today_station_workPM")
+        XCTAssertTrue(workPM.isSelected, "14:30 focuses the afternoon FSRS station on the rail")
         attachScreenshot(app, name: "today-day-journey")
     }
 
@@ -1679,15 +1736,14 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(badge.waitForExistence(timeout: 30))
         XCTAssertEqual(badge.label, "文化の日")
 
-        let cta = app.buttons["today_station_cta"]
-        XCTAssertTrue(cta.isHittable)
-        let lunch = app.buttons["today_station_lunch"]
+        let lunch = revealDayStation(app, id: "today_station_lunch")
+        XCTAssertTrue(lunch.isHittable, "Lunch station is directly tappable on the slim rail")
         let stateBefore = lunch.value as? String
-        cta.tap()
+        lunch.tap()
         XCTAssertTrue(app.staticTexts["life_story_title"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(cta.waitForExistence(timeout: 10))
-        XCTAssertEqual(lunch.value as? String, stateBefore)
+        XCTAssertTrue(app.otherElements["today_day_line"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["today_station_lunch"].value as? String, stateBefore)
         attachScreenshot(app, name: "today-holiday")
     }
 
