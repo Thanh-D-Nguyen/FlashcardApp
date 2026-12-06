@@ -14,14 +14,14 @@ import UIKit
 final class CardViewController: BaseViewController, CardViewInterface {
     var presenter: CardPresenterInterface!
 
-    private enum Item {
+    private enum Item: Equatable {
         case local(DeckRowModel)
         case remote(RemoteDeckRowModel)
         case review(due: Int, capped: Bool)
         case skeleton(SkeletonCell.Shape, Int)
     }
 
-    private struct Section {
+    private struct Section: Equatable {
         var title: String?
         var items: [Item]
     }
@@ -140,7 +140,10 @@ final class CardViewController: BaseViewController, CardViewInterface {
         if scope != state.scope { needsScrollToTop = true }
         scope = state.scope
         content = state.content
-        sections = [Section(title: nil, items: [])]
+        let previousSections = sections
+        let previousAccountFailure = accountFailure
+        let previousDueCount = dueCount
+        var newSections = [Section(title: nil, items: [])]
         var placeholder: StateView.State?
         var action: (() -> Void)?
         // With decks of the account to list, the empty message would sit behind their rows: the section header says enough.
@@ -148,7 +151,7 @@ final class CardViewController: BaseViewController, CardViewInterface {
         if state.scope == .mine, case .decks? = state.accountDecks { hasAccountRows = true }
         switch state.content {
         case .decks(let models):
-            sections[0].items = models.map(Item.local)
+            newSections[0].items = models.map(Item.local)
         case .empty where hasAccountRows:
             break
         case .noMatches where hasAccountRows:
@@ -163,22 +166,24 @@ final class CardViewController: BaseViewController, CardViewInterface {
             placeholder = .empty(title: NSLocalizedString("No matching decks", comment: ""),
                                  message: String(format: NSLocalizedString("Nothing matches “%@”.", comment: ""), query))
         case .review(let entry):
-            (placeholder, action) = reviewPlaceholder(for: entry, into: &sections)
+            (placeholder, action) = reviewPlaceholder(for: entry, into: &newSections)
         case .remote(let list):
-            (placeholder, action) = remotePlaceholder(for: list, scope: state.scope, into: &sections)
+            (placeholder, action) = remotePlaceholder(for: list, scope: state.scope, into: &newSections)
         }
+        var newAccountFailure: String?
         if state.scope == .mine, let account = state.accountDecks {
             switch account {
             case .decks(let rows):
-                sections.append(Section(title: NSLocalizedString("On your account", comment: "Header of the decks that live on the account, not on this device"),
-                                        items: rows.map(Item.remote)))
+                newSections.append(Section(title: NSLocalizedString("On your account", comment: "Header of the decks that live on the account, not on this device"),
+                                           items: rows.map(Item.remote)))
             case .failed(let message):
-                sections.append(Section(title: NSLocalizedString("On your account", comment: ""), items: []))
-                accountFailure = message
+                newSections.append(Section(title: NSLocalizedString("On your account", comment: ""), items: []))
+                newAccountFailure = message
             default: break
             }
         }
-        if case .failed? = state.accountDecks {} else { accountFailure = nil }
+        sections = newSections
+        accountFailure = newAccountFailure
 
         if let placeholder {
             stateView.configure(placeholder, onRetry: action)
@@ -189,7 +194,9 @@ final class CardViewController: BaseViewController, CardViewInterface {
         stateView.accessibilityIdentifier = "deck_library_state"
         dueCount = state.reviewDueCount
         updateBarItems(for: state)
-        tableView.reloadData()
+        if sections != previousSections || accountFailure != previousAccountFailure || dueCount != previousDueCount {
+            tableView.reloadData()
+        }
         var isLoading = false
         switch state.content {
         case .remote(.loading), .review(ReviewEntryModel(phase: .loading)): isLoading = true

@@ -94,7 +94,9 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
             stateView.isHidden = true
             let previous = list
             list = loaded
-            if loaded.items.count > previous.items.count, Array(loaded.items.prefix(previous.items.count)) == previous.items, !previous.items.isEmpty {
+            if !previous.items.isEmpty, loaded.items == previous.items, loaded.pendingIDs == previous.pendingIDs {
+                // Only pagination footer state changed: keep existing rows untouched.
+            } else if loaded.items.count > previous.items.count, Array(loaded.items.prefix(previous.items.count)) == previous.items, !previous.items.isEmpty {
                 let added = (previous.items.count..<loaded.items.count).map { IndexPath(row: $0, section: 0) }
                 tableView.performBatchUpdates { tableView.insertRows(at: added, with: .none) }
             } else {

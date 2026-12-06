@@ -134,7 +134,15 @@ final class KanjiCardCell: UICollectionViewCell {
             .joined(separator: " ")
         showPlaceholder()
         guard let url = card.illustrationURL else { return }
-        imageView.kf.setImage(with: url, options: [.cacheOriginalImage]) { [weak self] result in
+        let side = max(illustrationBox.bounds.width, 120)
+        let scale = max(traitCollection.displayScale, 2)
+        let targetPixels = CGSize(width: side * scale, height: side * scale)
+        let options: KingfisherOptionsInfo = [
+            .processor(DownsamplingImageProcessor(size: targetPixels)),
+            .scaleFactor(1),
+            .cacheOriginalImage
+        ]
+        imageView.kf.setImage(with: url, options: options) { [weak self] result in
             guard let self else { return }
             if case .success = result {
                 self.imageView.isHidden = false

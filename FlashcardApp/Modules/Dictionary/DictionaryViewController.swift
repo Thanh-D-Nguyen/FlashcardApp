@@ -238,8 +238,11 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         if let kana = results.kanaCandidate { newSections.append(.romaji(kana)) }
         newSections.append(.results)
 
-        if let previous = renderedResults, sameQuery, results.items.count > previous.items.count,
-           Array(results.items.prefix(previous.items.count)) == previous.items, sections == newSections {
+        if let previous = renderedResults, sameQuery, results.items == previous.items, sections == newSections {
+            // Only pagination footer state changed (e.g. loading/failed): keep table cells untouched.
+            footer = newFooter
+        } else if let previous = renderedResults, sameQuery, results.items.count > previous.items.count,
+                  Array(results.items.prefix(previous.items.count)) == previous.items, sections == newSections {
             // Next page: add the rows below the ones on screen so the scroll position does not move.
             let added = (previous.items.count..<results.items.count).map { IndexPath(row: $0, section: sections.count - 1) }
             items = results.items
