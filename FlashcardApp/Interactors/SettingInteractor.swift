@@ -334,7 +334,7 @@ final class DailyStudyReminder {
     }
 
     @MainActor
-    private func update(_ desired: [UNNotificationRequest], restoredHour: Int? = nil) async -> Error? {
+    private func update(_ desired: [UNNotificationRequest]) async -> Error? {
         let calendar = calendar()
         let existing = await center.pendingNotificationRequests().filter { Self.owns($0.identifier) }
         let delivered = await center.deliveredStudyReminders()
@@ -345,16 +345,16 @@ final class DailyStudyReminder {
         let existingIDs = Set(existing.map(\.identifier))
         let legacyTrigger = existing.first { $0.identifier == Self.identifier }?.trigger as? UNCalendarNotificationTrigger
         let history = editHistory { history in
-            // A repeating request survives delivery even if its banner was cleared.
-            // Track today's occurrence until removal is confirmed, like a dated request.
-            if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
-                history.scheduled[Self.identifier] = occurrence
-                // shortcut: assume a later legacy hour may replace the old 19:00 default after dismissal, until durable delivery evidence exists.
-                if restoredHour == nil || occurrence.hour == restoredHour,
-                   let legacyDefaultFire = calendar.date(bySettingHour: 19, minute: 0, second: 0, of: date),
-                   let fire = calendar.date(from: occurrence), legacyDefaultFire <= date, date < fire {
-                    history.reminded[todayID] = history.reminded[todayID] ?? legacyDefaultFire
+            // A repeating request survives delivery even if its banner was cleared, and the old
+            // app replaced the same identifier in place for any chosen hour (00:00-23:00).
+            // Because an already-delivered earlier hour is indistinguishable in stored state from
+            // an undelivered repeating trigger, reserve upgrade day so no duplicate reminder can
+            // fire; dated daily reminders resume from the next day onward.
+            if let legacyTrigger, legacyTrigger.repeats {
+                if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
+                    history.scheduled[Self.identifier] = occurrence
                 }
+                history.reminded[todayID] = history.reminded[todayID] ?? date
             }
             // Import pending requests created by an older build before changing or clearing them.
             for request in existing where request.identifier != Self.identifier
@@ -452,10 +452,8 @@ final class DailyStudyReminder {
             guard Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) else {
                 return await self.update([])
             }
-            let hour = preferences.reminderHour
-            return await self.update(Self.requests(hour: hour, soundEnabled: preferences.isSoundEnabled,
-                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()),
-                                     restoredHour: hour)
+            return await self.update(Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
+                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()))
         }
     }
 }

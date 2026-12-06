@@ -439,20 +439,23 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         XCTAssertEqual(trigger?.dateComponents.hour, 21)
     }
 
-    func test_upgradeBeforeFireWithMatchingSavedHourKeepsOneReminderToday() async throws {
+    func test_upgradeBeforeFireWithMatchingSavedHourSkipsTodayAndResumesTomorrow() async throws {
         let (center, preferences, defaults) = try upgradeFixture()
         let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
 
         await restore(reminder, preferences: preferences)
 
         XCTAssertNil(center.pending[DailyStudyReminder.identifier])
-        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertNil(center.pending[todayID])
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: noon))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger
         XCTAssertEqual(trigger?.dateComponents.hour, 19)
         XCTAssertEqual(trigger?.repeats, false)
-        XCTAssertEqual(center.pending.count, 14)
+        XCTAssertEqual(center.pending.count, 13)
     }
 
-    func test_upgradeBeforeFireThenSettingsHourChangeKeepsOneReminderToday() async throws {
+    func test_upgradeBeforeFireThenSettingsHourChangeKeepsTodayConsumedAndUpdatesTomorrow() async throws {
         let (center, preferences, defaults) = try upgradeFixture()
         let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
         await restore(reminder, preferences: preferences)
@@ -464,28 +467,182 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
             }
         }
 
-        let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
+        XCTAssertNil(center.pending[todayID])
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: noon))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger
         XCTAssertEqual(trigger?.dateComponents.hour, 21)
-        XCTAssertEqual(center.pending.count, 14)
+        XCTAssertEqual(center.pending.count, 13)
     }
 
-    func test_upgradeBeforeLegacyFireKeepsOneReplacementForToday() async throws {
+    func test_upgradeBeforeLegacyFireWithDifferentSavedHourReservesUpgradeDayAndResumesTomorrow() async throws {
         let (center, preferences, defaults) = try upgradeFixture()
         preferences.reminderHour = 20
         var now = noon
         let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
         await restore(reminder, preferences: preferences)
         XCTAssertNil(center.pending[DailyStudyReminder.identifier])
-        let trigger = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertNil(center.pending[todayID])
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: noon))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = try XCTUnwrap(center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger)
         XCTAssertFalse(trigger.repeats)
         XCTAssertEqual(trigger.dateComponents.hour, 20)
-        XCTAssertEqual(center.pending.count, 14)
+        XCTAssertEqual(center.pending.count, 13)
 
         now = noon.addingTimeInterval(7.5 * 3600)
         preferences.reminderHour = 21
         await restore(reminder, preferences: preferences)
-        let replacement = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertNil(center.pending[todayID])
+        let replacement = try XCTUnwrap(center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger)
         XCTAssertEqual(replacement.dateComponents.hour, 21)
+        XCTAssertEqual(center.pending.count, 13)
+    }
+
+    func test_upgradeBoundaryMatrixNeverProducesTwoRemindersAndResumesDailyFromTomorrow() async throws {
+        struct Scenario {
+            let name: String
+            let legacyHour: Int
+            let chosenHour: Int
+            let upgradeHour: Int
+            let upgradeMinute: Int
+            let priorDeliveriesToday: Int
+        }
+
+        let scenarios: [Scenario] = [
+            // Round 6 4x3 boundary matrix around legacy 19:00
+            Scenario(name: "before 18:00 chosen 17:00", legacyHour: 19, chosenHour: 17, upgradeHour: 18, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "before 18:00 chosen 18:00", legacyHour: 19, chosenHour: 18, upgradeHour: 18, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "before 18:00 chosen 20:00", legacyHour: 19, chosenHour: 20, upgradeHour: 18, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "cutoff 19:00 delivered first chosen 18:00", legacyHour: 19, chosenHour: 18, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "cutoff 19:00 delivered first chosen 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "cutoff 19:00 delivered first chosen 20:00", legacyHour: 19, chosenHour: 20, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "cutoff 19:00 removed before delivery chosen 18:00", legacyHour: 19, chosenHour: 18, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "cutoff 19:00 removed before delivery chosen 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "cutoff 19:00 removed before delivery chosen 20:00", legacyHour: 19, chosenHour: 20, upgradeHour: 19, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "after 20:00 cleared 19:00 chosen 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 20, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "after 20:00 cleared 19:00 chosen 20:00", legacyHour: 19, chosenHour: 20, upgradeHour: 20, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "after 20:00 cleared 19:00 chosen 21:00", legacyHour: 19, chosenHour: 21, upgradeHour: 20, upgradeMinute: 0, priorDeliveriesToday: 1),
+            // Indistinguishable empty-delivered pairs across hours
+            Scenario(name: "19:30 always 20:00", legacyHour: 20, chosenHour: 20, upgradeHour: 19, upgradeMinute: 30, priorDeliveriesToday: 0),
+            Scenario(name: "19:30 cleared 19:00 changed to 20:00", legacyHour: 20, chosenHour: 20, upgradeHour: 19, upgradeMinute: 30, priorDeliveriesToday: 1),
+            Scenario(name: "17:30 always 18:00", legacyHour: 18, chosenHour: 18, upgradeHour: 17, upgradeMinute: 30, priorDeliveriesToday: 0),
+            Scenario(name: "17:30 cleared 17:00 changed to 18:00", legacyHour: 18, chosenHour: 18, upgradeHour: 17, upgradeMinute: 30, priorDeliveriesToday: 1),
+            Scenario(name: "12:00 always 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 12, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "12:00 cleared 08:00 changed to 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 12, upgradeMinute: 0, priorDeliveriesToday: 1),
+            Scenario(name: "00:30 cleared 00:00 changed to 19:00", legacyHour: 19, chosenHour: 19, upgradeHour: 0, upgradeMinute: 30, priorDeliveriesToday: 1),
+            // Legacy default 20:00 migrating to new default 19:00
+            Scenario(name: "18:00 legacy default 20:00 to new default 19:00", legacyHour: 20, chosenHour: 19, upgradeHour: 18, upgradeMinute: 0, priorDeliveriesToday: 0),
+            Scenario(name: "20:30 cleared legacy default 20:00 to new default 19:00", legacyHour: 20, chosenHour: 19, upgradeHour: 20, upgradeMinute: 30, priorDeliveriesToday: 1)
+        ]
+
+        let dayStart = tokyo.startOfDay(for: noon)
+        for scenario in scenarios {
+            let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+            let legacyID = DailyStudyReminder.identifier
+            center.pending[legacyID] = UNNotificationRequest(
+                identifier: legacyID,
+                content: UNMutableNotificationContent(),
+                trigger: UNCalendarNotificationTrigger(
+                    dateMatching: DateComponents(hour: scenario.legacyHour, minute: 0),
+                    repeats: true
+                )
+            )
+            preferences.reminderHour = scenario.chosenHour
+            let upgradeNow = try XCTUnwrap(tokyo.date(bySettingHour: scenario.upgradeHour, minute: scenario.upgradeMinute, second: 0, of: dayStart))
+
+            // Run restoreIfNeeded twice with fresh coordinators sharing UserDefaults.
+            for _ in 0..<2 {
+                let coordinator = DailyStudyReminder(center: center, defaults: defaults, now: { upgradeNow }, calendar: { tokyo })
+                await restore(coordinator, preferences: preferences)
+            }
+
+            XCTAssertNil(center.pending[legacyID], "Legacy trigger must be removed for \(scenario.name)")
+            let pendingToday = center.pending[todayID] == nil ? 0 : 1
+            let totalToday = scenario.priorDeliveriesToday + pendingToday
+            XCTAssertLessThanOrEqual(totalToday, 1, "Never two reminders in one day for \(scenario.name)")
+            XCTAssertEqual(totalToday, scenario.priorDeliveriesToday, "Upgrade day reserves against duplicates for \(scenario.name)")
+
+            // Every day from tomorrow through day +13 has exactly one non-repeating reminder at chosenHour.
+            for offset in 1...13 {
+                let targetDay = try XCTUnwrap(tokyo.date(byAdding: .day, value: offset, to: dayStart))
+                let id = legacyID + "." + AccountStreak.dayKey(targetDay, calendar: tokyo)
+                let request = try XCTUnwrap(center.pending[id], "Missing day +\(offset) reminder for \(scenario.name)")
+                let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+                XCTAssertFalse(trigger.repeats, "Day +\(offset) must be non-repeating for \(scenario.name)")
+                XCTAssertEqual(trigger.dateComponents.hour, scenario.chosenHour, "Wrong hour on day +\(offset) for \(scenario.name)")
+                XCTAssertEqual(trigger.dateComponents.minute, 0, "Wrong minute on day +\(offset) for \(scenario.name)")
+                let fireDate = try XCTUnwrap(tokyo.date(from: trigger.dateComponents))
+                XCTAssertGreaterThan(fireDate, upgradeNow, "Pending trigger must be in the future for \(scenario.name)")
+            }
+        }
+    }
+
+    func test_missedReminderOccursOnlyOnAmbiguousUpgradeDayAndNeverFromNextDayOnward() async throws {
+        let (center, preferences, defaults) = try upgradeFixture() // legacy 19:00, default chosen 19:00
+        let dayStart = tokyo.startOfDay(for: noon)
+        var now = noon
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        }
+
+        // Day 0 (upgrade day, 12:00): ambiguous legacy trigger reserves today so no duplicate can occur.
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier])
+        XCTAssertNil(center.pending[todayID])
+
+        // Day +1 (12:00, before default 19:00): exactly one reminder scheduled for day +1, never skipped.
+        let day1 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let day1ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day1, calendar: tokyo)
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 12, minute: 0, second: 0, of: day1))
+        await restore(makeReminder(), preferences: preferences)
+        let day1Trigger = try XCTUnwrap(center.pending[day1ID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(day1Trigger.dateComponents.hour, 19)
+        XCTAssertFalse(day1Trigger.repeats)
+        XCTAssertEqual(center.pending.count, 14)
+
+        // Changing hour before fire on day +1 keeps one reminder for day +1 at the new time.
+        preferences.reminderHour = 21
+        await restore(makeReminder(), preferences: preferences)
+        let movedDay1 = try XCTUnwrap(center.pending[day1ID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(movedDay1.dateComponents.hour, 21)
+
+        // After day +1 delivers at 21:00 and is cleared, day +1 stays consumed and day +2 stays scheduled.
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 21, minute: 30, second: 0, of: day1))
+        center.pending.removeValue(forKey: day1ID)
+        preferences.reminderHour = 22
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[day1ID])
+
+        let day2 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 2, to: dayStart))
+        let day2ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day2, calendar: tokyo)
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 10, minute: 0, second: 0, of: day2))
+        await restore(makeReminder(), preferences: preferences)
+        let day2Trigger = try XCTUnwrap(center.pending[day2ID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(day2Trigger.dateComponents.hour, 22)
+        XCTAssertEqual(center.pending.count, 14)
+    }
+
+    func test_freshInstallBeforeChosenHourSchedulesTodayAndDoesNotSkip() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+
+        await restore(reminder, preferences: preferences)
+
+        let trigger = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.hour, 19)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(center.pending.count, 14)
+
+        await withCheckedContinuation { continuation in
+            reminder.schedule(hour: 21, soundEnabled: false, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+        let updated = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(updated.dateComponents.hour, 21)
         XCTAssertEqual(center.pending.count, 14)
     }
 

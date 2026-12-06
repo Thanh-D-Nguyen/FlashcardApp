@@ -51,6 +51,25 @@ và nội dung widget có bản tiếng Việt, tiếng Anh và tiếng Nhật.
   định theo ngày, giúp thay nội dung hoặc giờ đã lên lịch. Hai ngày có số thẻ
   trong snapshot dùng nội dung có số thẻ. Những ngày còn lại dùng lời nhắc
   chung. Khi lượt ôn được lưu, lịch được cập nhật từ snapshot mới.
+- **Quyết định nâng cấp lịch lặp cũ (2026-12-06) – ưu tiên không nhắc trùng.**
+  Bản cũ dùng chung một ID lặp `com.flashcardapp.study.dailyReminder` cho mọi
+  giờ chọn (00:00–23:00, mặc định 20:00) và không ghi lịch sử giao. Khi người
+  dùng xoá banner khỏi Notification Center, dữ liệu còn lại không phân biệt
+  được hai lịch sử: “chưa giao hôm nay” và “đã giao ở một giờ sớm hơn rồi đổi
+  sang giờ muộn hơn trên bản cũ”. Theo quyết định sản phẩm ngày 2026-12-06,
+  không bao giờ để xảy ra hai lời nhắc trong cùng một ngày; việc bỏ qua lời
+  nhắc trong duy nhất ngày nâng cấp là chấp nhận được. Khi migration gặp lịch
+  lặp cũ, app gỡ lịch lặp, đánh dấu hôm nay đã qua mốc và đặt lịch mới theo
+  giờ đã chọn (mặc định 19:00) từ ngày mai trở đi.
+
+  | Lịch sử trong ngày nâng cấp | Trải nghiệm ngày nâng cấp | Từ ngày mai trở đi |
+  | --- | --- | --- |
+  | Đã nhận thông báo hôm nay (còn banner hoặc đã xoá) rồi nâng cấp, giữ nguyên hoặc đổi giờ | Lịch lặp cũ bị gỡ, không đặt thêm cho hôm nay → **1 lời nhắc** (không trùng) | Đúng 1 lời nhắc/ngày lúc giờ đã chọn |
+  | Đã nhận thông báo giờ sớm hơn, xoá banner, đổi sang giờ muộn hơn trên bản cũ rồi nâng cấp trước giờ mới *(trạng thái mơ hồ)* | Lịch lặp cũ bị gỡ và hôm nay được đánh dấu đã nhắc → **1 lời nhắc** (chặn trùng tuyệt đối) | Đúng 1 lời nhắc/ngày lúc giờ đã chọn |
+  | Chưa nhận lời nhắc nào hôm nay, nâng cấp trước giờ cũ hoặc gỡ lịch lặp ngay tại mốc giờ cũ trước khi iOS kịp giao *(trạng thái mơ hồ)* | Lịch lặp cũ bị gỡ, hôm nay không đặt lại (kể cả khi đổi giờ hay tắt/bật trong ngày nâng cấp) → **0 lời nhắc** (đánh đổi có chủ đích) | Đúng 1 lời nhắc/ngày lúc giờ đã chọn (mặc định 19:00 nếu chưa từng lưu giờ) |
+  | Nâng cấp đúng lúc lịch lặp cũ kịp giao trước khi bị gỡ | Không đặt thêm cho hôm nay → **1 lời nhắc** (không trùng) | Đúng 1 lời nhắc/ngày lúc giờ đã chọn |
+  | Cài mới (không có lịch lặp cũ) hoặc mọi ngày sau ngày nâng cấp | Không mơ hồ: đặt đúng **1 lời nhắc** hôm nay nếu còn trước giờ chọn, cập nhật được khi đổi giờ trước khi giao và không nhắc lại sau khi đã giao | Đúng 1 lời nhắc/ngày lúc giờ đã chọn |
+
 - **GAP – lịch khi app đóng dài ngày.** Sau 14 ngày không có lần làm mới, cửa
   sổ đã lên lịch sẽ hết. iOS giữ nội dung của thông báo cục bộ từ lúc lên lịch.
   Cửa sổ hữu hạn giữ được một thông báo mỗi ngày trong khoảng đã lập lịch
