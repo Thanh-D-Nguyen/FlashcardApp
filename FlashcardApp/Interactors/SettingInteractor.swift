@@ -130,8 +130,11 @@ final class SettingInteractor: SettingInteractorInterface {
     }
 
     func requestNotificationPermission(completion: @escaping (Bool) -> Void) {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            DispatchQueue.main.async { completion(granted) }
+        DispatchQueue.main.async {
+            DailyStudyReminder.shared.captureLegacyStateIfNeeded()
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                DispatchQueue.main.async { completion(granted) }
+            }
         }
     }
 
@@ -193,6 +196,21 @@ final class DailyStudyReminder {
     private struct History: Codable, Equatable {
         var scheduled: [String: DateComponents] = [:]
         var reminded: [String: Date] = [:]
+        var legacyChecked: Bool = false
+
+        init(scheduled: [String: DateComponents] = [:], reminded: [String: Date] = [:], legacyChecked: Bool = false) {
+            self.scheduled = scheduled
+            self.reminded = reminded
+            self.legacyChecked = legacyChecked
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            scheduled = try container.decodeIfPresent([String: DateComponents].self, forKey: .scheduled) ?? [:]
+            reminded = try container.decodeIfPresent([String: Date].self, forKey: .reminded) ?? [:]
+            // Older stored history blobs only existed on builds that already ran the dated scheduler.
+            legacyChecked = try container.decodeIfPresent(Bool.self, forKey: .legacyChecked) ?? true
+        }
 
         mutating func advance(to date: Date, calendar: Calendar) {
             // iOS can deliver while the app is suspended and the user can clear the only
@@ -289,14 +307,39 @@ final class DailyStudyReminder {
 
     @MainActor
     private func editHistory(_ edit: (inout History) -> Void) -> History {
-        let previous = defaults.data(forKey: historyKey)
+        let storedData = defaults.data(forKey: historyKey)
+        let previous = storedData
             .flatMap { try? PropertyListDecoder().decode(History.self, from: $0) } ?? History()
         var updated = previous
         edit(&updated)
-        if updated != previous, let data = try? PropertyListEncoder().encode(updated) {
+        if (storedData == nil || updated != previous), let data = try? PropertyListEncoder().encode(updated) {
             defaults.set(data, forKey: historyKey)
         }
         return updated
+    }
+
+    private static func hasLegacyNotificationState(in defaults: UserDefaults) -> Bool {
+        if defaults.object(forKey: UserDefaultsPreferences.Keys.notification) != nil { return true }
+        if defaults.object(forKey: UserDefaultsPreferences.Keys.reminderHour) != nil { return true }
+        if let raw = defaults.object(forKey: UserDefaultsPreferences.Keys.notificationAuthStatus) as? Int,
+           raw != UNAuthorizationStatus.notDetermined.rawValue {
+            return true
+        }
+        return false
+    }
+
+    @MainActor
+    func captureLegacyStateIfNeeded() {
+        let calendar = calendar()
+        let date = now()
+        let todayID = Self.dayIdentifier(for: date, calendar: calendar)
+        _ = editHistory { history in
+            guard !history.legacyChecked else { return }
+            if Self.hasLegacyNotificationState(in: defaults) {
+                history.reminded[todayID] = history.reminded[todayID] ?? date
+            }
+            history.legacyChecked = true
+        }
     }
 
     @MainActor
@@ -347,14 +390,22 @@ final class DailyStudyReminder {
         let history = editHistory { history in
             // A repeating request survives delivery even if its banner was cleared, and the old
             // app replaced the same identifier in place for any chosen hour (00:00-23:00).
-            // Because an already-delivered earlier hour is indistinguishable in stored state from
-            // an undelivered repeating trigger, reserve upgrade day so no duplicate reminder can
-            // fire; dated daily reminders resume from the next day onward.
+            // The old app's cancel() also cleared both pending and delivered notifications when
+            // notifications were toggled off or permission was revoked. Because an already-delivered
+            // reminder on upgrade day is indistinguishable in stored state from an undelivered one,
+            // reserve upgrade day whenever legacy repeating or legacy notification-preference state
+            // exists; dated daily reminders resume from the next day onward.
             if let legacyTrigger, legacyTrigger.repeats {
                 if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
                     history.scheduled[Self.identifier] = occurrence
                 }
                 history.reminded[todayID] = history.reminded[todayID] ?? date
+            }
+            if !history.legacyChecked {
+                if Self.hasLegacyNotificationState(in: defaults) {
+                    history.reminded[todayID] = history.reminded[todayID] ?? date
+                }
+                history.legacyChecked = true
             }
             // Import pending requests created by an older build before changing or clearing them.
             for request in existing where request.identifier != Self.identifier
@@ -362,10 +413,18 @@ final class DailyStudyReminder {
                 history.scheduled[request.identifier] = Self.fireComponents(request)
             }
             history.advance(to: date, calendar: calendar)
-            // A tracked request for today can disappear after delivery even if the
-            // local clock has moved back to before its original wall-clock time.
-            if !existingIDs.contains(todayID), history.scheduled.removeValue(forKey: todayID) != nil {
-                history.reminded[todayID] = date
+            // Any tracked one-shot request that disappeared from the system pending list was
+            // already delivered by iOS, even if the local clock or time zone moved back before its
+            // original wall-clock time (including across midnight).
+            for (id, components) in history.scheduled where id != Self.identifier && !existingIDs.contains(id) {
+                history.scheduled.removeValue(forKey: id)
+                let fire = calendar.date(from: components)
+                let referenceDate = fire.map { max($0, date) } ?? date
+                history.reminded[id] = history.reminded[id] ?? referenceDate
+                if id != todayID, !existingIDs.contains(todayID),
+                   let fire, fire > date, fire.timeIntervalSince(date) <= 26 * 3600 {
+                    history.reminded[todayID] = history.reminded[todayID] ?? date
+                }
             }
         }
         let eligible = desired.filter { history.reminded[$0.identifier] == nil }
@@ -448,12 +507,18 @@ final class DailyStudyReminder {
                          }) {
         enqueue(completion: completion) {
             let authorization = await self.center.authorizationStatus()
-            preferences.notificationAuthorizationStatus = authorization
-            guard Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) else {
-                return await self.update([])
+            let desired: [UNNotificationRequest]
+            if Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) {
+                desired = Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
+                                        snapshot: store.load(), now: self.now(), calendar: self.calendar())
+            } else {
+                desired = []
             }
-            return await self.update(Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
-                                                   snapshot: store.load(), now: self.now(), calendar: self.calendar()))
+            // Reconcile before caching authorization so a fresh install does not look like
+            // pre-existing legacy notification state on its very first run.
+            let error = await self.update(desired)
+            preferences.notificationAuthorizationStatus = authorization
+            return error
         }
     }
 }

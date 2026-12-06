@@ -278,8 +278,9 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         var nextAdd: (() async -> Void)?
         var deliveries: [StudyReminderDelivery] = []
         var beforeRemoval: (() -> Void)?
+        var authorization: UNAuthorizationStatus = .authorized
 
-        func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
+        func authorizationStatus() async -> UNAuthorizationStatus { authorization }
         func pendingNotificationRequests() async -> [UNNotificationRequest] { Array(pending.values) }
         func deliveredStudyReminders() async -> [StudyReminderDelivery] { deliveries }
         func removePendingNotificationRequests(withIdentifiers ids: [String]) {
@@ -773,6 +774,359 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         await restore(reminder, preferences: preferences)
         let trigger = center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger
         XCTAssertEqual(trigger?.dateComponents.hour, 19)
+    }
+
+    func test_upgradeAfterLegacyToggleOffDoesNotRebookUpgradeDayWhenReenabled() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        // Legacy 061d0e6 delivered at 17:00, then user toggled notifications OFF at 17:10 (cancel() cleared pending & delivered).
+        defaults.set(false, forKey: "com.flashcardapp.settings.notification")
+        defaults.set(UNAuthorizationStatus.authorized.rawValue, forKey: "com.flashcardapp.settings.notificationAuthStatus")
+        defaults.set(17, forKey: "com.flashcardapp.settings.reminderHour")
+        preferences.isNotificationEnabled = false
+        preferences.reminderHour = 17
+        preferences.notificationAuthorizationStatus = .authorized
+
+        let dayStart = tokyo.startOfDay(for: noon)
+        let upgradeNow = try XCTUnwrap(tokyo.date(bySettingHour: 17, minute: 30, second: 0, of: dayStart))
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { upgradeNow }, calendar: { tokyo })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertTrue(center.pending.isEmpty)
+
+        // User re-enables notifications on upgrade day and picks 18:00.
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 18
+        await withCheckedContinuation { continuation in
+            makeReminder().schedule(hour: 18, soundEnabled: false, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+        XCTAssertNil(center.pending[todayID], "Re-enabling after legacy toggle-off must not create a second reminder on upgrade day")
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = try XCTUnwrap(center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.hour, 18)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(center.pending.count, 13)
+    }
+
+    func test_upgradeAfterLegacySystemRevocationDoesNotRebookUpgradeDayWhenReauthorized() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        // Legacy 061d0e6 delivered at 17:00, hour changed to 20:00, then permission revoked in iOS Settings and old app reopened
+        // (cancel() cleared pending & delivered while leaving notification=true, authStatus=denied, reminderHour=20).
+        defaults.set(true, forKey: "com.flashcardapp.settings.notification")
+        defaults.set(UNAuthorizationStatus.denied.rawValue, forKey: "com.flashcardapp.settings.notificationAuthStatus")
+        defaults.set(20, forKey: "com.flashcardapp.settings.reminderHour")
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 20
+        preferences.notificationAuthorizationStatus = .denied
+
+        let dayStart = tokyo.startOfDay(for: noon)
+        let upgradeNow = try XCTUnwrap(tokyo.date(bySettingHour: 17, minute: 30, second: 0, of: dayStart))
+        let reminder = DailyStudyReminder(center: center, defaults: defaults, now: { upgradeNow }, calendar: { tokyo })
+
+        // User re-enables permission in iOS Settings (stub returns .authorized) and opens the upgraded app.
+        await restore(reminder, preferences: preferences)
+
+        XCTAssertNil(center.pending[todayID], "Re-authorizing after legacy revocation must not create a second reminder on upgrade day")
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+        let trigger = try XCTUnwrap(center.pending[tomorrowID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.hour, 20)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(center.pending.count, 13)
+    }
+
+    func test_dismissedMidnightReminderStaysConsumedWhenClockRollsBackAcrossMidnight() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        preferences.reminderHour = 0
+        let dayStart = tokyo.startOfDay(for: noon)
+        var now = noon
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+        }
+
+        // Day 0 noon: schedules 00:00 for Day +1 (2027-01-16) through Day +14.
+        await restore(makeReminder(), preferences: preferences)
+        let day1 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let day1ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day1, calendar: tokyo)
+        let day2 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 2, to: dayStart))
+        let day2ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day2, calendar: tokyo)
+        XCTAssertNotNil(center.pending[day1ID])
+
+        // 2027-01-16 00:00 fires and user clears the banner; at 00:30 local clock rolls back 1h to 2027-01-15 23:30.
+        center.pending.removeValue(forKey: day1ID)
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 23, minute: 30, second: 0, of: dayStart))
+        await restore(makeReminder(), preferences: preferences)
+
+        XCTAssertNil(center.pending[day1ID], "Dismissed 00:00 reminder must not be re-scheduled when clock moves back across midnight")
+        XCTAssertNotNil(center.pending[day2ID], "Following day reminder must remain scheduled")
+    }
+
+    func test_dismissedMidnightReminderStaysConsumedWhenTimeZoneMovesBackAcrossMidnight() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        preferences.reminderHour = 0
+        let dayStart = tokyo.startOfDay(for: noon)
+        var calendar = tokyo
+        var now = noon
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        let day1 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let day1ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day1, calendar: tokyo)
+        let day2 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 2, to: dayStart))
+        let day2ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day2, calendar: tokyo)
+        XCTAssertNotNil(center.pending[day1ID])
+
+        // 2027-01-16 00:00 Tokyo fires and user clears banner; at 00:30 Tokyo, time zone changes to Asia/Singapore (2027-01-15 23:30).
+        center.pending.removeValue(forKey: day1ID)
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 0, minute: 30, second: 0, of: day1))
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Singapore"))
+        await restore(makeReminder(), preferences: preferences)
+
+        XCTAssertNil(center.pending[day1ID], "Dismissed 00:00 reminder must not be re-scheduled when time zone shifts back across midnight")
+        XCTAssertNotNil(center.pending[day2ID], "Following day reminder must remain scheduled")
+    }
+
+    func test_freshInstallWithRealUserDefaultsPreferencesSchedulesTodayAfterInitialLaunchRestore() async throws {
+        let suite = "reminder-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UserDefaultsPreferences(defaults: defaults)
+        let center = NotificationCenterStub()
+        center.authorization = .notDetermined
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { noon }, calendar: { tokyo })
+        }
+
+        // First launch on a fresh install: notifications off and permission .notDetermined.
+        await withCheckedContinuation { continuation in
+            makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+        XCTAssertTrue(center.pending.isEmpty)
+
+        // Later on the same day, user enables notifications for the first time before 19:00.
+        center.authorization = .authorized
+        preferences.notificationAuthorizationStatus = .authorized
+        preferences.isNotificationEnabled = true
+        await withCheckedContinuation { continuation in
+            makeReminder().schedule(hour: 19, soundEnabled: false, store: MemorySnapshotStore()) { error in
+                XCTAssertNil(error)
+                continuation.resume()
+            }
+        }
+
+        let trigger = try XCTUnwrap(center.pending[todayID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.hour, 19)
+        XCTAssertFalse(trigger.repeats)
+        XCTAssertEqual(center.pending.count, 14)
+    }
+
+    func test_legacyHistoryMatrixNeverProducesTwoRemindersAcrossAllHistoriesAndResumesDaily() async throws {
+        enum HistoryKind {
+            case legacyPendingRepeating(hour: Int)
+            case legacyToggledOff(savedHour: Int?, hadPriorYesterdayDelivery: Bool)
+            case legacyPermissionRevoked(savedHour: Int?)
+            case freshInstall
+        }
+        struct MatrixCase {
+            let name: String
+            let kind: HistoryKind
+            let upgradeHour: Int
+            let upgradeMinute: Int
+            let reenabledHour: Int
+            let priorDeliveriesToday: Int
+            let expectsUpgradeDayReservation: Bool
+        }
+
+        let cases: [MatrixCase] = [
+            MatrixCase(name: "legacy repeating cleared before upgrade", kind: .legacyPendingRepeating(hour: 17), upgradeHour: 17, upgradeMinute: 30, reenabledHour: 19, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy repeating undelivered ambiguous", kind: .legacyPendingRepeating(hour: 20), upgradeHour: 12, upgradeMinute: 0, reenabledHour: 21, priorDeliveriesToday: 0, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy toggled off after 17:00 delivery", kind: .legacyToggledOff(savedHour: 17, hadPriorYesterdayDelivery: false), upgradeHour: 17, upgradeMinute: 30, reenabledHour: 18, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy toggled off with default nil hour", kind: .legacyToggledOff(savedHour: nil, hadPriorYesterdayDelivery: false), upgradeHour: 20, upgradeMinute: 15, reenabledHour: 21, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy toggled off with yesterday delivery recorded first", kind: .legacyToggledOff(savedHour: 17, hadPriorYesterdayDelivery: true), upgradeHour: 17, upgradeMinute: 30, reenabledHour: 18, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy toggled off without prior delivery (ambiguous)", kind: .legacyToggledOff(savedHour: 19, hadPriorYesterdayDelivery: false), upgradeHour: 12, upgradeMinute: 0, reenabledHour: 20, priorDeliveriesToday: 0, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy permission revoked after 17:00 delivery", kind: .legacyPermissionRevoked(savedHour: 20), upgradeHour: 17, upgradeMinute: 30, reenabledHour: 21, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "legacy permission revoked with default nil hour", kind: .legacyPermissionRevoked(savedHour: nil), upgradeHour: 17, upgradeMinute: 30, reenabledHour: 19, priorDeliveriesToday: 1, expectsUpgradeDayReservation: true),
+            MatrixCase(name: "fresh install schedules upgrade day when before chosen hour", kind: .freshInstall, upgradeHour: 12, upgradeMinute: 0, reenabledHour: 19, priorDeliveriesToday: 0, expectsUpgradeDayReservation: false)
+        ]
+
+        let dayStart = tokyo.startOfDay(for: noon)
+        let yesterday = try XCTUnwrap(tokyo.date(byAdding: .day, value: -1, to: dayStart))
+        for item in cases {
+            let suite = "reminder-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let preferences = UserDefaultsPreferences(defaults: defaults)
+            let center = NotificationCenterStub()
+            var now = try XCTUnwrap(tokyo.date(bySettingHour: item.upgradeHour, minute: item.upgradeMinute, second: 0, of: dayStart))
+
+            func makeReminder() -> DailyStudyReminder {
+                DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+            }
+
+            switch item.kind {
+            case .legacyPendingRepeating(let hour):
+                defaults.set(true, forKey: UserDefaultsPreferences.Keys.notification)
+                defaults.set(UNAuthorizationStatus.authorized.rawValue, forKey: UserDefaultsPreferences.Keys.notificationAuthStatus)
+                defaults.set(hour, forKey: UserDefaultsPreferences.Keys.reminderHour)
+                center.pending[DailyStudyReminder.identifier] = UNNotificationRequest(
+                    identifier: DailyStudyReminder.identifier,
+                    content: UNMutableNotificationContent(),
+                    trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: hour, minute: 0), repeats: true)
+                )
+            case .legacyToggledOff(let savedHour, let hadYesterday):
+                defaults.set(false, forKey: UserDefaultsPreferences.Keys.notification)
+                defaults.set(UNAuthorizationStatus.authorized.rawValue, forKey: UserDefaultsPreferences.Keys.notificationAuthStatus)
+                if let savedHour { defaults.set(savedHour, forKey: UserDefaultsPreferences.Keys.reminderHour) }
+                if hadYesterday {
+                    let yesterdayFire = try XCTUnwrap(tokyo.date(bySettingHour: 17, minute: 0, second: 0, of: yesterday))
+                    makeReminder().recordDelivery(identifier: DailyStudyReminder.identifier, date: yesterdayFire)
+                }
+            case .legacyPermissionRevoked(let savedHour):
+                defaults.set(true, forKey: UserDefaultsPreferences.Keys.notification)
+                defaults.set(UNAuthorizationStatus.denied.rawValue, forKey: UserDefaultsPreferences.Keys.notificationAuthStatus)
+                if let savedHour { defaults.set(savedHour, forKey: UserDefaultsPreferences.Keys.reminderHour) }
+            case .freshInstall:
+                center.authorization = .notDetermined
+                await withCheckedContinuation { continuation in
+                    makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                        XCTAssertNil(error)
+                        continuation.resume()
+                    }
+                }
+                center.authorization = .authorized
+            }
+
+            // Upgrade launch restore.
+            await withCheckedContinuation { continuation in
+                makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                    XCTAssertNil(error)
+                    continuation.resume()
+                }
+            }
+
+            // Toggle off/on and change time on day 0.
+            preferences.isNotificationEnabled = false
+            await withCheckedContinuation { continuation in
+                makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                    XCTAssertNil(error)
+                    continuation.resume()
+                }
+            }
+            preferences.isNotificationEnabled = true
+            preferences.reminderHour = item.reenabledHour
+            await withCheckedContinuation { continuation in
+                makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                    XCTAssertNil(error)
+                    continuation.resume()
+                }
+            }
+
+            let pendingToday = center.pending[todayID] == nil ? 0 : 1
+            XCTAssertLessThanOrEqual(item.priorDeliveriesToday + pendingToday, 1, "Never two reminders on day 0 for \(item.name)")
+            if item.expectsUpgradeDayReservation {
+                XCTAssertEqual(pendingToday, 0, "Upgrade day must stay reserved for \(item.name)")
+            } else {
+                XCTAssertEqual(pendingToday, 1, "Fresh install must not skip day 0 for \(item.name)")
+            }
+
+            // Simulate days +1 through +4: each day fires once, banner is deleted, hour changes + toggle off/on never duplicate.
+            for offset in 1...4 {
+                let day = try XCTUnwrap(tokyo.date(byAdding: .day, value: offset, to: dayStart))
+                let dayID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day, calendar: tokyo)
+                now = try XCTUnwrap(tokyo.date(bySettingHour: max(0, item.reenabledHour - 1), minute: 0, second: 0, of: day))
+                await withCheckedContinuation { continuation in
+                    makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                        XCTAssertNil(error)
+                        continuation.resume()
+                    }
+                }
+                let scheduled = try XCTUnwrap(center.pending[dayID], "Expected exactly one reminder on day +\(offset) for \(item.name)")
+                let trigger = try XCTUnwrap(scheduled.trigger as? UNCalendarNotificationTrigger)
+                XCTAssertEqual(trigger.dateComponents.hour, item.reenabledHour, "Wrong hour on day +\(offset) for \(item.name)")
+                XCTAssertFalse(trigger.repeats)
+
+                // Deliver and clear banner; changing hour and toggling off/on must not schedule a second reminder for this day.
+                center.pending.removeValue(forKey: dayID)
+                now = try XCTUnwrap(tokyo.date(bySettingHour: item.reenabledHour, minute: 30, second: 0, of: day))
+                let laterHour = min(23, item.reenabledHour + 1)
+                preferences.reminderHour = laterHour
+                await withCheckedContinuation { continuation in
+                    makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                        XCTAssertNil(error)
+                        continuation.resume()
+                    }
+                }
+                XCTAssertNil(center.pending[dayID], "Never two reminders after dismissal on day +\(offset) for \(item.name)")
+
+                preferences.isNotificationEnabled = false
+                await withCheckedContinuation { continuation in
+                    makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                        XCTAssertNil(error)
+                        continuation.resume()
+                    }
+                }
+                preferences.isNotificationEnabled = true
+                preferences.reminderHour = item.reenabledHour
+                await withCheckedContinuation { continuation in
+                    makeReminder().restoreIfNeeded(preferences: preferences, store: MemorySnapshotStore()) { error in
+                        XCTAssertNil(error)
+                        continuation.resume()
+                    }
+                }
+                XCTAssertNil(center.pending[dayID], "Never two reminders after toggle off/on on day +\(offset) for \(item.name)")
+            }
+        }
+    }
+
+    func test_dismissedMidnightReminderWithMultiHourTimeZoneShiftAndToggleNeverDuplicates() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        preferences.reminderHour = 0
+        let dayStart = tokyo.startOfDay(for: noon)
+        var calendar = tokyo
+        var now = noon
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        let day1 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let day1ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day1, calendar: tokyo)
+        let day2 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 2, to: dayStart))
+        let day2ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day2, calendar: tokyo)
+
+        // 2027-01-16 00:00 Tokyo (15:00 UTC) fires and banner is cleared.
+        center.pending.removeValue(forKey: day1ID)
+        // At 15:30 UTC, user shifts timezone to Asia/Dubai (UTC+4 -> 2027-01-15 19:30) and changes hour to 21:00.
+        now = try XCTUnwrap(tokyo.date(bySettingHour: 0, minute: 30, second: 0, of: day1))
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Dubai"))
+        preferences.reminderHour = 21
+        await restore(makeReminder(), preferences: preferences)
+
+        XCTAssertNil(center.pending[todayID], "Must not fire a second reminder on the shifted calendar day")
+        XCTAssertNil(center.pending[day1ID], "Must not re-book the dismissed 00:00 day")
+
+        // Toggle off/on must preserve consumption, and day +2 resumes daily.
+        preferences.isNotificationEnabled = false
+        await restore(makeReminder(), preferences: preferences)
+        preferences.isNotificationEnabled = true
+        await restore(makeReminder(), preferences: preferences)
+
+        XCTAssertNil(center.pending[todayID])
+        XCTAssertNil(center.pending[day1ID])
+        let day2Trigger = try XCTUnwrap(center.pending[day2ID]?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(day2Trigger.dateComponents.hour, 21)
+        XCTAssertFalse(day2Trigger.repeats)
     }
 }
 
