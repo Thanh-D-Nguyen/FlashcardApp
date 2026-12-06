@@ -9,6 +9,7 @@ final class MagazineFilterBar: UICollectionReusableView {
 
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
+    private var filters: [MagazineFilter] = []
     private var buttons: [(filter: MagazineFilter, button: UIButton)] = []
     private var onSelect: ((MagazineFilter) -> Void)?
     private var selected: MagazineFilter = .all
@@ -37,7 +38,30 @@ final class MagazineFilterBar: UICollectionReusableView {
             stack.trailingAnchor.constraint(equalTo: scrollView.contentLayoutGuide.trailingAnchor, constant: -Design.Spacing.gutter),
             stack.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
-        for filter in MagazineFilter.allCases {
+        rebuildButtons(for: MagazineFilter.available)
+        apply()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitUserInterfaceStyle.self]) { (view: MagazineFilterBar, _) in view.apply() }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(filters: [MagazineFilter] = MagazineFilter.available, selected: MagazineFilter, onSelect: @escaping (MagazineFilter) -> Void) {
+        self.onSelect = onSelect
+        self.selected = selected
+        if filters != self.filters {
+            rebuildButtons(for: filters)
+        }
+        apply()
+    }
+
+    private func rebuildButtons(for filters: [MagazineFilter]) {
+        self.filters = filters
+        for (_, button) in buttons {
+            stack.removeArrangedSubview(button)
+            button.removeFromSuperview()
+        }
+        buttons.removeAll(keepingCapacity: true)
+        for filter in filters {
             let button = UIButton(type: .system)
             button.addAction(UIAction { [weak self] _ in self?.onSelect?(filter) }, for: .primaryActionTriggered)
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
@@ -48,16 +72,6 @@ final class MagazineFilterBar: UICollectionReusableView {
             buttons.append((filter, button))
             stack.addArrangedSubview(button)
         }
-        apply()
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitUserInterfaceStyle.self]) { (view: MagazineFilterBar, _) in view.apply() }
-    }
-
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func configure(selected: MagazineFilter, onSelect: @escaping (MagazineFilter) -> Void) {
-        self.onSelect = onSelect
-        self.selected = selected
-        apply()
     }
 
     func select(_ filter: MagazineFilter) {

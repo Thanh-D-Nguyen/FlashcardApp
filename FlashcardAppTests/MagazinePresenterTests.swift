@@ -130,10 +130,59 @@ final class MagazinePresenterTests: XCTestCase {
         XCTAssertEqual(try sections().flatMap(\.rows).map(\.slug), ["weather-1"])
     }
 
-    func test_everyFilterHasATitleAndTheKindsFollowAll() {
+    func test_everyFilterHasATitleAndHoroscopeFollowsFeatureFlag() {
         XCTAssertEqual(MagazineFilter.allCases.first, .all)
         XCTAssertEqual(MagazineFilter.allCases.count, MagazineKind.allCases.count + 1)
         XCTAssertTrue(MagazineFilter.allCases.allSatisfy { !$0.title.isEmpty })
+
+        XCTAssertEqual(MagazineFilter.available(flags: .defaultIOS), [.all, .kind(.vocabulary), .kind(.weather), .kind(.businessPhrase)])
+        XCTAssertFalse(MagazineFilter.available(flags: .defaultIOS).contains(.kind(.horoscope)))
+
+        let enabled = FeatureFlags(isMagazineHoroscopeEnabled: true)
+        XCTAssertEqual(MagazineFilter.available(flags: enabled), MagazineFilter.allCases)
+        XCTAssertTrue(MagazineFilter.available(flags: enabled).contains(.kind(.horoscope)))
+    }
+
+    func test_horoscopeFilterAndItemsAreHiddenWhenFlagIsOffAndRestoredWhenEnabled() throws {
+        let mixedPage = MagazinePage(
+            items: [
+                MagazineFixtures.summary("v1", kind: .vocabulary),
+                MagazineFixtures.summary("h1", kind: .horoscope),
+                MagazineFixtures.summary("w1", kind: .weather)
+            ],
+            page: 1,
+            hasMore: false
+        )
+        interactor.pageResult = { _, _ in .just(mixedPage) }
+
+        presenter.viewDidLoad()
+        XCTAssertEqual(try sections().flatMap(\.rows).map(\.slug), ["v1", "w1"])
+
+        presenter.select(.kind(.horoscope))
+        XCTAssertEqual(interactor.pageCalls.count, 1, "Selecting hidden horoscope filter must be ignored")
+        XCTAssertEqual(view.last?.filter, .all)
+
+        let enabledInteractor = FakeMagazineInteractor()
+        enabledInteractor.pageResult = { _, _ in .just(mixedPage) }
+        let enabledView = SpyMagazineView()
+        let enabledPresenter = MagazinePresenter(
+            interactor: enabledInteractor,
+            wireframe: wireframe,
+            flags: { FeatureFlags(isMagazineHoroscopeEnabled: true) },
+            language: { .english },
+            now: { self.now },
+            scheduler: CurrentThreadScheduler.instance
+        )
+        enabledPresenter.view = enabledView
+        enabledPresenter.viewDidLoad()
+        if case .list(let listSections, _)? = enabledView.last?.content {
+            XCTAssertEqual(listSections.flatMap(\.rows).map(\.slug), ["v1", "h1", "w1"])
+        } else {
+            XCTFail("Expected list when flag is enabled")
+        }
+        enabledPresenter.select(.kind(.horoscope))
+        XCTAssertEqual(enabledInteractor.pageCalls.last?.kind, .horoscope)
+        XCTAssertEqual(enabledView.last?.filter, .kind(.horoscope))
     }
 
     // MARK: Paging
@@ -354,6 +403,52 @@ final class MagazinePresenterTests: XCTestCase {
         let hitRetry = try XCTUnwrap(vc.view.hitTest(retryPoint, with: nil))
         XCTAssertTrue(hitRetry === retryButton || hitRetry.isDescendant(of: retryButton),
                       "StateView retry button must still receive touches in failed state")
+    }
+
+    func test_filterBarViewHierarchyOmitsHoroscopeWhenFlagIsOffAndShowsItWhenEnabled() {
+        final class FlaggedPresenter: MagazinePresenterInterface {
+            let availableFilters: [MagazineFilter]
+            init(flags: FeatureFlags) { availableFilters = MagazineFilter.available(flags: flags) }
+            func viewDidLoad() {}
+            func select(_ filter: MagazineFilter) {}
+            func refresh() {}
+            func retry() {}
+            func loadMore() {}
+            func retryLoadMore() {}
+            func open(slug: String) {}
+        }
+
+        func findControl(in root: UIView, identifier: String) -> UIControl? {
+            if let control = root as? UIControl, control.accessibilityIdentifier == identifier { return control }
+            for child in root.subviews {
+                if let match = findControl(in: child, identifier: identifier) { return match }
+            }
+            return nil
+        }
+
+        func mount(flags: FeatureFlags) -> MagazineViewController {
+            let vc = MagazineViewController()
+            vc.presenter = FlaggedPresenter(flags: flags)
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            window.rootViewController = UINavigationController(rootViewController: vc)
+            window.makeKeyAndVisible()
+            vc.render(MagazineViewState(filter: .all, content: .empty(title: "No articles yet", message: "")))
+            window.layoutIfNeeded()
+            vc.view.layoutIfNeeded()
+            return vc
+        }
+
+        let defaultVC = mount(flags: .defaultIOS)
+        XCTAssertNotNil(findControl(in: defaultVC.view, identifier: "magazine_filter_all"))
+        XCTAssertNotNil(findControl(in: defaultVC.view, identifier: "magazine_filter_vocab"))
+        XCTAssertNotNil(findControl(in: defaultVC.view, identifier: "magazine_filter_weather"))
+        XCTAssertNotNil(findControl(in: defaultVC.view, identifier: "magazine_filter_bjt_phrase"))
+        XCTAssertNil(findControl(in: defaultVC.view, identifier: "magazine_filter_horoscope"),
+                     "Horoscope filter chip must not appear in view hierarchy when flag is off")
+
+        let enabledVC = mount(flags: FeatureFlags(isMagazineHoroscopeEnabled: true))
+        XCTAssertNotNil(findControl(in: enabledVC.view, identifier: "magazine_filter_horoscope"),
+                        "Horoscope filter chip must reappear when flag is enabled")
     }
 
     func test_leadCellSizesEyebrowAndWordChipsWithoutCompressionAtAccessibilitySize() throws {

@@ -54,7 +54,7 @@ final class MagazineViewController: BaseVC, MagazineViewInterface, UICollectionV
         guard !handledLaunchArguments else { return }
         let arguments = ProcessInfo.processInfo.arguments
         if let index = arguments.firstIndex(of: "-MagazineFilter"), index + 1 < arguments.count,
-           let filter = MagazineFilter.allCases.first(where: { $0.kind?.apiValue == arguments[index + 1] }) {
+           let filter = presenter.availableFilters.first(where: { $0.kind?.apiValue == arguments[index + 1] }) {
             if filter != state.filter { presenter.select(filter); return }
         }
         guard case .list(let sections, _) = state.content else { return }
@@ -115,7 +115,7 @@ final class MagazineViewController: BaseVC, MagazineViewInterface, UICollectionV
         let filters = UICollectionView.SupplementaryRegistration<MagazineFilterBar>(elementKind: MagazineFilterBar.elementKind) { [weak self] bar, _, _ in
             guard let self else { return }
             self.filterBar = bar
-            bar.configure(selected: self.filter) { [weak self] in self?.presenter.select($0) }
+            bar.configure(filters: self.presenter.availableFilters, selected: self.filter) { [weak self] in self?.presenter.select($0) }
         }
         dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
             if kind == MagazineFilterBar.elementKind { return collectionView.dequeueConfiguredReusableSupplementary(using: filters, for: indexPath) }

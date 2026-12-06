@@ -53,6 +53,22 @@ enum MagazineKind: String, CaseIterable, Equatable {
         case .businessPhrase: return "briefcase.fill"
         }
     }
+
+    var isAvailable: Bool { isAvailable(flags: .current) }
+
+    func isAvailable(flags: FeatureFlags) -> Bool {
+        switch self {
+        case .horoscope: return flags.isMagazineHoroscopeEnabled
+        case .vocabulary, .weather, .businessPhrase: return true
+        }
+    }
+
+    /// Kinds visible on iOS under the active feature flags.
+    static var available: [MagazineKind] { available(flags: .current) }
+
+    static func available(flags: FeatureFlags) -> [MagazineKind] {
+        allCases.filter { $0.isAvailable(flags: flags) }
+    }
 }
 
 /// A calendar day in Japan, which is how the magazine dates its articles (the server publishes at 06:00 JST).
