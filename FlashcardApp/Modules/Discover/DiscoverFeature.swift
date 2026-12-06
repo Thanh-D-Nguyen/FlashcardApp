@@ -7,6 +7,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
     case loto
     case magazine
     case levels
+    case scenarios
 
     /// The groups of the hub, in the order they are shown (the website's Explore page groups its features the same way).
     enum Section: CaseIterable {
@@ -24,7 +25,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
     var section: Section {
         switch self {
         case .loto: return .featured
-        case .magazine, .levels: return .study
+        case .magazine, .levels, .scenarios: return .study
         }
     }
 
@@ -33,7 +34,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
 
     var isAvailable: Bool {
         switch self {
-        case .loto, .magazine, .levels: return true
+        case .loto, .magazine, .levels, .scenarios: return true
         }
     }
 
@@ -42,6 +43,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
         case .loto: return NSLocalizedString("Loto picks", comment: "Discover: Loto number sets")
         case .magazine: return NSLocalizedString("Magazine", comment: "Name of the daily reading feed")
         case .levels: return NSLocalizedString("BJT levels", comment: "Discover: the BJT levels")
+        case .scenarios: return NSLocalizedString("Daily-life situations", comment: "Name of the situation lessons")
         }
     }
 
@@ -50,6 +52,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
         case .loto: return NSLocalizedString("Numbers for the next Loto 6 and Loto 7 draws, with a countdown and the reasons behind them.", comment: "Discover: Loto description")
         case .magazine: return NSLocalizedString("A short daily read: vocabulary, weather, workplace phrases and a quick quiz.", comment: "Discover: Magazine description")
         case .levels: return NSLocalizedString("Content to study by BJT level, J1 to J5", comment: "Discover: BJT levels description")
+        case .scenarios: return NSLocalizedString("A haircut, a clinic visit, the ward office, the bank… Choose what you would say and hear whether it sounds natural.", comment: "Description of the situation lessons card on Discover")
         }
     }
 
@@ -58,7 +61,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
         switch self {
         case .magazine: return MagazineKind.allCases.map(\.title)
         case .loto: return [LotoGame.loto6.title, LotoGame.loto7.title]
-        case .levels: return []
+        case .levels, .scenarios: return []
         }
     }
 
@@ -68,6 +71,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
         case .loto: return "circle.hexagongrid.fill"
         case .magazine: return "newspaper.fill"
         case .levels: return "graduationcap.fill"
+        case .scenarios: return "text.bubble.fill"
         }
     }
 
@@ -79,6 +83,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
         case .loto: return "discover_loto"
         case .magazine: return "discover_magazine"
         case .levels: return "discover_levels"
+        case .scenarios: return "discover_scenarios"
         }
     }
 }

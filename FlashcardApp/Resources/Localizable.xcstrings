@@ -30006,81 +30006,240 @@
       "comment": "Daily reminder and Siri answer with the real number of due cards",
       "extractionState": "manual",
       "localizations": {
-        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "You have %lld card due today"}}, "other": {"stringUnit": {"state": "translated", "value": "You have %lld cards due today"}}}}},
-        "ja": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "今日の復習カードは%lld枚です"}}}}},
-        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Bạn có %lld thẻ đến hạn hôm nay"}}}}}
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld card due today"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld cards due today"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "今日の復習カードは%lld枚です"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bạn có %lld thẻ đến hạn hôm nay"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "Open the app and start today's due review.": {
       "comment": "App Intent description",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Open the app and start today's due review."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "アプリを開いて、今日が期限の復習を始めます。"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Mở ứng dụng và bắt đầu ôn các thẻ đến hạn hôm nay."}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app and start today's due review."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリを開いて、今日が期限の復習を始めます。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở ứng dụng và bắt đầu ôn các thẻ đến hạn hôm nay."
+          }
+        }
       }
     },
     "Cards due today": {
       "comment": "App Intent title",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Cards due today"}},
-        "ja": {"stringUnit": {"state": "translated", "value": "今日の復習カード"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Thẻ đến hạn hôm nay"}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cards due today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の復習カード"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thẻ đến hạn hôm nay"
+          }
+        }
       }
     },
     "Tells you how many cards are due today.": {
       "comment": "App Intent description",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Tells you how many cards are due today."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "今日が期限のカードの枚数をお知らせします。"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Cho bạn biết hôm nay có bao nhiêu thẻ đến hạn."}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells you how many cards are due today."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日が期限のカードの枚数をお知らせします。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cho bạn biết hôm nay có bao nhiêu thẻ đến hạn."
+          }
+        }
       }
     },
     "Search dictionary": {
       "comment": "App Intent title",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Search dictionary"}},
-        "ja": {"stringUnit": {"state": "translated", "value": "辞書で調べる"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Tra từ điển"}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search dictionary"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辞書で調べる"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tra từ điển"
+          }
+        }
       }
     },
     "Open the Dictionary and look up a word or phrase.": {
       "comment": "App Intent description",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Open the Dictionary and look up a word or phrase."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "辞書を開いて、単語やフレーズを調べます。"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Mở Từ điển và tra một từ hoặc cụm từ."}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the Dictionary and look up a word or phrase."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辞書を開いて、単語やフレーズを調べます。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Từ điển và tra một từ hoặc cụm từ."
+          }
+        }
       }
     },
     "What do you want to look up?": {
       "comment": "Siri question for the dictionary intent",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "What do you want to look up?"}},
-        "ja": {"stringUnit": {"state": "translated", "value": "何を調べますか？"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Bạn muốn tra từ nào?"}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What do you want to look up?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何を調べますか？"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn muốn tra từ nào?"
+          }
+        }
       }
     },
     "Search the dictionary for ${query}": {
       "comment": "Shortcuts parameter summary",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Search the dictionary for ${query}"}},
-        "ja": {"stringUnit": {"state": "translated", "value": "辞書で${query}を調べる"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Tra từ điển: ${query}"}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search the dictionary for ${query}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辞書で${query}を調べる"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tra từ điển: ${query}"
+          }
+        }
       }
     },
     "Open the app to refresh your due cards.": {
       "comment": "Siri answer when no due-card data has been written yet",
       "extractionState": "manual",
       "localizations": {
-        "en": {"stringUnit": {"state": "translated", "value": "Open the app to refresh your due cards."}},
-        "ja": {"stringUnit": {"state": "translated", "value": "アプリを開いて、期限のカードを更新してください。"}},
-        "vi": {"stringUnit": {"state": "translated", "value": "Mở ứng dụng để cập nhật các thẻ đến hạn."}}
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app to refresh your due cards."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリを開いて、期限のカードを更新してください。"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở ứng dụng để cập nhật các thẻ đến hạn."
+          }
+        }
       }
     },
     "We could not revoke your Sign in with Apple access right now, so your account was not deleted. Please try again.": {
@@ -30655,6 +30814,420 @@
           "stringUnit": {
             "state": "translated",
             "value": "このデッキの作成者をブロックしています。デッキを表示または保存するには、設定でブロックを解除してください。"
+          }
+        }
+      }
+    },
+    "TODAY": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TODAY"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HÔM NAY"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日"
+          }
+        }
+      }
+    },
+    "Start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始める"
+          }
+        }
+      }
+    },
+    "All done for today": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All done for today"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xong hôm nay"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日は完了です"
+          }
+        }
+      }
+    },
+    "Daily goal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily goal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục tiêu ngày"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の目標"
+          }
+        }
+      }
+    },
+    "Day Journey": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day Journey"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hành trình ngày"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一日の旅"
+          }
+        }
+      }
+    },
+    "No cards due today.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cards due today."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có thẻ đến hạn hôm nay."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の復習カードはありません。"
+          }
+        }
+      }
+    },
+    "Start next lesson": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start next lesson"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Học bài tiếp theo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のレッスンへ"
+          }
+        }
+      }
+    },
+    "Today: %1$lld due cards · ~%2$lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today: %1$lld due cards · ~%2$lld min"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hôm nay: %1$lld thẻ đến hạn · ~%2$lld phút"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日: 復習%1$lld枚 · 約%2$lld分"
+          }
+        }
+      }
+    },
+    "Today: %1$lld cards to practise · ~%2$lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today: %1$lld cards to practise · ~%2$lld min"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hôm nay: %1$lld thẻ cần luyện · ~%2$lld phút"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日: 練習%1$lld枚 · 約%2$lld分"
+          }
+        }
+      }
+    },
+    "%1$lld/%2$lld cards reviewed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld cards reviewed"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld thẻ đã ôn"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld枚を復習済み"
+          }
+        }
+      }
+    },
+    "%lld-day streak": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld-day streak"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuỗi %lld ngày"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld日連続"
+          }
+        }
+      }
+    },
+    "Next lesson: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next lesson: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài tiếp theo: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のレッスン: %@"
+          }
+        }
+      }
+    },
+    "Continue: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Học tiếp: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続きを学ぶ: %@"
+          }
+        }
+      }
+    },
+    "Next up: study a short lesson by level.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next up: study a short lesson by level."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gợi ý tiếp theo: học một bài ngắn theo cấp độ."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のおすすめ: レベル別の短いレッスンを学びましょう。"
+          }
+        }
+      }
+    },
+    "No due cards yet. Create a deck or start a lesson to begin.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No due cards yet. Create a deck or start a lesson to begin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có thẻ đến hạn. Tạo bộ thẻ hoặc học bài tiếp theo để bắt đầu."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復習カードはまだありません。デッキを作るかレッスンから始めましょう。"
+          }
+        }
+      }
+    },
+    "Reviewed %lld cards today.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reviewed %lld cards today."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã ôn %lld thẻ hôm nay."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日は%lld枚を復習しました。"
+          }
+        }
+      }
+    },
+    "Session of %1$lld cards · %2$lld more waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session of %1$lld cards · %2$lld more waiting"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phiên này: %1$lld thẻ · còn %2$lld thẻ chờ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今回のセッション: %1$lld枚 · 残り%2$lld枚"
+          }
+        }
+      }
+    },
+    "Daily goal reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily goal reached"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đạt mục tiêu ngày"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標達成"
           }
         }
       }

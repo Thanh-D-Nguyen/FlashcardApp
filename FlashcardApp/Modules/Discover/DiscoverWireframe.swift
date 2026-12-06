@@ -23,6 +23,7 @@ extension DiscoverWireframe: DiscoverWireframeInterface {
         case .loto: navigationController?.pushWireframe(LotoWireframe())
         case .magazine: navigationController?.pushWireframe(MagazineWireframe())
         case .levels: navigationController?.pushWireframe(HomeWireframe())
+        case .scenarios: navigationController?.pushWireframe(ScenarioListWireframe())
         }
     }
 

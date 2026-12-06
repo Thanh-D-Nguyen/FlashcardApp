@@ -13,7 +13,7 @@ final class DiscoverPresenterTests: XCTestCase {
 
     func test_theHubOffersEveryBuiltFeatureAndEachIsComplete() {
         let presenter = DiscoverPresenter(wireframe: FakeWireframe())
-        XCTAssertEqual(presenter.features, [.loto, .magazine, .levels])
+        XCTAssertEqual(presenter.features, [.loto, .magazine, .levels, .scenarios])
         for feature in DiscoverFeature.available {
             XCTAssertFalse(feature.title.isEmpty)
             XCTAssertFalse(feature.subtitle.isEmpty)
