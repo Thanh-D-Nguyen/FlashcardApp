@@ -299,4 +299,48 @@ final class CardLibraryScopesTests: XCTestCase {
         wireframe.finishSignIn()
         XCTAssertEqual(remoteRows.map(\.id), ["a"])
     }
+
+    @MainActor
+    func test_adversarial_switchingBetweenEmptyOrSignInRequiredScopesUpdatesSelectedScopeChip() throws {
+        server.isSignedIn = false
+        server.accountId = nil
+        let controller = CardViewController()
+        controller.presenter = presenter
+        presenter.view = controller
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = BaseNavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        controller.loadViewIfNeeded()
+        controller.viewWillAppear(false)
+        window.layoutIfNeeded()
+
+        func scopeButton(_ id: String, in root: UIView) -> UIButton? {
+            if let button = root as? UIButton, button.accessibilityIdentifier == id { return button }
+            for subview in root.subviews {
+                if let match = scopeButton(id, in: subview) { return match }
+            }
+            return nil
+        }
+
+        let mineBefore = try XCTUnwrap(scopeButton("cards_scope_mine", in: controller.view))
+        let publicBefore = try XCTUnwrap(scopeButton("cards_scope_publicDecks", in: controller.view))
+        XCTAssertTrue(mineBefore.accessibilityTraits.contains(.selected), "My Decks starts selected")
+        XCTAssertFalse(publicBefore.accessibilityTraits.contains(.selected))
+
+        presenter.selectScope(.publicDecks)
+        window.layoutIfNeeded()
+
+        let mineAfter = try XCTUnwrap(scopeButton("cards_scope_mine", in: controller.view))
+        let publicAfter = try XCTUnwrap(scopeButton("cards_scope_publicDecks", in: controller.view))
+        XCTAssertTrue(publicAfter.accessibilityTraits.contains(.selected),
+                      "Selecting Public must move the selected trait and highlight to the Public chip even when both scopes render zero rows")
+        XCTAssertFalse(mineAfter.accessibilityTraits.contains(.selected),
+                       "My Decks must lose the selected trait when switching to Public")
+    }
 }
