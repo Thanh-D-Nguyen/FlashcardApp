@@ -15,6 +15,11 @@ protocol DictionaryWireframeInterface: AnyObject {
     func showVoice()
     func showHandwriting()
     func showKanjiGroups()
+    func showPaywall(context: PaywallContext)
+}
+
+extension DictionaryWireframeInterface {
+    func showPaywall(context: PaywallContext) {}
 }
 
 final class DictionaryWireframe: BaseWireframe<DictionaryViewController> {
@@ -80,6 +85,10 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
 
     func showKanjiGroups() {
         navigationController?.pushWireframe(KanjiBrowseWireframe(lookUp: lookUpHandler))
+    }
+
+    func showPaywall(context: PaywallContext) {
+        PaywallWireframe.present(from: navigationController ?? viewController, context: context)
     }
 
     /// Runs a search for a text the learner picked inside an entry (the entry screens call it after popping back).

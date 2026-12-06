@@ -154,24 +154,29 @@ final class SettingPresenter: SettingPresenterInterface {
 
     private let analytics: AnalyticsService
     private let adsPrivacyRequired: () -> Bool
+    private let isPro: () -> Bool
     private let sync: SyncCoordinating
     private var adPrivacyObserver: NSObjectProtocol?
+    private var proObserver: NSObjectProtocol?
 
     init(interactor: SettingInteractorInterface,
          wireframe: SettingWireframeInterface,
          analytics: AnalyticsService = .shared,
          adsPrivacyRequired: @escaping () -> Bool = { AdsService.shared.privacyOptionsRequired },
+         isPro: @escaping () -> Bool = { ProFeatureGate.shared.isPro },
          sync: SyncCoordinating = SyncCoordinator.shared) {
         self.interactor = interactor
         self.wireframe = wireframe
         self.analytics = analytics
         self.adsPrivacyRequired = adsPrivacyRequired
+        self.isPro = isPro
         self.sync = sync
     }
 
     deinit {
         refreshRequest?.dispose()
         if let adPrivacyObserver { NotificationCenter.default.removeObserver(adPrivacyObserver) }
+        if let proObserver { NotificationCenter.default.removeObserver(proObserver) }
     }
 }
 
@@ -183,6 +188,9 @@ extension SettingPresenter {
         observeAuthState()
         observeSyncState()
         adPrivacyObserver = NotificationCenter.default.addObserver(forName: AdsService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.reloadSections()
+        }
+        proObserver = NotificationCenter.default.addObserver(forName: ProEntitlementService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
             self?.reloadSections()
         }
         reloadSections()
@@ -518,6 +526,8 @@ extension SettingPresenter {
             wireframe.showDataExport()
         case "blocked_authors":
             wireframe.showBlockedAuthors()
+        case "kiokoto_pro":
+            wireframe.showPaywall()
         default:
             break
         }
@@ -601,9 +611,20 @@ private extension SettingPresenter {
         let user = interactor.getCurrentUser()
         let appearance = currentAppearance()
 
+        let proStatus = isPro()
+            ? NSLocalizedString("Active", comment: "Kiokoto Pro active status in Settings")
+            : NSLocalizedString("Upgrade", comment: "Kiokoto Pro upgrade action in Settings")
         let accountSection = SettingSection(
             title: nil,
-            items: [.account(user)]
+            items: [
+                .account(user),
+                .navigation(NavigationConfig(
+                    id: "kiokoto_pro",
+                    title: NSLocalizedString("Unlock Kiokoto Pro", comment: "Settings row title for Kiokoto Pro subscription"),
+                    iconName: "sparkles",
+                    subText: proStatus
+                ))
+            ]
         )
 
         var preferencesItems: [SettingItem] = []

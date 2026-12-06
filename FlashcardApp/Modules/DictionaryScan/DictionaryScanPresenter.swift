@@ -32,12 +32,16 @@ final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
 
     private let interactor: DictionaryScanInteractorInterface
     private let wireframe: DictionaryScanWireframeInterface
+    private let proGate: ProFeatureGateProtocol
     private var recognitionBag = DisposeBag()
     private let permissionBag = DisposeBag()
 
-    init(interactor: DictionaryScanInteractorInterface, wireframe: DictionaryScanWireframeInterface) {
+    init(interactor: DictionaryScanInteractorInterface,
+         wireframe: DictionaryScanWireframeInterface,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.proGate = proGate
         state = BehaviorRelay(value: .choosing(camera: interactor.cameraAccess))
     }
 
@@ -92,6 +96,12 @@ final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
     }
 
     func scanAnother() {
+        if case .recognized = state.value {
+            guard proGate.consumeDailyToolUse(.scan) else {
+                wireframe.showPaywall(context: .dailyToolLimit(.scan))
+                return
+            }
+        }
         recognitionBag = DisposeBag()
         state.accept(.choosing(camera: interactor.cameraAccess))
     }

@@ -493,6 +493,15 @@
 		FCA120261205000000000032 /* StudyWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA12026120500000000000A /* StudyWidgetViews.swift */; };
 		FCA120261205000000000033 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FCA12026120500000000000B /* Localizable.xcstrings */; };
 		FCA120261205000000000034 /* FlashcardWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000017 /* FlashcardWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		FA2026120700000000000001 /* ProEntitlementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000002 /* ProEntitlementService.swift */; };
+		FA2026120700000000000003 /* ProUsageGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000004 /* ProUsageGate.swift */; };
+		FA2026120700000000000005 /* PaywallInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000006 /* PaywallInteractor.swift */; };
+		FA2026120700000000000007 /* PaywallPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000008 /* PaywallPresenter.swift */; };
+		FA2026120700000000000009 /* PaywallViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA202612070000000000000A /* PaywallViewController.swift */; };
+		FA202612070000000000000B /* PaywallWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA202612070000000000000C /* PaywallWireframe.swift */; };
+		FA202612070000000000000D /* ProEntitlementServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA202612070000000000000E /* ProEntitlementServiceTests.swift */; };
+		FA202612070000000000000F /* ProUsageGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000010 /* ProUsageGateTests.swift */; };
+		FA2026120700000000000011 /* PaywallPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2026120700000000000012 /* PaywallPresenterTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -1019,6 +1028,15 @@
 		FCA12026120500000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FCA12026120500000000000D /* FlashcardWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlashcardWidget.entitlements; sourceTree = "<group>"; };
 		FCA120261205000000000017 /* FlashcardWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlashcardWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		FA2026120700000000000002 /* ProEntitlementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProEntitlementService.swift; sourceTree = "<group>"; };
+		FA2026120700000000000004 /* ProUsageGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProUsageGate.swift; sourceTree = "<group>"; };
+		FA2026120700000000000006 /* PaywallInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallInteractor.swift; sourceTree = "<group>"; };
+		FA2026120700000000000008 /* PaywallPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallPresenter.swift; sourceTree = "<group>"; };
+		FA202612070000000000000A /* PaywallViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallViewController.swift; sourceTree = "<group>"; };
+		FA202612070000000000000C /* PaywallWireframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallWireframe.swift; sourceTree = "<group>"; };
+		FA202612070000000000000E /* ProEntitlementServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProEntitlementServiceTests.swift; sourceTree = "<group>"; };
+		FA2026120700000000000010 /* ProUsageGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProUsageGateTests.swift; sourceTree = "<group>"; };
+		FA2026120700000000000012 /* PaywallPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallPresenterTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1323,6 +1341,9 @@
 		9251EBE229A1E9A7006C1D1C /* FlashcardAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				FA202612070000000000000E /* ProEntitlementServiceTests.swift */,
+				FA2026120700000000000010 /* ProUsageGateTests.swift */,
+				FA2026120700000000000012 /* PaywallPresenterTests.swift */,
 				FCA120261205000000000007 /* WidgetSnapshotTests.swift */,
 				4FFA59B81BB08C36B46B31F5 /* HomePresenterTests.swift */,
 				E66000000000000000000B07 /* KanjiBrowseTests.swift */,
@@ -1502,6 +1523,7 @@
 		9251EC0729A1EAA5006C1D1C /* Interactors */ = {
 			isa = PBXGroup;
 			children = (
+				FA2026120700000000000006 /* PaywallInteractor.swift */,
 				9251EC0929A1EAA5006C1D1C /* HomeInteractor.swift */,
 				64D09051AC9F201CC1DBBCF7 /* LessonListInteractor.swift */,
 				78B6A5A23EC4F18BD70ACD68 /* OftenMissedInteractor.swift */,
@@ -1592,6 +1614,7 @@
 		9251EC2E29A1EAA5006C1D1C /* Modules */ = {
 			isa = PBXGroup;
 			children = (
+				FA20261207000000000000A0 /* Paywall */,
 				924052D829AB397400B47E09 /* CreateDesk */,
 				9251ED3C29A21323006C1D1C /* Dictionary */,
 				E66000000000000000000A01 /* KanjiBrowse */,
@@ -1720,6 +1743,8 @@
 		9251EC7A29A1EAA5006C1D1C /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				FA2026120700000000000002 /* ProEntitlementService.swift */,
+				FA2026120700000000000004 /* ProUsageGate.swift */,
 				AADE00000000000000000002 /* AdsService.swift */,
 				1235E8CD5F0FDD150A00D51E /* AuthSession.swift */,
 				59C120260000000000000006 /* SyncCoordinator.swift */,
@@ -2121,6 +2146,16 @@
 			path = FlashcardWidget;
 			sourceTree = "<group>";
 		};
+		FA20261207000000000000A0 /* Paywall */ = {
+			isa = PBXGroup;
+			children = (
+				FA2026120700000000000008 /* PaywallPresenter.swift */,
+				FA202612070000000000000A /* PaywallViewController.swift */,
+				FA202612070000000000000C /* PaywallWireframe.swift */,
+			);
+			path = Paywall;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -2329,6 +2364,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FA2026120700000000000001 /* ProEntitlementService.swift in Sources */,
+				FA2026120700000000000003 /* ProUsageGate.swift in Sources */,
+				FA2026120700000000000005 /* PaywallInteractor.swift in Sources */,
+				FA2026120700000000000007 /* PaywallPresenter.swift in Sources */,
+				FA2026120700000000000009 /* PaywallViewController.swift in Sources */,
+				FA202612070000000000000B /* PaywallWireframe.swift in Sources */,
 				FCA12026120500000000001F /* StudySnapshot.swift in Sources */,
 				FCA120261205000000000020 /* StudyDeepLink.swift in Sources */,
 				FCA120261205000000000021 /* StudyIntents.swift in Sources */,
@@ -2676,6 +2717,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FA202612070000000000000D /* ProEntitlementServiceTests.swift in Sources */,
+				FA202612070000000000000F /* ProUsageGateTests.swift in Sources */,
+				FA2026120700000000000011 /* PaywallPresenterTests.swift in Sources */,
 				FCA120261205000000000025 /* WidgetSnapshotTests.swift in Sources */,
 				5F6F88F8E49DFDCCEA57D0FA /* TextRecognitionTests.swift in Sources */,
 				E66000000000000000000C07 /* KanjiBrowseTests.swift in Sources */,

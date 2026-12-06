@@ -24,6 +24,7 @@ enum LessonListState: Equatable {
 protocol LessonListPresenterInterface: AnyObject {
     var state: LessonListState { get }
     var sections: [LessonWeekSection] { get }
+    var isLockedForCurrentUser: Bool { get }
     var onChange: (() -> Void)? { get set }
     func viewDidLoad()
     func retry()
@@ -31,8 +32,17 @@ protocol LessonListPresenterInterface: AnyObject {
     func selectRow(section: Int, row: Int)
 }
 
+extension LessonListPresenterInterface {
+    var isLockedForCurrentUser: Bool { false }
+}
+
 protocol LessonListWireframeInterface: AnyObject {
     func showLesson(slug: String, title: String)
+    func showPaywall(context: PaywallContext)
+}
+
+extension LessonListWireframeInterface {
+    func showPaywall(context: PaywallContext) {}
 }
 
 /// The lessons of one level, grouped by week. Everything shown comes from `GET /levels/{code}/lessons`; completion is not
@@ -40,22 +50,35 @@ protocol LessonListWireframeInterface: AnyObject {
 final class LessonListPresenter: LessonListPresenterInterface {
     private let levelCode: String
     private let interactor: LessonListInteractorInterface
+    private let proGate: ProFeatureGateProtocol
     private let language: () -> AppLanguage
     private let request = SerialDisposable()
+    private var proObserver: NSObjectProtocol?
 
     private(set) var state: LessonListState = .idle
     private(set) var sections: [LessonWeekSection] = []
+    var isLockedForCurrentUser: Bool { !proGate.canAccessLesson(levelCode: levelCode) }
     var onChange: (() -> Void)?
     /// Held strongly: nothing else keeps the wireframe alive once its controller is pushed (it only holds the controller unowned).
     var wireframe: LessonListWireframeInterface?
 
-    init(levelCode: String, interactor: LessonListInteractorInterface, language: @escaping () -> AppLanguage = { .current }) {
+    init(levelCode: String,
+         interactor: LessonListInteractorInterface,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared,
+         language: @escaping () -> AppLanguage = { .current }) {
         self.levelCode = levelCode
         self.interactor = interactor
+        self.proGate = proGate
         self.language = language
+        proObserver = NotificationCenter.default.addObserver(forName: ProEntitlementService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.onChange?()
+        }
     }
 
-    deinit { request.dispose() }
+    deinit {
+        request.dispose()
+        if let proObserver { NotificationCenter.default.removeObserver(proObserver) }
+    }
 
     /// Called every time the screen appears: loads once, and again only after the request was cancelled by leaving.
     /// A failed list is reloaded by `retry()` only.
@@ -66,6 +89,10 @@ final class LessonListPresenter: LessonListPresenterInterface {
 
     func selectRow(section: Int, row: Int) {
         guard sections.indices.contains(section), sections[section].rows.indices.contains(row) else { return }
+        guard proGate.canAccessLesson(levelCode: levelCode) else {
+            wireframe?.showPaywall(context: .lessonLevel(levelCode))
+            return
+        }
         let selected = sections[section].rows[row]
         wireframe?.showLesson(slug: selected.slug, title: selected.title)
     }
