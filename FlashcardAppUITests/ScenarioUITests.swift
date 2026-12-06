@@ -31,13 +31,17 @@ final class ScenarioUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["tab_levels"].waitForExistence(timeout: 20), "Successful login lands on Main")
     }
 
-    private func scrollToBanner(_ app: XCUIApplication) -> XCUIElement {
-        let banner = app.buttons["today_scenarios"]
-        let today = app.scrollViews["today_screen"]
-        XCTAssertTrue(today.waitForExistence(timeout: 20))
-        for _ in 0..<6 where !(banner.exists && banner.isHittable) { today.swipeUp() }
-        XCTAssertTrue(banner.isHittable, "The situations card can be reached on Today")
-        return banner
+    private func openScenariosCard(_ app: XCUIApplication) -> XCUIElement {
+        let discover = app.tabBars.buttons["tab_discover"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 10))
+        discover.tap()
+        let screen = app.scrollViews["discover_screen"]
+        XCTAssertTrue(screen.waitForExistence(timeout: 20))
+        let card = app.buttons["discover_scenarios"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !card.isHittable { screen.swipeUp() }
+        XCTAssertTrue(card.isHittable, "The situations card can be reached on Discover")
+        return card
     }
 
     func testLiveSituationCanBeFoundPlayedAndFinished() throws {
@@ -50,11 +54,8 @@ final class ScenarioUITests: XCTestCase {
         app.launch()
         signInIfNeeded(app, email: email, password: password)
 
-        let today = app.tabBars.buttons["tab_levels"]
-        XCTAssertTrue(today.waitForExistence(timeout: 10))
-        today.tap()
-        let banner = scrollToBanner(app)
-        attach(app, "scenario-1-today-banner")
+        let banner = openScenariosCard(app)
+        attach(app, "scenario-1-discover-card")
         banner.tap()
 
         // The catalogue: grouped, with a chip per group.

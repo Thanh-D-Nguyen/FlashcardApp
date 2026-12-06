@@ -490,7 +490,6 @@ final class TodayDailyGoalView: UIView {
 
         titleLabel.apply(.title)
         detailLabel.apply(.metadata)
-        detailLabel.accessibilityIdentifier = "today_progress"
 
         let textColumn = UIStackView(arrangedSubviews: [titleLabel, detailLabel])
         textColumn.axis = .vertical
@@ -508,6 +507,7 @@ final class TodayDailyGoalView: UIView {
             leftStack.trailingAnchor.constraint(equalTo: goalSummary.trailingAnchor)
         ])
         goalSummary.isAccessibilityElement = true
+        goalSummary.accessibilityIdentifier = "today_progress"
 
         flameIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
         flameIcon.setContentHuggingPriority(.required, for: .horizontal)

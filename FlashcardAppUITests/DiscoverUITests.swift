@@ -63,7 +63,7 @@ final class DiscoverUITests: XCTestCase {
 
     func test_enablingFlagShowsHoroscopeChipInMagazine() {
         let app = XCUIApplication()
-        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-InitialTab", "3", "-DiscoverOpenMagazine", "-EnableLotoAndHoroscope"]
+        app.launchArguments += ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN", "-SkipOnboarding", "-InitialTab", "3", "-DiscoverOpenMagazine", "-EnableLotoAndHoroscope"]
         app.launch()
         XCTAssertTrue(app.navigationBars["Tạp chí"].waitForExistence(timeout: 40))
         XCTAssertTrue(app.buttons["magazine_filter_horoscope"].waitForExistence(timeout: 10),
