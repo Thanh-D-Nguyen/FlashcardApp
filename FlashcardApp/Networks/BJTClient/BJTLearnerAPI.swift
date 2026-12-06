@@ -11,6 +11,12 @@ enum LearnerAPIError: Error, Equatable, LocalizedError {
     /// Any other 403 (for example "not owner").
     case forbidden(String?)
     case invalidRequest(String?)
+    /// 422 `deck_publication_rejected`: text or images failed the publication content policy.
+    case publicationRejected
+    /// 422 `deck_publication_too_long`: deck or card text exceeds the publication byte limit.
+    case publicationTooLong
+    /// Sharing was attempted without accepting the current Terms of Use.
+    case termsNotAccepted
     case rateLimited
     /// 503: the feature is not available on the server (for example no image provider is configured).
     case serviceUnavailable(String?)
@@ -31,6 +37,12 @@ enum LearnerAPIError: Error, Equatable, LocalizedError {
             return NSLocalizedString("The server rejected this app's request (403). The app's address is not on the server's allow-list, so this needs a server configuration change.", comment: "")
         case .forbidden: return NSLocalizedString("Your account isn't allowed to do that.", comment: "")
         case .invalidRequest(let message): return message ?? NSLocalizedString("The server did not accept these choices.", comment: "")
+        case .publicationRejected:
+            return NSLocalizedString("This deck contains text or images that cannot be shared or published. Edit the content or keep the deck private.", comment: "UGC content filter rejection error (deck_publication_rejected)")
+        case .publicationTooLong:
+            return NSLocalizedString("This deck's text is too long to share or publish. Shorten the deck or card text, or keep the deck private.", comment: "UGC publication length limit error (deck_publication_too_long)")
+        case .termsNotAccepted:
+            return NSLocalizedString("Please accept the Terms of Use before sharing this deck.", comment: "Sharing refused before accepting Terms of Use")
         case .rateLimited: return NSLocalizedString("Too many requests. Please wait a moment and try again.", comment: "")
         case .serviceUnavailable: return NSLocalizedString("This feature isn't available on the server right now.", comment: "")
         case .server(let status): return String(format: NSLocalizedString("The server answered with error %lld.", comment: ""), status)
@@ -138,6 +150,36 @@ final class BJTLearnerAPI: BJTLearnerAPIInterface {
         }
     }
 
+    /// Sends a read request with the learner bearer when signed in (so server-side author blocks apply) and anonymously when signed out.
+    func performOptionalAuth<Response: Decodable>(_ path: [String], method: HTTPMethod = .get,
+                                                  query: [String: String] = [:]) -> Single<Response> {
+        Single.create { [self] observer in
+            let bearer = token()
+            guard let base = URL(string: baseURL()), let scheme = base.scheme, ["https", "http"].contains(scheme),
+                  base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else {
+                observer(.failure(LearnerAPIError.server(0)))
+                return Disposables.create()
+            }
+            var headers: HTTPHeaders = ["Accept": "application/json"]
+            if let bearer {
+                headers.add(.authorization(bearerToken: bearer))
+            }
+            var url = path.reduce(base) { $0.appendingPathComponent($1) }
+            if !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+                url = components.url ?? url
+            }
+            let request = session.request(url, method: method, headers: headers, requestModifier: { $0.timeoutInterval = 30 })
+            request.responseData { response in
+                if let bearer, self.token() != bearer {
+                    return observer(.failure(LearnerAPIError.staleSession))
+                }
+                observer(Self.result(of: response))
+            }
+            return Disposables.create { request.cancel() }
+        }
+    }
+
     /// The body of a 2xx answer, unchanged (for a file the learner keeps, such as a data export).
     func performData<Body: Encodable>(_ path: [String], method: HTTPMethod, body: Body?, query: [String: String] = [:]) -> Single<Data> {
         Single.create { [self] observer in
@@ -215,13 +257,20 @@ final class BJTLearnerAPI: BJTLearnerAPIInterface {
     }
 
     static func statusError(_ status: Int, data: Data) -> LearnerAPIError {
-        let message = (try? JSONDecoder().decode(BJTErrorBodyDTO.self, from: data))?.error
+        let body = try? JSONDecoder().decode(BJTErrorBodyDTO.self, from: data)
+        let message = body?.error
         switch status {
         case 400: return .invalidRequest(nil)
         case 401: return .signInRequired
         // The CSRF guard answers "forbidden: missing origin" / "forbidden: untrusted origin".
         case 403: return message?.lowercased().hasPrefix("forbidden:") == true ? .originRejected : .forbidden(message)
         case 404: return .notFound
+        case 422:
+            switch body?.code {
+            case "deck_publication_rejected": return .publicationRejected
+            case "deck_publication_too_long": return .publicationTooLong
+            default: return .invalidRequest(message)
+            }
         case 429: return .rateLimited
         case 503: return .serviceUnavailable(message)
         default: return .server(status)

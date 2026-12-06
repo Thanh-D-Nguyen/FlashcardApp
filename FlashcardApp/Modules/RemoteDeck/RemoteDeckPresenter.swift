@@ -58,6 +58,7 @@ protocol RemoteDeckPresenterInterface: AnyObject {
     func saveToDevice()
     func archive()
     func report()
+    func reportCard(at index: Int)
     func blockAuthor()
     /// The learner's own deck: get its link and offer it (share sheet).
     func shareLink()
@@ -83,17 +84,20 @@ final class RemoteDeckPresenter {
     fileprivate let sharing: DeckSharingInteractorInterface
     fileprivate let reviewSync: ReviewSyncInteractorInterface
     fileprivate let syncRequest = SerialDisposable()
+    fileprivate let scheduler: ImmediateSchedulerType
 
     init(deckId: String, interactor: CardLibraryServerInteractorInterface, wireframe: RemoteDeckWireframeInterface,
          sharing: DeckSharingInteractorInterface = DeckSharingInteractor(),
          reviewSync: ReviewSyncInteractorInterface = ReviewSyncInteractor(),
-         onAuthorBlocked: @escaping () -> Void = {}) {
+         onAuthorBlocked: @escaping () -> Void = {},
+         scheduler: ImmediateSchedulerType = MainScheduler.instance) {
         self.onAuthorBlocked = onAuthorBlocked
         self.reviewSync = reviewSync
         self.sharing = sharing
         self.deckId = deckId
         self.interactor = interactor
         self.wireframe = wireframe
+        self.scheduler = scheduler
     }
 
     deinit {
@@ -110,7 +114,7 @@ final class RemoteDeckPresenter {
         state.phase = .loading
         publish()
         request.disposable = interactor.detail(deckId: deckId)
-            .observe(on: MainScheduler.instance)
+            .observe(on: self.scheduler)
             .subscribe(onSuccess: { [weak self] detail in
                 guard let self else { return }
                 self.detail = detail
@@ -151,7 +155,7 @@ final class RemoteDeckPresenter {
         state.busy = .saving
         publish()
         request.disposable = interactor.copyPictures(of: detail)
-            .observe(on: MainScheduler.instance)
+            .observe(on: self.scheduler)
             .subscribe(onSuccess: { _ in done(true) }, onFailure: { _ in done(true) })
     }
 }
@@ -206,7 +210,7 @@ extension RemoteDeckPresenter: RemoteDeckPresenterInterface {
             self.state.notice = nil
             self.publish()
             self.request.disposable = self.interactor.archive(deckId: self.deckId)
-                .observe(on: MainScheduler.instance)
+                .observe(on: self.scheduler)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
                     self.state.busy = nil
@@ -228,7 +232,32 @@ extension RemoteDeckPresenter: RemoteDeckPresenterInterface {
             self.state.notice = nil
             self.publish()
             self.request.disposable = self.interactor.report(deckId: self.deckId, reason: reason)
-                .observe(on: MainScheduler.instance)
+                .observe(on: self.scheduler)
+                .subscribe(onSuccess: { [weak self] in
+                    guard let self else { return }
+                    self.state.busy = nil
+                    self.state.notice = NSLocalizedString("Report received. Thank you for helping keep the community safe.", comment: "")
+                    self.publish()
+                }, onFailure: { [weak self] error in
+                    guard let self else { return }
+                    self.state.busy = nil
+                    self.state.notice = CardPresenter.message(for: error)
+                    self.publish()
+                })
+        }
+    }
+
+    func reportCard(at index: Int) {
+        guard state.phase == .loaded, !state.isOwned, state.visibility == .public, state.busy == nil,
+              state.cards.indices.contains(index), let variantId = state.cards[index].variantId,
+              UUID(uuidString: variantId) != nil else { return }
+        wireframe.chooseCardReportReason { [weak self] reason in
+            guard let self, self.state.phase == .loaded, self.state.busy == nil else { return }
+            self.state.busy = .moderating
+            self.state.notice = nil
+            self.publish()
+            self.request.disposable = self.interactor.reportCard(cardId: variantId, deckId: self.deckId, reason: reason)
+                .observe(on: self.scheduler)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
                     self.state.busy = nil
@@ -251,7 +280,7 @@ extension RemoteDeckPresenter: RemoteDeckPresenterInterface {
             self.state.notice = nil
             self.publish()
             self.request.disposable = self.interactor.blockAuthor(deckId: self.deckId)
-                .observe(on: MainScheduler.instance)
+                .observe(on: self.scheduler)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
                     self.state.busy = nil
@@ -282,8 +311,8 @@ extension RemoteDeckPresenter {
         state.busy = .sharing
         state.notice = nil
         publish()
-        shareRequest.disposable = sharing.shareLink(deckId: deckId)
-            .observe(on: MainScheduler.instance)
+        shareRequest.disposable = sharing.shareLink(deckId: deckId, termsAccepted: true)
+            .observe(on: self.scheduler)
             .subscribe(onSuccess: { [weak self] url in
                 guard let self else { return }
                 self.state.busy = nil
@@ -306,7 +335,7 @@ extension RemoteDeckPresenter {
             self.state.notice = nil
             self.publish()
             self.shareRequest.disposable = self.sharing.stopSharing(deckId: self.deckId)
-                .observe(on: MainScheduler.instance)
+                .observe(on: self.scheduler)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
                     self.state.busy = nil
@@ -327,7 +356,7 @@ extension RemoteDeckPresenter {
     fileprivate func offerDeviceRatings() {
         guard state.isOnDevice, reviewSync.pendingCount(deckId: deckId) > 0 else { return }
         syncRequest.disposable = reviewSync.isSupported()
-            .observe(on: MainScheduler.instance)
+            .observe(on: self.scheduler)
             .subscribe(onSuccess: { [weak self] supported in
                 guard let self, supported else { return }
                 self.state.deviceRatingsToSend = self.reviewSync.pendingCount(deckId: self.deckId)
@@ -341,7 +370,7 @@ extension RemoteDeckPresenter {
         state.notice = nil
         publish()
         syncRequest.disposable = reviewSync.send(deckId: deckId)
-            .observe(on: MainScheduler.instance)
+            .observe(on: self.scheduler)
             .subscribe(onSuccess: { [weak self] report in
                 guard let self else { return }
                 self.state.busy = nil

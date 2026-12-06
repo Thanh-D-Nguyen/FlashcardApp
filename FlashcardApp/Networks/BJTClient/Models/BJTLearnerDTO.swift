@@ -144,7 +144,20 @@ struct BJTCompletedUploadDTO: Decodable, Equatable {
     let status: String
 }
 
-/// `{ "error": "message" }`, written by every Go handler and guard.
+/// One row of `GET /api/flashcards/author-blocks` (`{"blocks":[...]}`).
+struct BJTAuthorBlockDTO: Decodable, Equatable {
+    let authorId: String
+    let displayName: String
+    let createdAt: String
+}
+
+/// `GET /api/flashcards/author-blocks` → `{ "blocks": [...] }`.
+struct BJTAuthorBlocksResponseDTO: Decodable, Equatable {
+    let blocks: [BJTAuthorBlockDTO]
+}
+
+/// `{ "error": "message", "code": "optional_code" }`, written by Go handlers and guards.
 struct BJTErrorBodyDTO: Decodable {
     let error: String?
+    let code: String?
 }

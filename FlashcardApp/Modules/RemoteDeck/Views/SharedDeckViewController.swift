@@ -1,6 +1,6 @@
 import UIKit
 
-/// The public preview of a shared deck and its one action.
+/// The preview of a shared deck: save to account, report the deck or a sample card, or block its author.
 final class SharedDeckViewController: BaseViewController, SharedDeckViewInterface {
     var presenter: SharedDeckPresenterInterface!
 
@@ -10,9 +10,16 @@ final class SharedDeckViewController: BaseViewController, SharedDeckViewInterfac
     private let titleLabel = UILabel()
     private let detailsLabel = UILabel()
     private let samplesCard = UIView()
-    private let samplesLabel = UILabel()
+    private let samplesStack = UIStackView()
     private let noticeLabel = UILabel()
     private let saveButton = UIButton(type: .system)
+
+    private lazy var menuItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: makeMenu())
+        item.accessibilityLabel = NSLocalizedString("Deck options", comment: "")
+        item.accessibilityIdentifier = "shared_deck_menu"
+        return item
+    }()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -30,20 +37,22 @@ final class SharedDeckViewController: BaseViewController, SharedDeckViewInterfac
         titleLabel.apply(.headword)
         titleLabel.accessibilityIdentifier = "shared_deck_title"
         detailsLabel.apply(.metadata)
-        samplesLabel.apply(.meaning)
-        samplesLabel.accessibilityIdentifier = "shared_deck_samples"
 
         samplesCard.applyCardSurface(radius: Design.Radius.card)
-        samplesLabel.translatesAutoresizingMaskIntoConstraints = false
-        samplesCard.addSubview(samplesLabel)
+        samplesStack.axis = .vertical
+        samplesStack.spacing = Design.Spacing.s
+        samplesStack.accessibilityIdentifier = "shared_deck_samples"
+        samplesStack.translatesAutoresizingMaskIntoConstraints = false
+        samplesCard.addSubview(samplesStack)
         NSLayoutConstraint.activate([
-            samplesLabel.topAnchor.constraint(equalTo: samplesCard.topAnchor, constant: Design.Spacing.l),
-            samplesLabel.bottomAnchor.constraint(equalTo: samplesCard.bottomAnchor, constant: -Design.Spacing.l),
-            samplesLabel.leadingAnchor.constraint(equalTo: samplesCard.leadingAnchor, constant: Design.Spacing.l),
-            samplesLabel.trailingAnchor.constraint(equalTo: samplesCard.trailingAnchor, constant: -Design.Spacing.l)
+            samplesStack.topAnchor.constraint(equalTo: samplesCard.topAnchor, constant: Design.Spacing.l),
+            samplesStack.bottomAnchor.constraint(equalTo: samplesCard.bottomAnchor, constant: -Design.Spacing.l),
+            samplesStack.leadingAnchor.constraint(equalTo: samplesCard.leadingAnchor, constant: Design.Spacing.l),
+            samplesStack.trailingAnchor.constraint(equalTo: samplesCard.trailingAnchor, constant: -Design.Spacing.l)
         ])
 
         noticeLabel.apply(.metadata)
+        noticeLabel.numberOfLines = 0
         noticeLabel.accessibilityIdentifier = "shared_deck_notice"
 
         saveButton.configuration = Design.Button.primary(title: "", traits: traitCollection)
@@ -93,13 +102,18 @@ final class SharedDeckViewController: BaseViewController, SharedDeckViewInterfac
             titleLabel.text = state.title
             detailsLabel.text = state.details
             detailsLabel.isHidden = state.details.isEmpty
-            samplesLabel.text = state.samples.joined(separator: "\n")
-            samplesCard.isHidden = state.samples.isEmpty
+            renderSamples(state.sampleItems, busy: state.isSaving || state.isModerating)
+            samplesCard.isHidden = state.sampleItems.isEmpty
         case .gone:
             scrollView.isHidden = true
             stateView.isHidden = false
             stateView.configure(.empty(title: NSLocalizedString("This link no longer works", comment: "Shared deck: revoked or unknown link"),
                                        message: NSLocalizedString("The owner may have stopped sharing the deck.", comment: "")))
+        case .authorBlocked:
+            scrollView.isHidden = true
+            stateView.isHidden = false
+            stateView.configure(.empty(title: NSLocalizedString("Author blocked", comment: "Shared deck: author has been blocked"),
+                                       message: NSLocalizedString("You blocked this deck's author. Unblock them in Settings to view or save their decks.", comment: "Shared deck: author blocked explanation")))
         case .failed(let message):
             scrollView.isHidden = true
             stateView.isHidden = false
@@ -107,12 +121,68 @@ final class SharedDeckViewController: BaseViewController, SharedDeckViewInterfac
                 self?.presenter.retry()
             }
         }
+        navigationItem.rightBarButtonItem = state.phase == .loaded ? menuItem : nil
+        menuItem.isEnabled = !state.isSaving && !state.isModerating
         noticeLabel.text = state.notice
         noticeLabel.isHidden = state.notice == nil
+        if let notice = state.notice {
+            UIAccessibility.post(notification: .announcement, argument: notice)
+        }
         var config = Design.Button.primary(title: state.saveTitle, traits: traitCollection)
         config.showsActivityIndicator = state.isSaving
         saveButton.configuration = config
         saveButton.isHidden = state.phase != .loaded
         saveButton.isEnabled = state.canSave
+    }
+
+    private func makeMenu() -> UIMenu {
+        UIMenu(children: [
+            UIAction(title: NSLocalizedString("Report deck", comment: ""), image: UIImage(systemName: "flag")) { [weak self] _ in
+                self?.presenter.reportDeck()
+            },
+            UIAction(title: NSLocalizedString("Block author", comment: ""), image: UIImage(systemName: "person.crop.circle.badge.xmark"), attributes: .destructive) { [weak self] _ in
+                self?.presenter.blockAuthor()
+            }
+        ])
+    }
+
+    private func renderSamples(_ items: [SharedDeckSample], busy: Bool) {
+        for subview in samplesStack.arrangedSubviews {
+            samplesStack.removeArrangedSubview(subview)
+            subview.removeFromSuperview()
+        }
+        for (index, item) in items.enumerated() {
+            let row = UIStackView()
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = Design.Spacing.s
+
+            let label = UILabel()
+            label.apply(.meaning)
+            label.numberOfLines = 0
+            label.text = item.text
+            label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+            row.addArrangedSubview(label)
+
+            if let cardId = item.id {
+                let reportButton = UIButton(type: .system)
+                var config = UIButton.Configuration.plain()
+                config.image = UIImage(systemName: "flag")
+                config.baseForegroundColor = Design.Color.textSecondary
+                reportButton.configuration = config
+                reportButton.isEnabled = !busy
+                reportButton.accessibilityLabel = NSLocalizedString("Report card", comment: "Report a sample card in shared deck preview")
+                reportButton.accessibilityIdentifier = "shared_deck_report_card_\(index)"
+                reportButton.widthAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+                reportButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+                reportButton.setContentHuggingPriority(.required, for: .horizontal)
+                reportButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+                reportButton.addAction(UIAction { [weak self] _ in
+                    self?.presenter.reportCard(id: cardId)
+                }, for: .touchUpInside)
+                row.addArrangedSubview(reportButton)
+            }
+            samplesStack.addArrangedSubview(row)
+        }
     }
 }

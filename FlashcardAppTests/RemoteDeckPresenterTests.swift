@@ -73,7 +73,7 @@ final class RemoteDeckPresenterTests: XCTestCase {
 
     private func makePresenter() {
         presenter = RemoteDeckPresenter(deckId: deckId, interactor: server, wireframe: wireframe, sharing: sharing,
-                                        reviewSync: reviewSync)
+                                        reviewSync: reviewSync, scheduler: CurrentThreadScheduler.instance)
         presenter.view = view
         presenter.viewDidLoad()
     }

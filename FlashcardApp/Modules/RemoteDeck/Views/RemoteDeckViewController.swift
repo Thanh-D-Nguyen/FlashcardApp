@@ -44,6 +44,7 @@ final class RemoteDeckViewController: BaseViewController, RemoteDeckViewInterfac
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = .clear
         tableView.dataSource = self
+        tableView.delegate = self
         tableView.allowsSelection = false
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 72
@@ -196,6 +197,42 @@ extension RemoteDeckViewController: UITableViewDataSource {
         let cell = tableView.dequeueReusableCell(withIdentifier: RemoteDeckCardCell.reuseIdentifier, for: indexPath)
         (cell as? RemoteDeckCardCell)?.configure(with: state.cards[indexPath.row])
         return cell
+    }
+}
+
+extension RemoteDeckViewController: UITableViewDelegate {
+    private func canReportCard(at indexPath: IndexPath) -> Bool {
+        guard !state.isOwned, state.visibility == .public, state.busy == nil,
+              state.cards.indices.contains(indexPath.row),
+              let variantId = state.cards[indexPath.row].variantId,
+              UUID(uuidString: variantId) != nil else { return false }
+        return true
+    }
+
+    func tableView(_ tableView: UITableView,
+                   trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard canReportCard(at: indexPath) else { return nil }
+        let report = UIContextualAction(style: .normal,
+                                        title: NSLocalizedString("Report card", comment: "Report a sample card in shared deck preview")) { [weak self] _, _, done in
+            self?.presenter.reportCard(at: indexPath.row)
+            done(true)
+        }
+        report.image = UIImage(systemName: "flag")
+        report.backgroundColor = Design.Color.error
+        return UISwipeActionsConfiguration(actions: [report])
+    }
+
+    func tableView(_ tableView: UITableView,
+                   contextMenuConfigurationForRowAt indexPath: IndexPath,
+                   point: CGPoint) -> UIContextMenuConfiguration? {
+        guard canReportCard(at: indexPath) else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            let report = UIAction(title: NSLocalizedString("Report card", comment: "Report a sample card in shared deck preview"),
+                                  image: UIImage(systemName: "flag")) { _ in
+                self?.presenter.reportCard(at: indexPath.row)
+            }
+            return UIMenu(children: [report])
+        }
     }
 }
 

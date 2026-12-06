@@ -18,6 +18,7 @@ final class AuthSession {
     private let lock = NSRecursiveLock()
     private var generation = UUID()
     private var profile: SocialUserEntity?
+    private var storedProvider: AuthProvider?
     private var isSignedOut = false
     private let changes = PublishRelay<Void>()
 
@@ -40,6 +41,23 @@ final class AuthSession {
         return token
     }
 
+    var currentAuthProvider: AuthProvider? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isSignedOut, let token = tokens.accessToken, NativeAuthAPI.isValidToken(token) else { return nil }
+        return storedProvider ?? tokens.authProvider
+    }
+
+    var isAppleSignedIn: Bool {
+        if let provider = currentAuthProvider {
+            return provider == .apple
+        }
+        if let email = currentUser?.email?.lowercased(), email.hasSuffix("@privaterelay.appleid.com") {
+            return true
+        }
+        return false
+    }
+
     init(tokens: AuthTokenManagerInterface = KeychainAuthTokenManager.shared,
          api: NativeAuthAPIInterface = NativeAuthAPI()) {
         self.tokens = tokens
@@ -50,7 +68,7 @@ final class AuthSession {
         let email = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard email.range(of: #"^[^\s@]+@[^\s@]+\.[^\s@]+$"#, options: .regularExpression) != nil,
               !password.isEmpty, password.utf8.count <= 1024 else { return .error(NativeAuthError.invalidInput) }
-        return signIn { [api] in api.login(email: email, password: password) }
+        return signIn(provider: .email) { [api] in api.login(email: email, password: password) }
     }
 
     /// Exchanges a Google ID token for the website's own session. The Google token is used for this one request and is
@@ -60,20 +78,32 @@ final class AuthSession {
         guard !idToken.isEmpty, idToken.utf8.count <= 4000, NativeAuthAPI.isValidToken(idToken) else {
             return .error(NativeAuthError.googleCredentialsRejected)
         }
-        return signIn { [api] in api.loginWithGoogle(idToken: idToken) }
+        return signIn(provider: .google) { [api] in api.loginWithGoogle(idToken: idToken) }
     }
 
-    func loginWithApple(idToken: String, nonce: String) -> Single<SocialUserEntity> {
+    func loginWithApple(idToken: String, nonce: String, authorizationCode: String? = nil) -> Single<SocialUserEntity> {
         guard !idToken.isEmpty, idToken.utf8.count <= 4000, NativeAuthAPI.isValidToken(idToken),
               (8...256).contains(nonce.utf8.count), NativeAuthAPI.isValidToken(nonce) else {
             return .error(NativeAuthError.appleCredentialsRejected)
         }
-        return signIn { [api] in api.loginWithApple(idToken: idToken, nonce: nonce) }
+        let validatedCode: String?
+        if let authorizationCode {
+            guard !authorizationCode.isEmpty, authorizationCode.utf8.count <= 2048,
+                  NativeAuthAPI.isValidToken(authorizationCode) else {
+                return .error(NativeAuthError.appleCredentialsRejected)
+            }
+            validatedCode = authorizationCode
+        } else {
+            validatedCode = nil
+        }
+        return signIn(provider: .apple) { [api] in
+            api.loginWithApple(idToken: idToken, nonce: nonce, authorizationCode: validatedCode)
+        }
     }
 
     /// Shared tail of every sign-in method: exchange credentials for an application token, confirm it with the profile,
     /// and only then persist it. A newer attempt, `clear()` or disposal invalidates the attempt (`generation`).
-    private func signIn(_ exchange: @escaping () -> Single<NativeLoginResponse>) -> Single<SocialUserEntity> {
+    private func signIn(provider: AuthProvider, _ exchange: @escaping () -> Single<NativeLoginResponse>) -> Single<SocialUserEntity> {
         Single.create { [self] observer in
             lock.lock()
             let attempt = UUID()
@@ -94,12 +124,13 @@ final class AuthSession {
                     do {
                         guard generation == attempt else { throw NativeAuthError.staleSession }
                         let user = try self.user(from: accountProfile)
-                        do { try tokens.save(accessToken: token, userId: accountProfile.id) }
+                        do { try tokens.save(accessToken: token, userId: accountProfile.id, authProvider: provider) }
                         catch {
                             try? clear()
                             throw NativeAuthError.storageFailed
                         }
                         profile = user
+                        storedProvider = provider
                         isSignedOut = false
                         changes.accept(())
                         observer(.success(user))
@@ -168,23 +199,70 @@ final class AuthSession {
 
     /// Preserve the local account on request failure; only clear it after server confirmation.
     func deleteAccount() -> Single<Void> {
+        deleteAccount(appleReauthProof: nil)
+    }
+
+    /// Deletes the signed-in account. When `appleReauthProof` is provided, sends the fresh Apple `authorizationCode`
+    /// to `/auth/apple` first so the backend captures and encrypts a refresh token, confirms the re-authenticated
+    /// account matches the signed-in user, and then invokes `/auth/delete` to revoke Apple access and erase the account.
+    func deleteAccount(appleReauthProof: AppleIDTokenProof?) -> Single<Void> {
         Single.deferred { [self] in
             lock.lock()
             let attempt = generation
             let token = isSignedOut ? nil : tokens.accessToken
+            let expectedUserId = isSignedOut ? nil : tokens.userId
             lock.unlock()
             guard let token, NativeAuthAPI.isValidToken(token) else {
                 return .error(NativeAuthError.unauthorized)
             }
-            return api.deleteAccount(token: { token }).map { [self] in
-                lock.lock()
-                defer { lock.unlock() }
-                guard generation == attempt, tokens.accessToken == token, !isSignedOut else {
-                    throw NativeAuthError.staleSession
+            guard let proof = appleReauthProof else {
+                return api.deleteAccount(token: { token }).map { [self] in
+                    try finishAccountDeletion(attempt: attempt, expectedToken: token)
                 }
-                try clear()
             }
+            guard let expectedUserId, UUID(uuidString: expectedUserId) != nil else {
+                return .error(NativeAuthError.unauthorized)
+            }
+            guard !proof.idToken.isEmpty, proof.idToken.utf8.count <= 4000, NativeAuthAPI.isValidToken(proof.idToken),
+                  (8...256).contains(proof.nonce.utf8.count), NativeAuthAPI.isValidToken(proof.nonce),
+                  let code = proof.authorizationCode, !code.isEmpty, code.utf8.count <= 2048,
+                  NativeAuthAPI.isValidToken(code) else {
+                return .error(NativeAuthError.appleCredentialsRejected)
+            }
+            return api.loginWithApple(idToken: proof.idToken, nonce: proof.nonce, authorizationCode: code)
+                .flatMap { [self] response -> Single<String> in
+                    guard isCurrent(attempt) else { return .error(NativeAuthError.staleSession) }
+                    guard response.ok, NativeAuthAPI.isValidToken(response.token) else {
+                        return .error(NativeAuthError.invalidResponse)
+                    }
+                    let freshToken = response.token
+                    return api.me(token: { freshToken }).flatMap { [self] accountProfile in
+                        guard isCurrent(attempt) else { return .error(NativeAuthError.staleSession) }
+                        guard accountProfile.id == expectedUserId else {
+                            // Never delete a different Apple account if re-authentication returned another user.
+                            _ = api.logout(token: { freshToken }).subscribe()
+                            return .error(NativeAuthError.appleReauthAccountMismatch)
+                        }
+                        return .just(freshToken)
+                    }
+                }
+                .flatMap { [self] freshToken in
+                    guard isCurrent(attempt) else { return .error(NativeAuthError.staleSession) }
+                    return api.deleteAccount(token: { freshToken })
+                }
+                .map { [self] in
+                    try finishAccountDeletion(attempt: attempt, expectedToken: token)
+                }
         }
+    }
+
+    private func finishAccountDeletion(attempt: UUID, expectedToken: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard generation == attempt, tokens.accessToken == expectedToken, !isSignedOut else {
+            throw NativeAuthError.staleSession
+        }
+        try clear()
     }
 
     func clear() throws {
@@ -192,6 +270,7 @@ final class AuthSession {
         defer { lock.unlock() }
         generation = UUID()
         profile = nil
+        storedProvider = nil
         isSignedOut = true
         defer { changes.accept(()) }
         do { try tokens.clear() }

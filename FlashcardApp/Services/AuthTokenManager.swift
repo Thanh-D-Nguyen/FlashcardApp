@@ -8,11 +8,26 @@
 import Foundation
 import Security
 
+enum AuthProvider: String, Codable, Equatable {
+    case email
+    case google
+    case apple
+}
+
 protocol AuthTokenManagerInterface: AnyObject {
     var accessToken: String? { get }
     var userId: String? { get }
+    var authProvider: AuthProvider? { get }
     func save(accessToken: String, userId: String) throws
+    func save(accessToken: String, userId: String, authProvider: AuthProvider?) throws
     func clear() throws
+}
+
+extension AuthTokenManagerInterface {
+    var authProvider: AuthProvider? { nil }
+    func save(accessToken: String, userId: String, authProvider: AuthProvider?) throws {
+        try save(accessToken: accessToken, userId: userId)
+    }
 }
 
 final class KeychainAuthTokenManager: AuthTokenManagerInterface {
@@ -24,6 +39,13 @@ final class KeychainAuthTokenManager: AuthTokenManagerInterface {
     private struct StoredSession: Codable {
         let accessToken: String
         let userId: String
+        let authProvider: AuthProvider?
+
+        init(accessToken: String, userId: String, authProvider: AuthProvider? = nil) {
+            self.accessToken = accessToken
+            self.userId = userId
+            self.authProvider = authProvider
+        }
     }
 
     private let sessionKey: String
@@ -41,8 +63,14 @@ final class KeychainAuthTokenManager: AuthTokenManagerInterface {
 
     var userId: String? { storedSession?.userId }
 
+    var authProvider: AuthProvider? { storedSession?.authProvider }
+
     func save(accessToken: String, userId: String) throws {
-        let data = try JSONEncoder().encode(StoredSession(accessToken: accessToken, userId: userId))
+        try save(accessToken: accessToken, userId: userId, authProvider: nil)
+    }
+
+    func save(accessToken: String, userId: String, authProvider: AuthProvider?) throws {
+        let data = try JSONEncoder().encode(StoredSession(accessToken: accessToken, userId: userId, authProvider: authProvider))
         let query = itemQuery(key: sessionKey)
         // Replace in place: the previous session stays intact if the write fails.
         var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
