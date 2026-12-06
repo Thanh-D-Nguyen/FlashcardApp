@@ -71,15 +71,20 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
 
     private let interactor: DictionaryInteractorInterface
     private let wireframe: DictionaryWireframeInterface
+    private let proGate: ProFeatureGateProtocol
     private let requests = PublishRelay<Request>()
     private let bag = DisposeBag()
     private let pageRequest = SerialDisposable()
     private var lastKey: (query: String, type: DictionarySearchType)?
     private var lastRawText = ""
 
-    init(interactor: DictionaryInteractorInterface, wireframe: DictionaryWireframeInterface, debounce: RxTimeInterval = .milliseconds(300)) {
+    init(interactor: DictionaryInteractorInterface,
+         wireframe: DictionaryWireframeInterface,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared,
+         debounce: RxTimeInterval = .milliseconds(300)) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.proGate = proGate
         pageRequest.disposed(by: bag)
         requests
             .flatMapLatest { request -> Observable<DictionaryState> in
@@ -208,9 +213,27 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     func deleteViewedItem(_ item: DictionaryItem) { interactor.removeItem(item); refreshHome() }
     func clearViewedItems() { interactor.clearItems(); refreshHome() }
     func showSaved() { wireframe.showSaved() }
-    func showScanner(fromNavigationBar: Bool) { wireframe.showScanner(fromNavigationBar: fromNavigationBar) }
-    func showVoice() { wireframe.showVoice() }
-    func showHandwriting() { wireframe.showHandwriting() }
+    func showScanner(fromNavigationBar: Bool) {
+        guard proGate.consumeDailyToolUse(.scan) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.scan))
+            return
+        }
+        wireframe.showScanner(fromNavigationBar: fromNavigationBar)
+    }
+    func showVoice() {
+        guard proGate.consumeDailyToolUse(.voice) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.voice))
+            return
+        }
+        wireframe.showVoice()
+    }
+    func showHandwriting() {
+        guard proGate.consumeDailyToolUse(.handwriting) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.handwriting))
+            return
+        }
+        wireframe.showHandwriting()
+    }
     func showKanjiGroups() { wireframe.showKanjiGroups() }
 
     static func message(for error: Error) -> String {

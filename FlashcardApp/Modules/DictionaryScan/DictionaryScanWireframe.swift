@@ -8,6 +8,11 @@ protocol DictionaryScanWireframeInterface: AnyObject {
     func finish(lookingUp text: String)
     func close()
     func openSystemSettings()
+    func showPaywall(context: PaywallContext)
+}
+
+extension DictionaryScanWireframeInterface {
+    func showPaywall(context: PaywallContext) {}
 }
 
 final class DictionaryScanWireframe: BaseWireframe<DictionaryScanViewController> {
@@ -46,5 +51,9 @@ extension DictionaryScanWireframe: DictionaryScanWireframeInterface {
 
     func openSystemSettings() {
         presentSystemSettings()
+    }
+
+    func showPaywall(context: PaywallContext) {
+        PaywallWireframe.present(from: navigationController ?? viewController, context: context)
     }
 }

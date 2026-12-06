@@ -18,6 +18,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         LocalMetricsCollector.shared.start()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            ProEntitlementService.shared.startObservingTransactions()
+        }
         return true
     }
     

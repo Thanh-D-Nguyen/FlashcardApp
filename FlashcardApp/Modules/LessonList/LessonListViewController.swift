@@ -89,10 +89,24 @@ extension LessonListViewController: UITableViewDataSource {
         let highlight = UIView()
         highlight.backgroundColor = Design.Color.highlight
         cell.selectedBackgroundView = highlight
-        cell.accessoryType = .disclosureIndicator
+        if presenter.isLockedForCurrentUser {
+            let lockIcon = UIImageView(image: UIImage(systemName: "lock.fill"))
+            lockIcon.tintColor = Design.Color.accent
+            lockIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+            lockIcon.sizeToFit()
+            cell.accessoryType = .none
+            cell.accessoryView = lockIcon
+        } else {
+            cell.accessoryView = nil
+            cell.accessoryType = .disclosureIndicator
+        }
         // One element per row: VoiceOver reads title, description and facts together and offers it as a button.
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = [row.title, row.summary, Self.metadata(for: row)].filter { !$0.isEmpty }.joined(separator: ". ")
+        var spoken = [row.title, row.summary, Self.metadata(for: row)].filter { !$0.isEmpty }
+        if presenter.isLockedForCurrentUser {
+            spoken.append(NSLocalizedString("Requires Kiokoto Pro", comment: "VoiceOver suffix for Pro-locked lesson row"))
+        }
+        cell.accessibilityLabel = spoken.joined(separator: ". ")
         cell.accessibilityTraits = .button
         cell.accessibilityIdentifier = "lesson_row_\(row.slug)"
         return cell

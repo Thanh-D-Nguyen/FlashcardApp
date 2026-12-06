@@ -30,6 +30,8 @@ protocol SettingWireframeInterface: AnyObject {
     func showDataExport()
     /// View and unblock authors previously blocked by this account (signed in only).
     func showBlockedAuthors()
+    /// Opens the Kiokoto Pro subscription paywall.
+    func showPaywall()
 }
 
 extension SettingWireframeInterface {
@@ -43,6 +45,7 @@ extension SettingWireframeInterface {
         showError(message: message)
     }
     func showBlockedAuthors() {}
+    func showPaywall() {}
 }
 
 final class SettingWireframe: BaseWireframe<SettingViewController> {
@@ -217,6 +220,10 @@ extension SettingWireframe: SettingWireframeInterface {
 
     func showBlockedAuthors() {
         navigationController?.pushViewController(BlockedAuthorsViewController.make(), animated: true)
+    }
+
+    func showPaywall() {
+        PaywallWireframe.present(from: navigationController ?? viewController, context: .settings)
     }
 
     func showAbout() {

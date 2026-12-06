@@ -16,4 +16,8 @@ extension LessonListWireframe: LessonListWireframeInterface {
     func showLesson(slug: String, title: String) {
         navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title))
     }
+
+    func showPaywall(context: PaywallContext) {
+        PaywallWireframe.present(from: navigationController ?? viewController, context: context)
+    }
 }

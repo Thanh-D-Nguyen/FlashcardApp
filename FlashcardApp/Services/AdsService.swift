@@ -12,15 +12,26 @@ final class AdsService {
     private var started = false
     private weak var consentController: UIViewController?
     private let enabledOverride: Bool?
+    private let isPro: () -> Bool
     private let update: (@escaping (Error?) -> Void) -> Void
     private let form: (UIViewController) async throws -> Void
+    private var proObserver: NSObjectProtocol?
 
     init(enabled: Bool? = nil,
+         isPro: @escaping () -> Bool = { ProFeatureGate.shared.isPro },
          update: @escaping (@escaping (Error?) -> Void) -> Void = { ConsentInformation.shared.requestConsentInfoUpdate(with: RequestParameters(), completionHandler: $0) },
          form: @escaping (UIViewController) async throws -> Void = { try await ConsentForm.loadAndPresentIfRequired(from: $0) }) {
         enabledOverride = enabled
+        self.isPro = isPro
         self.update = update
         self.form = form
+        proObserver = NotificationCenter.default.addObserver(forName: ProEntitlementService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.publish()
+        }
+    }
+
+    deinit {
+        if let proObserver { NotificationCenter.default.removeObserver(proObserver) }
     }
 
     private var enabled: Bool {
@@ -29,15 +40,15 @@ final class AdsService {
     }
 
     var privacyOptionsRequired: Bool {
-        enabled && ConsentInformation.shared.privacyOptionsRequirementStatus == .required
+        enabled && !isPro() && ConsentInformation.shared.privacyOptionsRequirementStatus == .required
     }
 
     var canLoadAds: Bool {
-        enabled && started && ConsentInformation.shared.canRequestAds
+        enabled && !isPro() && started && ConsentInformation.shared.canRequestAds
     }
 
     func prepare(from controller: UIViewController) {
-        guard enabled, !consentUpdated, controller.view.window != nil else { return }
+        guard enabled, !isPro(), !consentUpdated, controller.view.window != nil else { return }
         consentController = controller
         guard !updatingConsent else { return }
         updatingConsent = true
@@ -84,7 +95,7 @@ final class AdsService {
     }
 
     private func startIfAllowed() {
-        guard enabled, ConsentInformation.shared.canRequestAds, !started else { return }
+        guard enabled, !isPro(), ConsentInformation.shared.canRequestAds, !started else { return }
         started = true
         MobileAds.shared.requestConfiguration.maxAdContentRating = .general
         MobileAds.shared.start()
