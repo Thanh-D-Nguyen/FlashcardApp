@@ -25,6 +25,17 @@ final class FakeRemoteDeckWireframe: RemoteDeckWireframeInterface {
     func chooseReportReason(onSelect: @escaping (String) -> Void) { reportRequests += 1; reportSelection = onSelect }
     func confirmBlockAuthor(onConfirm: @escaping () -> Void) { blockRequests += 1; blockConfirmation = onConfirm }
     func leave() { leaveCount += 1 }
+    private(set) var termsRequests = 0
+    private var termsAcceptance: (() -> Void)?
+    func requestSharingTerms(onAccept: @escaping () -> Void) {
+        termsRequests += 1
+        termsAcceptance = onAccept
+    }
+    func acceptTerms() {
+        let accept = termsAcceptance
+        termsAcceptance = nil
+        accept?()
+    }
     private(set) var sharedLinks: [URL] = []
     private(set) var stopSharingRequests = 0
     private var stopSharingConfirmation: (() -> Void)?
@@ -259,6 +270,9 @@ final class RemoteDeckPresenterTests: XCTestCase {
         makePresenter()
         XCTAssertFalse(view.last.isShared)
         presenter.shareLink()
+        XCTAssertTrue(sharing.shareRequests.isEmpty)
+        XCTAssertEqual(wireframe.termsRequests, 1)
+        wireframe.acceptTerms()
         XCTAssertEqual(sharing.shareRequests, [deckId])
         XCTAssertEqual(wireframe.sharedLinks, [sharing.link])
         XCTAssertTrue(view.last.isShared)
@@ -277,6 +291,20 @@ final class RemoteDeckPresenterTests: XCTestCase {
         presenter.stopSharing()
         XCTAssertTrue(sharing.shareRequests.isEmpty)
         XCTAssertEqual(wireframe.stopSharingRequests, 0)
+        XCTAssertEqual(wireframe.termsRequests, 0)
+    }
+
+    func test_acceptingSharingTermsAfterAnAccountSwitchDoesNotShare() {
+        server.detailResult = .just(detail(owned: true))
+        makePresenter()
+
+        presenter.shareLink()
+        XCTAssertEqual(wireframe.termsRequests, 1)
+        server.accountId = "different-account"
+        wireframe.acceptTerms()
+
+        XCTAssertTrue(sharing.shareRequests.isEmpty)
+        XCTAssertTrue(wireframe.sharedLinks.isEmpty)
     }
 
     func test_aFailedShareSaysSoAndOffersNothing() {
@@ -284,6 +312,7 @@ final class RemoteDeckPresenterTests: XCTestCase {
         sharing.shareResult = .error(LearnerAPIError.offline)
         makePresenter()
         presenter.shareLink()
+        wireframe.acceptTerms()
         XCTAssertTrue(wireframe.sharedLinks.isEmpty)
         XCTAssertNotNil(view.last.notice)
         XCTAssertFalse(view.last.isShared)

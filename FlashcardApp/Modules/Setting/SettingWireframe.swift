@@ -108,7 +108,7 @@ extension SettingWireframe: SettingWireframeInterface {
         let cancel = UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel)
         showAlert(
             with: NSLocalizedString("Delete Account", comment: ""),
-            message: NSLocalizedString("Permanently delete your account and its online data? This cannot be undone. Decks saved on this device will remain.", comment: "Account deletion warning"),
+            message: NSLocalizedString("Permanently delete your account? Decks and progress tied to this account will be removed from this device. This cannot be undone.", comment: "Account deletion warning"),
             actions: [confirm, cancel]
         )
     }
@@ -160,11 +160,22 @@ extension SettingWireframe: SettingWireframeInterface {
     }
 
     func showTermsOfService() {
-        openPublicPage("terms")
+        let terms = ContentTermsViewController(onServiceTerms: { [weak self] in
+            self?.openPublicPage("terms")
+        })
+        navigationController?.pushViewController(terms, animated: true)
     }
 
     func showContactSupport() {
-        openPublicPage("feedback")
+        let address = "support@kiokoto.com"
+        let copy = UIAlertAction(title: NSLocalizedString("Copy email address", comment: ""), style: .default) { _ in
+            UIPasteboard.general.string = address
+        }
+        let feedback = UIAlertAction(title: NSLocalizedString("Send website feedback", comment: ""), style: .default) { [weak self] _ in
+            self?.openPublicPage("feedback")
+        }
+        let cancel = UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel)
+        showAlert(with: NSLocalizedString("Contact", comment: ""), message: address, actions: [copy, feedback, cancel])
     }
 
     private func openPublicPage(_ page: String) {
@@ -172,7 +183,7 @@ extension SettingWireframe: SettingWireframeInterface {
         guard let site = URL(string: "https://kiokoto.com") else { return }
         let url = site.appendingPathComponent(AppLanguage.current.rawValue).appendingPathComponent(page)
         let safari = SFSafariViewController(url: url)
-        viewController.present(safari, animated: true)
+        (navigationController?.visibleViewController ?? viewController).present(safari, animated: true)
     }
 
     func showDataExport() {

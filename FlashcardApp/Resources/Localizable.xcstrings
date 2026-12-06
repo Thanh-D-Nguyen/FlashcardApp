@@ -1,6 +1,213 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Terms of Use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terms of Use"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Điều khoản sử dụng"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用規約"
+          }
+        }
+      }
+    },
+    "Contact": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liên hệ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お問い合わせ"
+          }
+        }
+      }
+    },
+    "Copy email address": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy email address"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sao chép địa chỉ email"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メールアドレスをコピー"
+          }
+        }
+      }
+    },
+    "Send website feedback": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send website feedback"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gửi phản hồi trên website"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブサイトで意見を送る"
+          }
+        }
+      }
+    },
+    "Read the Terms of Use": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the Terms of Use"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc điều khoản sử dụng"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用規約を読む"
+          }
+        }
+      }
+    },
+    "I accept the Terms of Use for shared decks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I accept the Terms of Use for shared decks"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tôi chấp nhận điều khoản sử dụng khi chia sẻ bộ thẻ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有デッキの利用規約に同意します"
+          }
+        }
+      }
+    },
+    "Incorrect content or another concern": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incorrect content or another concern"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nội dung sai hoặc vấn đề khác"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "誤った内容・その他の問題"
+          }
+        }
+      }
+    },
+    "Permanently delete your account? Decks and progress tied to this account will be removed from this device. This cannot be undone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permanently delete your account? Decks and progress tied to this account will be removed from this device. This cannot be undone."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xóa vĩnh viễn tài khoản? Bộ thẻ và tiến độ gắn với tài khoản này sẽ bị xóa khỏi thiết bị. Không thể hoàn tác."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを完全に削除しますか？このアカウントに紐づくデッキと学習進捗はこの端末から削除されます。この操作は取り消せません。"
+          }
+        }
+      }
+    },
+    "Kiokoto has zero tolerance for objectionable content or abusive behavior. Share only study material you have permission to distribute. Do not share harassment, hateful or sexually explicit content, spam, threats, or someone else’s private information.\n\nKiokoto may remove content that violates these terms and suspend or terminate access for the people responsible. You can report a public deck from its menu or reach us through Contact in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiokoto has zero tolerance for objectionable content or abusive behavior. Share only study material you have permission to distribute. Do not share harassment, hateful or sexually explicit content, spam, threats, or someone else’s private information.\n\nKiokoto may remove content that violates these terms and suspend or terminate access for the people responsible. You can report a public deck from its menu or reach us through Contact in Settings."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiokoto nghiêm cấm nội dung phản cảm và hành vi lạm dụng. Chỉ chia sẻ tài liệu học tập mà bạn có quyền phân phối. Không chia sẻ nội dung quấy rối, kích động thù ghét, khiêu dâm, thư rác, đe dọa hoặc thông tin riêng tư của người khác.\n\nKiokoto có thể gỡ nội dung vi phạm và đình chỉ hoặc chấm dứt quyền truy cập của người vi phạm. Bạn có thể báo cáo bộ thẻ công khai từ menu của bộ thẻ hoặc chọn Liên hệ trong Cài đặt."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kiokotoは不適切なコンテンツや迷惑行為を一切容認しません。配布する権利のある学習教材のみを共有してください。嫌がらせ、差別的またはわいせつな内容、スパム、脅迫、他人の個人情報の共有は禁止されています。\n\nKiokotoは規約に違反する内容を削除し、違反した利用者の利用を一時停止または終了することがあります。公開デッキのメニューから報告するか、設定の「お問い合わせ」からご連絡ください。"
+          }
+        }
+      }
+    },
     "Ad privacy choices": {
       "extractionState": "manual",
       "localizations": {

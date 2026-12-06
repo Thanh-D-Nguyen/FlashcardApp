@@ -76,6 +76,7 @@ final class RemoteDeckPresenter {
     fileprivate var state = RemoteDeckState()
     private var detail: ServerDeckDetail?
     private let request = SerialDisposable()
+    private let onAuthorBlocked: () -> Void
     /// Separate from `request`: sharing never cancels a load or a save, and the other way round.
     fileprivate let shareRequest = SerialDisposable()
 
@@ -85,7 +86,9 @@ final class RemoteDeckPresenter {
 
     init(deckId: String, interactor: CardLibraryServerInteractorInterface, wireframe: RemoteDeckWireframeInterface,
          sharing: DeckSharingInteractorInterface = DeckSharingInteractor(),
-         reviewSync: ReviewSyncInteractorInterface = ReviewSyncInteractor()) {
+         reviewSync: ReviewSyncInteractorInterface = ReviewSyncInteractor(),
+         onAuthorBlocked: @escaping () -> Void = {}) {
+        self.onAuthorBlocked = onAuthorBlocked
         self.reviewSync = reviewSync
         self.sharing = sharing
         self.deckId = deckId
@@ -252,6 +255,7 @@ extension RemoteDeckPresenter: RemoteDeckPresenterInterface {
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
                     self.state.busy = nil
+                    self.onAuthorBlocked()
                     self.wireframe.leave()
                 }, onFailure: { [weak self] error in
                     guard let self else { return }
@@ -266,6 +270,14 @@ extension RemoteDeckPresenter: RemoteDeckPresenterInterface {
 extension RemoteDeckPresenter {
     /// Asking for the link is safe to repeat (the server returns the same token), so a tap simply asks again.
     func shareLink() {
+        guard state.phase == .loaded, state.isOwned, state.busy == nil, let accountId = interactor.accountId else { return }
+        wireframe.requestSharingTerms { [weak self] in
+            guard let self, self.interactor.accountId == accountId else { return }
+            self.createShareLink()
+        }
+    }
+
+    private func createShareLink() {
         guard state.phase == .loaded, state.isOwned, state.busy == nil else { return }
         state.busy = .sharing
         state.notice = nil

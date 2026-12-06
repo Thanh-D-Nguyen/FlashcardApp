@@ -219,7 +219,11 @@ final class FakeCardWireframe: CardWireframeInterface {
     var signIns = 0
     private var signInFinish: (() -> Void)?
     func showReview(cards: [DueCard]) { reviews.append(cards) }
-    func showRemoteDeck(deckId: String) { remoteDecks.append(deckId) }
+    var authorBlocked: (() -> Void)?
+    func showRemoteDeck(deckId: String, onAuthorBlocked: @escaping () -> Void) {
+        remoteDecks.append(deckId)
+        authorBlocked = onAuthorBlocked
+    }
     func showSignIn(onFinish: @escaping () -> Void) { signIns += 1; signInFinish = onFinish }
     func finishSignIn() { signInFinish?() }
     func confirmDelete(deckName: String, onConfirm: @escaping () -> Void) { deleteRequests.append(deckName); deleteConfirmation = onConfirm }

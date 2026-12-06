@@ -104,6 +104,26 @@ final class CardLibraryScopesTests: XCTestCase {
         XCTAssertEqual(remoteRows.count, 2)
     }
 
+    func test_blockingAnAuthorDoesNotReplayThePriorLibraryWhenRefreshFails() {
+        server.decksResult = .just([deck("a", "Office words"), deck("b", "More office words")])
+        presenter.viewWillAppear()
+        presenter.selectScope(.publicDecks)
+        presenter.updateQuery("office")
+        XCTAssertEqual(remoteRows.count, 2)
+
+        presenter.openAccountDeck(id: "a")
+        XCTAssertNotNil(wireframe.authorBlocked)
+        wireframe.authorBlocked?()
+        server.decksResult = .error(LearnerAPIError.offline)
+        presenter.viewWillAppear()
+        XCTAssertTrue(remoteRows.isEmpty)
+        guard case .remote(.failed) = last.content else { return XCTFail("Show the refresh failure") }
+
+        server.decksResult = .just([deck("c", "Office vocabulary")])
+        presenter.refresh()
+        XCTAssertEqual(remoteRows.map(\.id), ["c"])
+    }
+
     func test_anEmptySectionSaysSoInsteadOfSayingNothingMatches() {
         server.decksResult = .just([deck("mine", "Mine", owned: true)])
         presenter.viewWillAppear()
