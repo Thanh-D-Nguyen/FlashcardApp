@@ -195,34 +195,114 @@ final class DailyStudyReminder {
 
     private struct History: Codable, Equatable {
         var scheduled: [String: DateComponents] = [:]
+        var scheduledTimeZones: [String: String] = [:]
         var reminded: [String: Date] = [:]
+        var remindedTimeZones: [String: String] = [:]
         var legacyChecked: Bool = false
 
-        init(scheduled: [String: DateComponents] = [:], reminded: [String: Date] = [:], legacyChecked: Bool = false) {
+        init(scheduled: [String: DateComponents] = [:],
+             scheduledTimeZones: [String: String] = [:],
+             reminded: [String: Date] = [:],
+             remindedTimeZones: [String: String] = [:],
+             legacyChecked: Bool = false) {
             self.scheduled = scheduled
+            self.scheduledTimeZones = scheduledTimeZones
             self.reminded = reminded
+            self.remindedTimeZones = remindedTimeZones
             self.legacyChecked = legacyChecked
         }
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             scheduled = try container.decodeIfPresent([String: DateComponents].self, forKey: .scheduled) ?? [:]
+            scheduledTimeZones = try container.decodeIfPresent([String: String].self, forKey: .scheduledTimeZones) ?? [:]
             reminded = try container.decodeIfPresent([String: Date].self, forKey: .reminded) ?? [:]
+            remindedTimeZones = try container.decodeIfPresent([String: String].self, forKey: .remindedTimeZones) ?? [:]
             // Older stored history blobs only existed on builds that already ran the dated scheduler.
             legacyChecked = try container.decodeIfPresent(Bool.self, forKey: .legacyChecked) ?? true
         }
 
-        mutating func advance(to date: Date, calendar: Calendar) {
-            // iOS can deliver while the app is suspended and the user can clear the only
-            // system evidence. Resolve the stored local trigger in the current time zone.
-            for (id, components) in scheduled {
-                guard let fire = calendar.date(from: components), fire <= date else { continue }
-                let dayID = id == DailyStudyReminder.identifier
-                    ? DailyStudyReminder.dayIdentifier(for: fire, calendar: calendar) : id
-                if reminded[dayID] == nil { reminded[dayID] = fire }
-                scheduled.removeValue(forKey: id)
+        mutating func markReminded(_ id: String, at date: Date, timeZoneID: String, overwrite: Bool = false) {
+            if overwrite || reminded[id] == nil {
+                reminded[id] = date
             }
-            reminded = reminded.filter { $0.value >= date.addingTimeInterval(-30 * 86_400) }
+            if overwrite || remindedTimeZones[id] == nil {
+                remindedTimeZones[id] = timeZoneID
+            }
+        }
+
+        private func scheduledFireDate(for id: String, components: DateComponents, calendar: Calendar) -> (Date, String)? {
+            guard let tzID = scheduledTimeZones[id], let tz = TimeZone(identifier: tzID) else { return nil }
+            var scheduledCalendar = calendar
+            scheduledCalendar.timeZone = tz
+            guard let fire = scheduledCalendar.date(from: components) else { return nil }
+            return (fire, tzID)
+        }
+
+        mutating func advance(to date: Date, calendar: Calendar, pendingIDs: Set<String>? = nil) {
+            // iOS can deliver while the app is suspended and the user can clear the only
+            // system evidence. Resolve tracked triggers against the current time zone and,
+            // once absent from the system pending list, also against the time zone in which
+            // they were last known to be scheduled.
+            let currentTZID = calendar.timeZone.identifier
+            for (id, components) in scheduled {
+                let isPending = pendingIDs?.contains(id) ?? true
+                let currentFire = calendar.date(from: components)
+                let originalFire = isPending ? nil : scheduledFireDate(for: id, components: components, calendar: calendar)
+
+                var delivered: (Date, String)?
+                if let currentFire, currentFire <= date {
+                    delivered = (currentFire, currentTZID)
+                }
+                if let originalFire, originalFire.0 <= date {
+                    if delivered == nil || originalFire.0 > delivered!.0 {
+                        delivered = originalFire
+                    }
+                }
+                if let delivered {
+                    let dayID = id == DailyStudyReminder.identifier
+                        ? DailyStudyReminder.dayIdentifier(for: delivered.0, calendar: calendar) : id
+                    markReminded(dayID, at: delivered.0, timeZoneID: delivered.1)
+                    scheduled.removeValue(forKey: id)
+                    scheduledTimeZones.removeValue(forKey: id)
+                } else if !isPending, id != DailyStudyReminder.identifier {
+                    // Any tracked one-shot request that disappeared from the system pending list
+                    // was already delivered by iOS, even if the local clock or time zone moved
+                    // back before its original wall-clock time (including across midnight).
+                    let resolved = originalFire ?? currentFire.map { ($0, currentTZID) } ?? (date, currentTZID)
+                    markReminded(id, at: resolved.0, timeZoneID: resolved.1)
+                    scheduled.removeValue(forKey: id)
+                    scheduledTimeZones.removeValue(forKey: id)
+                }
+            }
+            prune(around: date)
+        }
+
+        mutating func prune(around date: Date) {
+            let earliest = date.addingTimeInterval(-30 * 86_400)
+            let latest = date.addingTimeInterval(30 * 86_400)
+            reminded = reminded.filter { $0.value >= earliest && $0.value <= latest }
+            remindedTimeZones = remindedTimeZones.filter { reminded[$0.key] != nil }
+        }
+
+        func isBlocked(identifier: String, fireDate: Date, calendar: Calendar) -> Bool {
+            if reminded[identifier] != nil { return true }
+            for (remindedID, remindedDate) in reminded {
+                // Clock rollback: never schedule at or before an already-recorded delivery.
+                if fireDate <= remindedDate { return true }
+                // Current time zone: never schedule a second reminder on the same local calendar day.
+                if calendar.isDate(remindedDate, inSameDayAs: fireDate) { return true }
+                // Delivery time zone: never schedule a second reminder on the same local day in
+                // the time zone where the recorded reminder was delivered.
+                if let tzID = remindedTimeZones[remindedID],
+                   tzID != calendar.timeZone.identifier,
+                   let tz = TimeZone(identifier: tzID) {
+                    var deliveryCalendar = calendar
+                    deliveryCalendar.timeZone = tz
+                    if deliveryCalendar.isDate(remindedDate, inSameDayAs: fireDate) { return true }
+                }
+            }
+            return false
         }
     }
 
@@ -336,7 +416,7 @@ final class DailyStudyReminder {
         _ = editHistory { history in
             guard !history.legacyChecked else { return }
             if Self.hasLegacyNotificationState(in: defaults) {
-                history.reminded[todayID] = history.reminded[todayID] ?? date
+                history.markReminded(todayID, at: date, timeZoneID: calendar.timeZone.identifier)
             }
             history.legacyChecked = true
         }
@@ -351,12 +431,17 @@ final class DailyStudyReminder {
     @MainActor
     private func record(_ deliveries: [StudyReminderDelivery], calendar: Calendar) {
         _ = editHistory { history in
+            let currentTZID = calendar.timeZone.identifier
             for delivery in deliveries {
                 let dayID = Self.dayIdentifier(for: delivery.date, calendar: calendar)
-                history.reminded[dayID] = delivery.date
+                history.markReminded(dayID, at: delivery.date, timeZoneID: currentTZID, overwrite: true)
                 if delivery.identifier != Self.identifier {
-                    history.reminded[delivery.identifier] = delivery.date
+                    let preservedTZ = history.remindedTimeZones[delivery.identifier]
+                        ?? history.scheduledTimeZones[delivery.identifier]
+                        ?? currentTZID
+                    history.markReminded(delivery.identifier, at: delivery.date, timeZoneID: preservedTZ, overwrite: true)
                     history.scheduled.removeValue(forKey: delivery.identifier)
+                    history.scheduledTimeZones.removeValue(forKey: delivery.identifier)
                 }
             }
         }
@@ -388,6 +473,7 @@ final class DailyStudyReminder {
         let existingIDs = Set(existing.map(\.identifier))
         let legacyTrigger = existing.first { $0.identifier == Self.identifier }?.trigger as? UNCalendarNotificationTrigger
         let history = editHistory { history in
+            let currentTZID = calendar.timeZone.identifier
             // A repeating request survives delivery even if its banner was cleared, and the old
             // app replaced the same identifier in place for any chosen hour (00:00-23:00).
             // The old app's cancel() also cleared both pending and delivered notifications when
@@ -398,36 +484,33 @@ final class DailyStudyReminder {
             if let legacyTrigger, legacyTrigger.repeats {
                 if let occurrence = Self.legacyOccurrence(legacyTrigger, on: date, calendar: calendar) {
                     history.scheduled[Self.identifier] = occurrence
+                    history.scheduledTimeZones[Self.identifier] = currentTZID
                 }
-                history.reminded[todayID] = history.reminded[todayID] ?? date
+                history.markReminded(todayID, at: date, timeZoneID: currentTZID)
             }
             if !history.legacyChecked {
                 if Self.hasLegacyNotificationState(in: defaults) {
-                    history.reminded[todayID] = history.reminded[todayID] ?? date
+                    history.markReminded(todayID, at: date, timeZoneID: currentTZID)
                 }
                 history.legacyChecked = true
             }
-            // Import pending requests created by an older build before changing or clearing them.
-            for request in existing where request.identifier != Self.identifier
-                && history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
-                history.scheduled[request.identifier] = Self.fireComponents(request)
-            }
-            history.advance(to: date, calendar: calendar)
-            // Any tracked one-shot request that disappeared from the system pending list was
-            // already delivered by iOS, even if the local clock or time zone moved back before its
-            // original wall-clock time (including across midnight).
-            for (id, components) in history.scheduled where id != Self.identifier && !existingIDs.contains(id) {
-                history.scheduled.removeValue(forKey: id)
-                let fire = calendar.date(from: components)
-                let referenceDate = fire.map { max($0, date) } ?? date
-                history.reminded[id] = history.reminded[id] ?? referenceDate
-                if id != todayID, !existingIDs.contains(todayID),
-                   let fire, fire > date, fire.timeIntervalSince(date) <= 26 * 3600 {
-                    history.reminded[todayID] = history.reminded[todayID] ?? date
+            // Import pending requests created by an older build and keep tracked time zones
+            // aligned with the device's current time zone while a request is still pending.
+            for request in existing where request.identifier != Self.identifier {
+                if history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
+                    history.scheduled[request.identifier] = Self.fireComponents(request)
+                }
+                if history.scheduled[request.identifier] != nil {
+                    history.scheduledTimeZones[request.identifier] = currentTZID
                 }
             }
+            history.advance(to: date, calendar: calendar, pendingIDs: existingIDs)
         }
-        let eligible = desired.filter { history.reminded[$0.identifier] == nil }
+        let eligible = desired.filter { request in
+            guard let components = Self.fireComponents(request),
+                  let fire = calendar.date(from: components) else { return false }
+            return !history.isBlocked(identifier: request.identifier, fireDate: fire, calendar: calendar)
+        }
         let desiredByID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.identifier, $0) })
         let removals = Set(existing.filter { old in
             let oldComponents = Self.fireComponents(old)
@@ -455,10 +538,12 @@ final class DailyStudyReminder {
             if !calendar.isDate(confirmedAt, inSameDayAs: date),
                let occurrence = Self.legacyOccurrence(legacyTrigger, on: confirmedAt, calendar: calendar) {
                 history.scheduled[Self.identifier] = occurrence
+                history.scheduledTimeZones[Self.identifier] = calendar.timeZone.identifier
                 history.advance(to: confirmedAt, calendar: calendar)
             }
             for id in removals.union([Self.identifier]) where pendingByID[id] == nil {
                 history.scheduled.removeValue(forKey: id)
+                history.scheduledTimeZones.removeValue(forKey: id)
             }
         }
         if desired.isEmpty { center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.identifier)) }
@@ -480,15 +565,21 @@ final class DailyStudyReminder {
             let history = editHistory { history in
                 history.advance(to: date, calendar: calendar)
                 // Persist before submitting so an interruption cannot leave an untracked delivery.
-                if history.reminded[id] == nil { history.scheduled[id] = components }
+                if !history.isBlocked(identifier: id, fireDate: fire, calendar: calendar) {
+                    history.scheduled[id] = components
+                    history.scheduledTimeZones[id] = calendar.timeZone.identifier
+                }
             }
-            guard history.reminded[id] == nil else { continue }
+            guard !history.isBlocked(identifier: id, fireDate: fire, calendar: calendar) else { continue }
             do {
                 try await center.add(request)
             } catch {
                 if old == nil {
                     // An add the system rejected does not use up the day.
-                    _ = editHistory { $0.scheduled.removeValue(forKey: id) }
+                    _ = editHistory {
+                        $0.scheduled.removeValue(forKey: id)
+                        $0.scheduledTimeZones.removeValue(forKey: id)
+                    }
                 }
                 if firstError == nil { firstError = error }
             }
