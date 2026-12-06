@@ -5,9 +5,16 @@ import RxSwift
 import Security
 import UIKit
 
-struct AppleIDTokenProof {
+struct AppleIDTokenProof: Equatable {
     let idToken: String
     let nonce: String
+    let authorizationCode: String?
+
+    init(idToken: String, nonce: String, authorizationCode: String? = nil) {
+        self.idToken = idToken
+        self.nonce = nonce
+        self.authorizationCode = authorizationCode
+    }
 }
 
 enum AppleSignInError: Error, LocalizedError, Equatable {
@@ -87,7 +94,10 @@ private final class AppleAuthorizationFlow: NSObject, ASAuthorizationControllerD
             finish(.failure(AppleSignInError.invalidToken))
             return
         }
-        finish(.success(AppleIDTokenProof(idToken: idToken, nonce: nonce)))
+        let authorizationCode = credential.authorizationCode
+            .flatMap { String(data: $0, encoding: .utf8) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        finish(.success(AppleIDTokenProof(idToken: idToken, nonce: nonce, authorizationCode: authorizationCode)))
     }
 
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {

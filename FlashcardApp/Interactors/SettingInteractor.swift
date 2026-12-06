@@ -15,7 +15,9 @@ protocol SettingInteractorInterface: AnyObject {
     var authStateChanges: Observable<Void> { get }
     func refreshCurrentUser() -> Single<Void>
     func logoutSession() -> Single<LogoutResult>
+    var requiresAppleReauthenticationForDeletion: Bool { get }
     func deleteAccountSession() -> Single<Void>
+    func deleteAccountSession(appleReauthProof: AppleIDTokenProof?) -> Single<Void>
     func getAppearance() -> String
     func setAppearance(_ value: String)
     /// Stores a `LanguageOption` raw value and switches the app's strings to it immediately.
@@ -41,6 +43,10 @@ extension SettingInteractorInterface {
     func refreshCurrentUser() -> Single<Void> { .just(()) }
     func logoutSession() -> Single<LogoutResult> {
         .deferred { try self.logout(); return .just(.revoked) }
+    }
+    var requiresAppleReauthenticationForDeletion: Bool { false }
+    func deleteAccountSession(appleReauthProof: AppleIDTokenProof?) -> Single<Void> {
+        deleteAccountSession()
     }
 }
 
@@ -68,7 +74,11 @@ final class SettingInteractor: SettingInteractorInterface {
     var authStateChanges: Observable<Void> { session.authStateChanges }
     func refreshCurrentUser() -> Single<Void> { session.refresh() }
     func logoutSession() -> Single<LogoutResult> { session.logout() }
+    var requiresAppleReauthenticationForDeletion: Bool { session.isAppleSignedIn }
     func deleteAccountSession() -> Single<Void> { session.deleteAccount() }
+    func deleteAccountSession(appleReauthProof: AppleIDTokenProof?) -> Single<Void> {
+        session.deleteAccount(appleReauthProof: appleReauthProof)
+    }
 
     // MARK: - Appearance
 

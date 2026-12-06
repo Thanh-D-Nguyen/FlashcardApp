@@ -21,8 +21,20 @@ protocol BJTFlashcardLibraryAPIInterface: AnyObject {
     func archiveDeck(id: String) -> Single<Void>
     /// Submits a moderation report once; retries must be initiated by the learner.
     func reportDeck(id: String, reason: String) -> Single<Void>
+    /// Submits a moderation report for one card variant inside a visible public deck.
+    func reportCard(id: String, deckId: String, reason: String) -> Single<Void>
     /// Hides public decks from this author for the signed-in account.
     func blockDeckAuthor(id: String) -> Single<Void>
+    /// Lists authors blocked by the signed-in account.
+    func authorBlocks() -> Single<[BJTAuthorBlockDTO]>
+    /// Removes a previously blocked author for the signed-in account (204 No Content, idempotent).
+    func unblockAuthor(authorId: String) -> Single<Void>
+}
+
+extension BJTFlashcardLibraryAPIInterface {
+    func reportCard(id: String, deckId: String, reason: String) -> Single<Void> { .error(LearnerAPIError.serviceUnavailable(nil)) }
+    func authorBlocks() -> Single<[BJTAuthorBlockDTO]> { .just([]) }
+    func unblockAuthor(authorId: String) -> Single<Void> { .error(LearnerAPIError.serviceUnavailable(nil)) }
 }
 
 extension BJTLearnerAPI: BJTFlashcardLibraryAPIInterface {
@@ -34,6 +46,7 @@ extension BJTLearnerAPI: BJTFlashcardLibraryAPIInterface {
     private struct DistractorsResponse: Decodable { let items: [String]? }
     private struct ReviewBody: Encodable { let rating: String; let elapsedMs: Int? }
     private struct ReportBody: Encodable { let reason: String }
+    private struct CardReportBody: Encodable { let reason: String; let deckId: String }
     private struct ModerationAck: Decodable { let success: Bool }
 
     func libraryDecks(limit: Int) -> Single<[BJTDeckSummaryDTO]> {
@@ -85,9 +98,29 @@ extension BJTLearnerAPI: BJTFlashcardLibraryAPIInterface {
         return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
     }
 
+    func reportCard(id: String, deckId: String, reason: String) -> Single<Void> {
+        guard UUID(uuidString: id) != nil, UUID(uuidString: deckId) != nil,
+              ["spam", "abuse", "sexual", "other"].contains(reason) else {
+            return .error(LearnerAPIError.invalidRequest(nil))
+        }
+        let response: Single<ModerationAck> = perform(["flashcards", "cards", id, "report"], method: .post,
+                                                      body: CardReportBody(reason: reason, deckId: deckId))
+        return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
+    }
+
     func blockDeckAuthor(id: String) -> Single<Void> {
         guard UUID(uuidString: id) != nil else { return .error(LearnerAPIError.invalidRequest(nil)) }
         let response: Single<ModerationAck> = perform(["flashcards", "decks", id, "block-author"], method: .post, body: Optional<ReviewBody>.none)
         return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
+    }
+
+    func authorBlocks() -> Single<[BJTAuthorBlockDTO]> {
+        let response: Single<BJTAuthorBlocksResponseDTO> = perform(["flashcards", "author-blocks"], method: .get, body: Optional<ReviewBody>.none)
+        return response.map(\.blocks)
+    }
+
+    func unblockAuthor(authorId: String) -> Single<Void> {
+        guard UUID(uuidString: authorId) != nil else { return .error(LearnerAPIError.invalidRequest(nil)) }
+        return performData(["flashcards", "author-blocks", authorId], method: .delete, body: Optional<ReviewBody>.none).map { _ in () }
     }
 }

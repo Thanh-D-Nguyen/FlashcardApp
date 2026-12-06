@@ -193,6 +193,7 @@ class CardPresenter {
     private let uploadRequest = SerialDisposable()
     private let syncTrigger: () -> Void
     private var syncObserver: NSObjectProtocol?
+    private var authorBlocksObserver: NSObjectProtocol?
 
     init(deskInteractor: DeskInteractorInterface,
          wireframe: CardWireframeInterface,
@@ -215,6 +216,12 @@ class CardPresenter {
             guard let self, self.view != nil else { return }
             self.reload()
         }
+        self.authorBlocksObserver = NotificationCenter.default.addObserver(forName: .authorBlocksDidChange, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.decksRequest.disposable = Disposables.create()
+            self.decksLoad = .idle
+            self.decksChanged = true
+        }
     }
 
     deinit {
@@ -222,6 +229,7 @@ class CardPresenter {
         dueRequest.dispose()
         uploadRequest.dispose()
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
+        if let authorBlocksObserver { NotificationCenter.default.removeObserver(authorBlocksObserver) }
     }
 
     private func reload() {

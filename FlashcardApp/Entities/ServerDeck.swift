@@ -85,9 +85,24 @@ struct ServerDeck: Equatable, Identifiable {
     }
 }
 
+extension Notification.Name {
+    /// Posted when the learner blocks or unblocks a deck author so library screens discard cached public decks.
+    static let authorBlocksDidChange = Notification.Name("FlashcardApp.authorBlocksDidChange")
+}
+
+/// An author hidden by the learner (`GET /api/flashcards/author-blocks`).
+struct BlockedAuthor: Equatable, Identifiable {
+    /// The server's stable moderation identifier (`moderation_id`), used for unblocking.
+    let id: String
+    let displayName: String
+    let blockedAt: Date?
+}
+
 struct ServerDeckCard: Equatable, Identifiable {
     /// The `deck_card` row id, unique inside the deck; the local deck uses it as its card id when saved.
     let id: String
+    /// The underlying `flashcard_variant` id, used when reporting an individual card to moderation.
+    var variantId: String? = nil
     let front: String
     let back: String
     let reading: String
@@ -131,7 +146,7 @@ enum ServerDeckMapper {
             let front = entry.card.frontText.trimmingCharacters(in: .whitespacesAndNewlines)
             let back = entry.card.backText.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !front.isEmpty, !back.isEmpty else { return nil }
-            return ServerDeckCard(id: entry.id, front: front, back: back,
+            return ServerDeckCard(id: entry.id, variantId: entry.card.id, front: front, back: back,
                                   reading: entry.card.reading?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                                   picture: CardPicture.make(entry.card.primaryImage))
         }

@@ -30082,6 +30082,582 @@
         "ja": {"stringUnit": {"state": "translated", "value": "アプリを開いて、期限のカードを更新してください。"}},
         "vi": {"stringUnit": {"state": "translated", "value": "Mở ứng dụng để cập nhật các thẻ đến hạn."}}
       }
+    },
+    "We could not revoke your Sign in with Apple access right now, so your account was not deleted. Please try again.": {
+      "comment": "Account deletion failed because Apple token revocation was unavailable",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not revoke your Sign in with Apple access right now, so your account was not deleted. Please try again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể thu hồi quyền Đăng nhập bằng Apple lúc này nên tài khoản của bạn chưa bị xoá. Vui lòng thử lại."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在、Appleでサインインの認証を取り消せなかったため、アカウントは削除されませんでした。もう一度お試しください。"
+          }
+        }
+      }
+    },
+    "The Apple Account you used does not match the signed-in account. Your account was not deleted.": {
+      "comment": "Account deletion stopped because Apple re-authentication returned a different account",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Apple Account you used does not match the signed-in account. Your account was not deleted."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tài khoản Apple bạn vừa dùng không khớp với tài khoản đang đăng nhập. Tài khoản của bạn chưa bị xoá."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認に使用したApple Accountが、サインイン中のアカウントと一致しませんでした。アカウントは削除されませんでした。"
+          }
+        }
+      }
+    },
+    "This deck contains text or images that cannot be shared or published. Edit the content or keep the deck private.": {
+      "comment": "UGC content filter rejection error (deck_publication_rejected)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deck contains text or images that cannot be shared or published. Edit the content or keep the deck private."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ thẻ này có văn bản hoặc hình ảnh không thể chia sẻ hay công khai. Hãy chỉnh sửa nội dung hoặc giữ bộ thẻ ở chế độ riêng tư."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデッキには共有または公開できないテキストや画像が含まれています。内容を編集するか、非公開のままにしてください。"
+          }
+        }
+      }
+    },
+    "This deck's text is too long to share or publish. Shorten the deck or card text, or keep the deck private.": {
+      "comment": "UGC publication length limit error (deck_publication_too_long)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deck's text is too long to share or publish. Shorten the deck or card text, or keep the deck private."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Văn bản của bộ thẻ này quá dài để chia sẻ hoặc công khai. Hãy rút gọn nội dung bộ thẻ hoặc thẻ, hoặc giữ ở chế độ riêng tư."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデッキのテキストは共有または公開するには長すぎます。デッキやカードの文章を短くするか、非公開のままにしてください。"
+          }
+        }
+      }
+    },
+    "Please accept the Terms of Use before sharing this deck.": {
+      "comment": "Sharing refused before accepting Terms of Use",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Please accept the Terms of Use before sharing this deck."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vui lòng đồng ý với Điều khoản sử dụng trước khi chia sẻ bộ thẻ này."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデッキを共有する前に利用規約に同意してください。"
+          }
+        }
+      }
+    },
+    "Account Not Deleted": {
+      "comment": "Alert title when Apple re-authentication is cancelled during account deletion",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account Not Deleted"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa xoá tài khoản"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントは削除されませんでした"
+          }
+        }
+      }
+    },
+    "Your online account has been deleted and your Sign in with Apple access has been revoked.": {
+      "comment": "Confirmation after account deletion with Apple token revocation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your online account has been deleted and your Sign in with Apple access has been revoked."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tài khoản trực tuyến của bạn đã bị xoá và quyền Đăng nhập bằng Apple đã được thu hồi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンラインアカウントが削除され、Appleでサインインのアクセス権も取り消されました。"
+          }
+        }
+      }
+    },
+    "Sign in with Apple confirmation was cancelled, so your account was not deleted. Confirm with Apple to delete your account and revoke Apple access.": {
+      "comment": "Shown when user cancels Apple re-authentication during account deletion",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with Apple confirmation was cancelled, so your account was not deleted. Confirm with Apple to delete your account and revoke Apple access."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đã huỷ xác nhận Đăng nhập bằng Apple nên tài khoản chưa bị xoá. Hãy xác nhận bằng Apple để xoá tài khoản và thu hồi quyền truy cập Apple."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appleでサインインの確認がキャンセルされたため、アカウントは削除されませんでした。アカウントを削除しAppleの連携を取り消すには、Appleでの確認を完了してください。"
+          }
+        }
+      }
+    },
+    "Blocked authors": {
+      "comment": "Settings row: manage blocked deck authors",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked authors"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tác giả đã chặn"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロックした作成者"
+          }
+        }
+      }
+    },
+    "Blocked author": {
+      "comment": "Fallback name when a blocked author has no display name",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked author"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tác giả đã chặn"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロックした作成者"
+          }
+        }
+      }
+    },
+    "Author unblocked. Their public decks can appear again.": {
+      "comment": "Confirmation after unblocking a deck author",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Author unblocked. Their public decks can appear again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã bỏ chặn tác giả. Các bộ thẻ công khai của họ có thể hiển thị lại."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成者のブロックを解除しました。公開デッキが再び表示されるようになります。"
+          }
+        }
+      }
+    },
+    "Unblock %@?": {
+      "comment": "Confirmation title when unblocking an author",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unblock %@?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ chặn %@?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のブロックを解除しますか？"
+          }
+        }
+      }
+    },
+    "Public and shared decks from this author will be visible again.": {
+      "comment": "Confirmation message when unblocking an author",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public and shared decks from this author will be visible again."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bộ thẻ công khai và được chia sẻ của tác giả này sẽ hiển thị lại."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この作成者の公開デッキや共有デッキが再び表示されるようになります。"
+          }
+        }
+      }
+    },
+    "Unblock": {
+      "comment": "Action button to unblock an author",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unblock"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ chặn"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロック解除"
+          }
+        }
+      }
+    },
+    "Authors you block from public or shared decks appear here.": {
+      "comment": "Empty state description for blocked authors list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authors you block from public or shared decks appear here."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các tác giả bạn chặn từ bộ thẻ công khai hoặc được chia sẻ sẽ xuất hiện tại đây."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開デッキや共有デッキからブロックした作成者がここに表示されます。"
+          }
+        }
+      }
+    },
+    "No blocked authors": {
+      "comment": "Empty state title for blocked authors list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No blocked authors"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa chặn tác giả nào"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロックした作成者はいません"
+          }
+        }
+      }
+    },
+    "Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared. You can report decks or individual cards, and manage blocked authors in Settings.": {
+      "comment": "Policy details matching backend publication screening and moderation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared. You can report decks or individual cards, and manage blocked authors in Settings."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ thẻ được chia sẻ sẽ được kiểm tra tự động trước khi tạo liên kết. Bộ thẻ có nội dung phản cảm, hình ảnh, nội dung không được hỗ trợ hoặc văn bản quá dài sẽ không thể chia sẻ. Bạn có thể báo cáo bộ thẻ hoặc từng thẻ riêng lẻ và quản lý tác giả đã chặn trong Cài đặt."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有デッキはリンク作成前に自動チェックされます。不適切な表現、画像、未対応の内容、または長すぎるテキストを含むデッキは共有できません。デッキや個別のカードを報告したり、設定からブロックした作成者を管理したりできます。"
+          }
+        }
+      }
+    },
+    "Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared.": {
+      "comment": "Consent sheet note explaining backend screening before sharing",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ thẻ được chia sẻ sẽ được kiểm tra tự động trước khi tạo liên kết. Bộ thẻ có nội dung phản cảm, hình ảnh, nội dung không được hỗ trợ hoặc văn bản quá dài sẽ không thể chia sẻ."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有デッキはリンク作成前に自動チェックされます。不適切な表現、画像、未対応の内容、または長すぎるテキストを含むデッキは共有できません。"
+          }
+        }
+      }
+    },
+    "Report this card": {
+      "comment": "Alert title when reporting an individual card",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report this card"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo cáo thẻ này"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このカードを報告"
+          }
+        }
+      }
+    },
+    "Why are you reporting this card?": {
+      "comment": "Alert message when reporting an individual card",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why are you reporting this card?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vì sao bạn báo cáo thẻ này?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このカードを報告する理由を選択してください。"
+          }
+        }
+      }
+    },
+    "Public and shared decks from this author will be hidden from your account. You can manage blocked authors in Settings.": {
+      "comment": "Block author confirmation from shared deck preview",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Public and shared decks from this author will be hidden from your account. You can manage blocked authors in Settings."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bộ thẻ công khai và được chia sẻ của tác giả này sẽ bị ẩn khỏi tài khoản của bạn. Bạn có thể quản lý tác giả đã chặn trong Cài đặt."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この作成者の公開デッキや共有デッキはあなたのアカウントから非表示になります。ブロックした作成者は設定から管理できます。"
+          }
+        }
+      }
+    },
+    "Report card": {
+      "comment": "Report a sample card in shared deck preview",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report card"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo cáo thẻ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カードを報告"
+          }
+        }
+      }
+    },
+    "Author blocked": {
+      "comment": "Shared deck: author has been blocked",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Author blocked"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã chặn tác giả"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成者をブロック済み"
+          }
+        }
+      }
+    },
+    "You blocked this deck's author. Unblock them in Settings to view or save their decks.": {
+      "comment": "Shared deck: author blocked explanation",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You blocked this deck's author. Unblock them in Settings to view or save their decks."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn đã chặn tác giả của bộ thẻ này. Hãy bỏ chặn họ trong Cài đặt để xem hoặc lưu bộ thẻ của họ."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデッキの作成者をブロックしています。デッキを表示または保存するには、設定でブロックを解除してください。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

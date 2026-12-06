@@ -6,12 +6,15 @@
 //
 
 import UIKit
+import RxSwift
 import SafariServices
 
 protocol SettingWireframeInterface: AnyObject {
     func showLogoutConfirmation(onConfirm: @escaping () -> Void)
     func showUnsyncedLogoutConfirmation(pendingCount: Int, onConfirm: @escaping () -> Void)
     func showDeleteAccountConfirmation(onConfirm: @escaping () -> Void)
+    func requestAppleReauthentication() -> Single<AppleIDTokenProof>
+    func showDeletionCancelledNotice(message: String)
     func navigateToWelcome()
     func showLogoutNotice(message: String, onDismiss: @escaping () -> Void)
     func showAccountDeletedNotice(message: String, onDismiss: @escaping () -> Void)
@@ -25,19 +28,30 @@ protocol SettingWireframeInterface: AnyObject {
     func showAbout()
     /// Asking for and downloading a copy of the account's data (signed in only).
     func showDataExport()
+    /// View and unblock authors previously blocked by this account (signed in only).
+    func showBlockedAuthors()
 }
 
 extension SettingWireframeInterface {
     func showUnsyncedLogoutConfirmation(pendingCount: Int, onConfirm: @escaping () -> Void) {
         showLogoutConfirmation(onConfirm: onConfirm)
     }
+    func requestAppleReauthentication() -> Single<AppleIDTokenProof> {
+        .error(AppleSignInError.failed)
+    }
+    func showDeletionCancelledNotice(message: String) {
+        showError(message: message)
+    }
+    func showBlockedAuthors() {}
 }
 
 final class SettingWireframe: BaseWireframe<SettingViewController> {
 
     private let storyboard = UIStoryboard(name: "Setting", bundle: nil)
+    private let appleTokens: AppleIDTokenProviding
 
-    init() {
+    init(appleTokens: AppleIDTokenProviding = AppleIDTokenProvider()) {
+        self.appleTokens = appleTokens
         let moduleViewController = storyboard.instantiateViewController(ofType: SettingViewController.self)
         super.init(viewController: moduleViewController)
         moduleViewController.title = MainTab.settings.title
@@ -110,6 +124,17 @@ extension SettingWireframe: SettingWireframeInterface {
             with: NSLocalizedString("Delete Account", comment: ""),
             message: NSLocalizedString("Permanently delete your account? Decks and progress tied to this account will be removed from this device. This cannot be undone.", comment: "Account deletion warning"),
             actions: [confirm, cancel]
+        )
+    }
+
+    func requestAppleReauthentication() -> Single<AppleIDTokenProof> {
+        appleTokens.idToken(presenting: viewController)
+    }
+
+    func showDeletionCancelledNotice(message: String) {
+        showAlert(
+            with: NSLocalizedString("Account Not Deleted", comment: "Alert title when Apple re-authentication is cancelled during account deletion"),
+            message: message
         )
     }
 
@@ -188,6 +213,10 @@ extension SettingWireframe: SettingWireframeInterface {
 
     func showDataExport() {
         navigationController?.pushViewController(DataExportViewController.make(), animated: true)
+    }
+
+    func showBlockedAuthors() {
+        navigationController?.pushViewController(BlockedAuthorsViewController.make(), animated: true)
     }
 
     func showAbout() {

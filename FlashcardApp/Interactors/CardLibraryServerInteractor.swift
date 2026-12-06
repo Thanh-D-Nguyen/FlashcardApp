@@ -27,6 +27,7 @@ protocol CardLibraryServerInteractorInterface: AnyObject {
     func distractors(for card: DueCard, count: Int) -> Single<[String]>
     func archive(deckId: String) -> Single<Void>
     func report(deckId: String, reason: String) -> Single<Void>
+    func reportCard(cardId: String, deckId: String, reason: String) -> Single<Void>
     func blockAuthor(deckId: String) -> Single<Void>
     /// The id of the device deck saved from this server deck, when there is one.
     func hasDeviceCopy(deckId: String) -> Bool
@@ -34,6 +35,12 @@ protocol CardLibraryServerInteractorInterface: AnyObject {
     /// Stores the pictures of a just-saved device copy next to it and links them to its cards. Best effort: a picture that
     /// cannot be fetched is skipped (the card stays without one) and never fails the copy. Emits how many were stored.
     func copyPictures(of detail: ServerDeckDetail) -> Single<Int>
+}
+
+extension CardLibraryServerInteractorInterface {
+    func reportCard(cardId: String, deckId: String, reason: String) -> Single<Void> {
+        .error(LearnerAPIError.serviceUnavailable(nil))
+    }
 }
 
 final class CardLibraryServerInteractor: CardLibraryServerInteractorInterface {
@@ -111,8 +118,14 @@ final class CardLibraryServerInteractor: CardLibraryServerInteractorInterface {
         api.reportDeck(id: deckId, reason: reason).do(onError: signOutIfRejected)
     }
 
+    func reportCard(cardId: String, deckId: String, reason: String) -> Single<Void> {
+        api.reportCard(id: cardId, deckId: deckId, reason: reason).do(onError: signOutIfRejected)
+    }
+
     func blockAuthor(deckId: String) -> Single<Void> {
-        api.blockDeckAuthor(id: deckId).do(onError: signOutIfRejected)
+        api.blockDeckAuthor(id: deckId)
+            .do(onSuccess: { NotificationCenter.default.post(name: .authorBlocksDidChange, object: nil) },
+                onError: signOutIfRejected)
     }
 
     func hasDeviceCopy(deckId: String) -> Bool {

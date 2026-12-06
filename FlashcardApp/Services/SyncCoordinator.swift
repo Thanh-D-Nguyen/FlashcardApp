@@ -666,13 +666,17 @@ final class SyncCoordinator: SyncCoordinating {
 
     /// Returns `true` when the failure is transient and should stop further pushes in this cycle.
     private func recordDeckPushFailure(mutationId: String, localDeckId: String, error: Error, in realm: Realm) -> Bool {
+        let isImmediatePermanent: Bool
         let isPermanent: Bool
         switch error {
-        case LearnerAPIError.invalidRequest:
+        case LearnerAPIError.invalidRequest, LearnerAPIError.publicationRejected, LearnerAPIError.publicationTooLong:
+            isImmediatePermanent = true
             isPermanent = true
         case LearnerAPIError.forbidden, LearnerAPIError.originRejected:
+            isImmediatePermanent = false
             isPermanent = true
         default:
+            isImmediatePermanent = false
             isPermanent = false
         }
 
@@ -682,7 +686,7 @@ final class SyncCoordinator: SyncCoordinating {
             outbox.attempts += 1
             outbox.lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             if isPermanent {
-                if case LearnerAPIError.invalidRequest = error {
+                if isImmediatePermanent {
                     outbox.isPermanentFailure = true
                 } else if outbox.attempts >= Self.maxPermanentFailureAttempts {
                     outbox.isPermanentFailure = true

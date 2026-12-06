@@ -52,19 +52,38 @@ struct DeckShareLink: Equatable {
     }
 }
 
-/// `GET /api/public/decks/{token}` (public): only public fields, at most 5 sample fronts.
+/// `GET /api/public/decks/{token}`: public preview fields, optional `authorId` when authenticated, and up to 5 sample cards.
 struct BJTSharedDeckPreviewDTO: Decodable, Equatable {
     struct Sample: Decodable, Equatable {
+        let id: String?
         let frontText: String
         let reading: String?
+
+        init(id: String? = nil, frontText: String, reading: String?) {
+            self.id = id
+            self.frontText = frontText
+            self.reading = reading
+        }
     }
 
+    let authorId: String?
     let titleVi: String
     let titleJa: String?
     let descriptionVi: String?
     let cardCount: Int
     let cloneCount: Int?
     let sampleCards: [Sample]
+
+    init(authorId: String? = nil, titleVi: String, titleJa: String?, descriptionVi: String?,
+         cardCount: Int, cloneCount: Int?, sampleCards: [Sample]) {
+        self.authorId = authorId
+        self.titleVi = titleVi
+        self.titleJa = titleJa
+        self.descriptionVi = descriptionVi
+        self.cardCount = cardCount
+        self.cloneCount = cloneCount
+        self.sampleCards = sampleCards
+    }
 }
 
 /// `POST /api/flashcards/decks/clone/{token}` → 201 with the new deck (production also sends `visibility:""` and `_count.cards:0`
@@ -79,16 +98,31 @@ protocol BJTDeckShareAPIInterface: AnyObject {
     func shareDeck(id: String) -> Single<String>
     /// Revokes the token: the link stops working for everyone.
     func unshareDeck(id: String) -> Single<Void>
-    /// Public preview; works without an account.
+    /// Preview of a shared link; sends the learner bearer when signed in so saved author blocks are enforced.
     func sharedDeckPreview(token: String) -> Single<BJTSharedDeckPreviewDTO>
     /// Copies the deck into the account. NOT idempotent: each call creates another copy, so it is sent once per learner action.
     func cloneSharedDeck(token: String) -> Single<BJTClonedDeckDTO>
+    /// Reports a deck reached via share link (`POST /api/public/decks/{token}/report`).
+    func reportSharedDeck(token: String, reason: String) -> Single<Void>
+    /// Reports a card variant reached via share link (`POST /api/flashcards/cards/{cardId}/report` with `shareToken`).
+    func reportSharedCard(cardId: String, shareToken: String, reason: String) -> Single<Void>
+    /// Blocks the author of a shared deck (`POST /api/public/decks/{token}/block-author`).
+    func blockSharedDeckAuthor(token: String) -> Single<Void>
+}
+
+extension BJTDeckShareAPIInterface {
+    func reportSharedDeck(token: String, reason: String) -> Single<Void> { .error(LearnerAPIError.serviceUnavailable(nil)) }
+    func reportSharedCard(cardId: String, shareToken: String, reason: String) -> Single<Void> { .error(LearnerAPIError.serviceUnavailable(nil)) }
+    func blockSharedDeckAuthor(token: String) -> Single<Void> { .error(LearnerAPIError.serviceUnavailable(nil)) }
 }
 
 extension BJTLearnerAPI: BJTDeckShareAPIInterface {
     private struct NoBody: Encodable {}
     private struct ShareResponse: Decodable { let shareToken: String }
     private struct UnshareResponse: Decodable { let unshared: Bool }
+    private struct SharedReportBody: Encodable { let reason: String }
+    private struct SharedCardReportBody: Encodable { let reason: String; let shareToken: String }
+    private struct SharedModerationAck: Decodable { let success: Bool }
 
     func shareDeck(id: String) -> Single<String> {
         guard UUID(uuidString: id) != nil else { return .error(LearnerAPIError.invalidRequest(nil)) }
@@ -107,7 +141,7 @@ extension BJTLearnerAPI: BJTDeckShareAPIInterface {
 
     func sharedDeckPreview(token: String) -> Single<BJTSharedDeckPreviewDTO> {
         guard DeckShareLink.isValid(token: token) else { return .error(LearnerAPIError.invalidRequest(nil)) }
-        return BJTPublicDeckAPI.shared.preview(token: token)
+        return performOptionalAuth(["public", "decks", token], method: .get)
     }
 
     func cloneSharedDeck(token: String) -> Single<BJTClonedDeckDTO> {
@@ -118,9 +152,33 @@ extension BJTLearnerAPI: BJTDeckShareAPIInterface {
             return deck
         }
     }
+
+    func reportSharedDeck(token: String, reason: String) -> Single<Void> {
+        guard DeckShareLink.isValid(token: token), ["spam", "abuse", "sexual", "other"].contains(reason) else {
+            return .error(LearnerAPIError.invalidRequest(nil))
+        }
+        let response: Single<SharedModerationAck> = perform(["public", "decks", token, "report"], method: .post, body: SharedReportBody(reason: reason))
+        return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
+    }
+
+    func reportSharedCard(cardId: String, shareToken: String, reason: String) -> Single<Void> {
+        guard UUID(uuidString: cardId) != nil, DeckShareLink.isValid(token: shareToken),
+              ["spam", "abuse", "sexual", "other"].contains(reason) else {
+            return .error(LearnerAPIError.invalidRequest(nil))
+        }
+        let response: Single<SharedModerationAck> = perform(["flashcards", "cards", cardId, "report"], method: .post,
+                                                            body: SharedCardReportBody(reason: reason, shareToken: shareToken))
+        return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
+    }
+
+    func blockSharedDeckAuthor(token: String) -> Single<Void> {
+        guard DeckShareLink.isValid(token: token) else { return .error(LearnerAPIError.invalidRequest(nil)) }
+        let response: Single<SharedModerationAck> = perform(["public", "decks", token, "block-author"], method: .post, body: Optional<NoBody>.none)
+        return response.map { ack in guard ack.success else { throw LearnerAPIError.invalidResponse } }
+    }
 }
 
-/// The anonymous preview request: no bearer and no cookie, so a guest sees exactly what anyone with the link sees.
+/// Preview request client for shared deck links (optionally sending the learner bearer to enforce saved author blocks).
 final class BJTPublicDeckAPI {
     static let shared = BJTPublicDeckAPI()
     private let session: Session
@@ -136,15 +194,19 @@ final class BJTPublicDeckAPI {
         self.baseURL = baseURL
     }
 
-    func preview(token: String) -> Single<BJTSharedDeckPreviewDTO> {
+    func preview(token: String, bearerToken: String? = nil) -> Single<BJTSharedDeckPreviewDTO> {
         guard DeckShareLink.isValid(token: token) else { return .error(LearnerAPIError.invalidRequest(nil)) }
         return Single.create { [self] observer in
             guard let base = URL(string: baseURL()), let scheme = base.scheme, ["https", "http"].contains(scheme), base.host != nil else {
                 observer(.failure(LearnerAPIError.server(0)))
                 return Disposables.create()
             }
+            var headers: HTTPHeaders = ["Accept": "application/json"]
+            if let bearerToken, NativeAuthAPI.isValidToken(bearerToken) {
+                headers.add(.authorization(bearerToken: bearerToken))
+            }
             let url = ["public", "decks", token].reduce(base) { $0.appendingPathComponent($1) }
-            let request = session.request(url, method: .get, headers: ["Accept": "application/json"], requestModifier: { $0.timeoutInterval = 30 })
+            let request = session.request(url, method: .get, headers: headers, requestModifier: { $0.timeoutInterval = 30 })
             request.responseData { response in observer(BJTLearnerAPI.result(of: response)) }
             return Disposables.create { request.cancel() }
         }

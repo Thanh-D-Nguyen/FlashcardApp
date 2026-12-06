@@ -24,6 +24,10 @@ enum NativeAuthError: Error, LocalizedError {
     /// The Google email already belongs to another account; the server never links accounts automatically (HTTP 409).
     case googleAccountConflict
     case appleCredentialsRejected, appleAccountConflict
+    /// Server could not revoke a stored Sign in with Apple grant during account deletion (HTTP 503); account is preserved.
+    case appleRevocationUnavailable
+    /// The Apple Account confirmed during deletion did not match the signed-in account; account is preserved.
+    case appleReauthAccountMismatch
     /// The device could not reach the account service at all (no connection, timeout, connection lost).
     case offline
 
@@ -46,6 +50,10 @@ enum NativeAuthError: Error, LocalizedError {
             return NSLocalizedString("Apple could not verify your account. Please try again.", comment: "")
         case .appleAccountConflict:
             return NSLocalizedString("An account with this email already exists. Sign in with your email and password instead.", comment: "")
+        case .appleRevocationUnavailable:
+            return NSLocalizedString("We could not revoke your Sign in with Apple access right now, so your account was not deleted. Please try again.", comment: "Account deletion failed because Apple token revocation was unavailable")
+        case .appleReauthAccountMismatch:
+            return NSLocalizedString("The Apple Account you used does not match the signed-in account. Your account was not deleted.", comment: "Account deletion stopped because Apple re-authentication returned a different account")
         case .offline: return NSLocalizedString("No internet connection. Check your network and try again.", comment: "")
         }
     }
@@ -56,6 +64,7 @@ protocol NativeAuthAPIInterface {
     /// Exchanges a Google ID token (audience: the server's web client) for an application session token.
     func loginWithGoogle(idToken: String) -> Single<NativeLoginResponse>
     func loginWithApple(idToken: String, nonce: String) -> Single<NativeLoginResponse>
+    func loginWithApple(idToken: String, nonce: String, authorizationCode: String?) -> Single<NativeLoginResponse>
     func me(token: @escaping () -> String?) -> Single<NativeProfile>
     func logout(token: @escaping () -> String?) -> Single<Void>
     func deleteAccount(token: @escaping () -> String?) -> Single<Void>
@@ -63,6 +72,9 @@ protocol NativeAuthAPIInterface {
 
 extension NativeAuthAPIInterface {
     func loginWithApple(idToken: String, nonce: String) -> Single<NativeLoginResponse> { .error(NativeAuthError.unavailable) }
+    func loginWithApple(idToken: String, nonce: String, authorizationCode: String?) -> Single<NativeLoginResponse> {
+        loginWithApple(idToken: idToken, nonce: nonce)
+    }
     func deleteAccount(token: @escaping () -> String?) -> Single<Void> { .error(NativeAuthError.unavailable) }
 }
 
@@ -98,7 +110,15 @@ final class NativeAuthAPI: NativeAuthAPIInterface {
     }
 
     func loginWithApple(idToken: String, nonce: String) -> Single<NativeLoginResponse> {
-        request(path: "apple", method: .post, parameters: ["idToken": idToken, "nonce": nonce])
+        loginWithApple(idToken: idToken, nonce: nonce, authorizationCode: nil)
+    }
+
+    func loginWithApple(idToken: String, nonce: String, authorizationCode: String?) -> Single<NativeLoginResponse> {
+        var parameters: [String: String] = ["idToken": idToken, "nonce": nonce]
+        if let authorizationCode, !authorizationCode.isEmpty {
+            parameters["authorizationCode"] = authorizationCode
+        }
+        return request(path: "apple", method: .post, parameters: parameters)
             .catch { error in
                 if case NativeAuthError.unauthorized = error { return .error(NativeAuthError.appleCredentialsRejected) }
                 return .error(error)
@@ -168,6 +188,8 @@ final class NativeAuthAPI: NativeAuthAPIInterface {
                             observer(.failure(NativeAuthError.rateLimited))
                         } else if (path == "google" || path == "apple"), response.response?.statusCode == 409 {
                             observer(.failure(path == "apple" ? NativeAuthError.appleAccountConflict : NativeAuthError.googleAccountConflict))
+                        } else if path == "delete", response.response?.statusCode == 503 {
+                            observer(.failure(NativeAuthError.appleRevocationUnavailable))
                         } else if error.isResponseSerializationError {
                             observer(.failure(NativeAuthError.invalidResponse))
                         } else if response.response == nil, Self.isConnectivityFailure(error) {

@@ -88,6 +88,7 @@
 		A49E87933C00D0A12B6D4715 /* DeckSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167BEA257D1D3BC5F9A3C10E /* DeckSharingTests.swift */; };
 		85673383A5F90CACD5A52176 /* AnalyticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */; };
 		09D239C734C09D847B9A8A9C /* DataExportPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 843C1BC16BA460BE67B6F458 /* DataExportPresenterTests.swift */; };
+		B8F1C20571204E7F8C030B01 /* UGCFollowupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F1C20671204E7F8C030B01 /* UGCFollowupTests.swift */; };
 		DCFA46725C2163496587BD8F /* DailyRadarFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BA1A74BC9B10016D164608 /* DailyRadarFixtures.swift */; };
 		E86F8065E7F5789CD3184238 /* DailyRadarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D2435C62FE776A54F1A4D64 /* DailyRadarTests.swift */; };
 		B28C7DD8C9084B492F35B5CE /* AccountStreakTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CB524F7D056DBFFDDDA4E35 /* AccountStreakTests.swift */; };
@@ -253,6 +254,8 @@
 		9251ED1829A20040006C1D1C /* SettingInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251ED1329A20040006C1D1C /* SettingInteractor.swift */; };
 		9251ED1929A20040006C1D1C /* SettingWireframe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251ED1429A20040006C1D1C /* SettingWireframe.swift */; };
 		A7C1E20171204E7F8C030B01 /* ContentTermsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C1E20271204E7F8C030B01 /* ContentTermsViewController.swift */; };
+		B8F1C20171204E7F8C030B01 /* BlockedAuthorsPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F1C20271204E7F8C030B01 /* BlockedAuthorsPresenter.swift */; };
+		B8F1C20371204E7F8C030B01 /* BlockedAuthorsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F1C20471204E7F8C030B01 /* BlockedAuthorsViewController.swift */; };
 		9251ED1D29A20341006C1D1C /* AccountCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251ED1B29A20341006C1D1C /* AccountCell.swift */; };
 		9251ED2129A2074D006C1D1C /* SettingsRowCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251ED1F29A2074D006C1D1C /* SettingsRowCell.swift */; };
 		9251ED3629A212E9006C1D1C /* CardPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9251ED3129A212E9006C1D1C /* CardPresenter.swift */; };
@@ -700,6 +703,7 @@
 		167BEA257D1D3BC5F9A3C10E /* DeckSharingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckSharingTests.swift; sourceTree = "<group>"; };
 		C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsTests.swift; sourceTree = "<group>"; };
 		843C1BC16BA460BE67B6F458 /* DataExportPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataExportPresenterTests.swift; sourceTree = "<group>"; };
+		B8F1C20671204E7F8C030B01 /* UGCFollowupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UGCFollowupTests.swift; sourceTree = "<group>"; };
 		95BA1A74BC9B10016D164608 /* DailyRadarFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyRadarFixtures.swift; sourceTree = "<group>"; };
 		7D2435C62FE776A54F1A4D64 /* DailyRadarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyRadarTests.swift; sourceTree = "<group>"; };
 		5CB524F7D056DBFFDDDA4E35 /* AccountStreakTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountStreakTests.swift; sourceTree = "<group>"; };
@@ -782,6 +786,8 @@
 		9251ED1329A20040006C1D1C /* SettingInteractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingInteractor.swift; sourceTree = "<group>"; };
 		9251ED1429A20040006C1D1C /* SettingWireframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingWireframe.swift; sourceTree = "<group>"; };
 		A7C1E20271204E7F8C030B01 /* ContentTermsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentTermsViewController.swift; sourceTree = "<group>"; };
+		B8F1C20271204E7F8C030B01 /* BlockedAuthorsPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedAuthorsPresenter.swift; sourceTree = "<group>"; };
+		B8F1C20471204E7F8C030B01 /* BlockedAuthorsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedAuthorsViewController.swift; sourceTree = "<group>"; };
 		9251ED1B29A20341006C1D1C /* AccountCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountCell.swift; sourceTree = "<group>"; };
 		9251ED1F29A2074D006C1D1C /* SettingsRowCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRowCell.swift; sourceTree = "<group>"; };
 		9251ED3129A212E9006C1D1C /* CardPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardPresenter.swift; sourceTree = "<group>"; };
@@ -1381,6 +1387,7 @@
 				C2FDC5A41462B3833297FC57 /* AnalyticsTests.swift */,
 				CDAD00000000000000000002 /* AdsServiceTests.swift */,
 				843C1BC16BA460BE67B6F458 /* DataExportPresenterTests.swift */,
+				B8F1C20671204E7F8C030B01 /* UGCFollowupTests.swift */,
 				95BA1A74BC9B10016D164608 /* DailyRadarFixtures.swift */,
 				7D2435C62FE776A54F1A4D64 /* DailyRadarTests.swift */,
 				5CB524F7D056DBFFDDDA4E35 /* AccountStreakTests.swift */,
@@ -1743,6 +1750,8 @@
 				9251ED1229A20040006C1D1C /* SettingViewController.swift */,
 				9251ED1429A20040006C1D1C /* SettingWireframe.swift */,
 				A7C1E20271204E7F8C030B01 /* ContentTermsViewController.swift */,
+				B8F1C20271204E7F8C030B01 /* BlockedAuthorsPresenter.swift */,
+				B8F1C20471204E7F8C030B01 /* BlockedAuthorsViewController.swift */,
 			);
 			path = Setting;
 			sourceTree = "<group>";
@@ -2432,6 +2441,8 @@
 				A84E39FF67691D3D40C30CDD /* DataExportPresenter.swift in Sources */,
 				9251ED1929A20040006C1D1C /* SettingWireframe.swift in Sources */,
 				A7C1E20171204E7F8C030B01 /* ContentTermsViewController.swift in Sources */,
+				B8F1C20171204E7F8C030B01 /* BlockedAuthorsPresenter.swift in Sources */,
+				B8F1C20371204E7F8C030B01 /* BlockedAuthorsViewController.swift in Sources */,
 				929C4DBD29A733A2007651E9 /* CardEntity.swift in Sources */,
 				9251ED1829A20040006C1D1C /* SettingInteractor.swift in Sources */,
 				9251ED1729A20040006C1D1C /* SettingViewController.swift in Sources */,
@@ -2736,6 +2747,7 @@
 				85673383A5F90CACD5A52176 /* AnalyticsTests.swift in Sources */,
 				CDAD00000000000000000001 /* AdsServiceTests.swift in Sources */,
 				09D239C734C09D847B9A8A9C /* DataExportPresenterTests.swift in Sources */,
+				B8F1C20571204E7F8C030B01 /* UGCFollowupTests.swift in Sources */,
 				DCFA46725C2163496587BD8F /* DailyRadarFixtures.swift in Sources */,
 				E86F8065E7F5789CD3184238 /* DailyRadarTests.swift in Sources */,
 				B28C7DD8C9084B492F35B5CE /* AccountStreakTests.swift in Sources */,

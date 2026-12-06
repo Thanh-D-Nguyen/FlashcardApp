@@ -439,7 +439,18 @@ extension SettingPresenter {
                   self.interactor.getCurrentUser() != nil else { return }
             self.isDeletingAccount = true
             self.refreshRequest?.dispose()
-            self.interactor.deleteAccountSession()
+            let requiresAppleReauth = self.interactor.requiresAppleReauthenticationForDeletion
+            let deleteWork: Single<Void>
+            if requiresAppleReauth {
+                deleteWork = self.wireframe.requestAppleReauthentication()
+                    .flatMap { [weak self] proof -> Single<Void> in
+                        guard let self else { return .error(NativeAuthError.staleSession) }
+                        return self.interactor.deleteAccountSession(appleReauthProof: proof)
+                    }
+            } else {
+                deleteWork = self.interactor.deleteAccountSession()
+            }
+            deleteWork
                 .observe(on: MainScheduler.instance)
                 .subscribe(onSuccess: { [weak self] in
                     guard let self else { return }
@@ -448,13 +459,26 @@ extension SettingPresenter {
                     }
                     self.isDeletingAccount = false
                     self.reloadSections()
+                    let message: String
+                    if requiresAppleReauth {
+                        message = NSLocalizedString("Your online account has been deleted and your Sign in with Apple access has been revoked.", comment: "Confirmation after account deletion with Apple token revocation")
+                    } else {
+                        message = NSLocalizedString("Your online account has been deleted. If you used Sign in with Apple, open iPhone Settings > your name > Sign in with Apple, select this app, and stop using Sign in with Apple to revoke access.", comment: "Manual Apple credential revocation after account deletion")
+                    }
                     self.wireframe.showAccountDeletedNotice(
-                        message: NSLocalizedString("Your online account has been deleted. If you used Sign in with Apple, open iPhone Settings > your name > Sign in with Apple, select this app, and stop using Sign in with Apple to revoke access.", comment: "Manual Apple credential revocation after account deletion"),
+                        message: message,
                         onDismiss: { [weak self] in self?.wireframe.navigateToWelcome() })
                 }, onFailure: { [weak self] error in
-                    self?.isDeletingAccount = false
-                    self?.reloadSections()
-                    self?.wireframe.showError(message: error.localizedDescription)
+                    guard let self else { return }
+                    self.isDeletingAccount = false
+                    self.reloadSections()
+                    if let appleError = error as? AppleSignInError, appleError == .cancelled {
+                        self.wireframe.showDeletionCancelledNotice(
+                            message: NSLocalizedString("Sign in with Apple confirmation was cancelled, so your account was not deleted. Confirm with Apple to delete your account and revoke Apple access.", comment: "Shown when user cancels Apple re-authentication during account deletion")
+                        )
+                    } else {
+                        self.wireframe.showError(message: error.localizedDescription)
+                    }
                 })
                 .disposed(by: self.disposeBag)
         }
@@ -480,6 +504,8 @@ extension SettingPresenter {
             sync.syncNow()
         case "data_export":
             wireframe.showDataExport()
+        case "blocked_authors":
+            wireframe.showBlockedAuthors()
         default:
             break
         }
@@ -711,6 +737,11 @@ private extension SettingPresenter {
                         id: "data_export",
                         title: NSLocalizedString("Get a copy of your data", comment: "Settings row: request/download a data export"),
                         iconName: "square.and.arrow.down"
+                    )),
+                    .navigation(NavigationConfig(
+                        id: "blocked_authors",
+                        title: NSLocalizedString("Blocked authors", comment: "Settings row: manage blocked deck authors"),
+                        iconName: "person.crop.circle.badge.xmark"
                     ))
                 ]
             ), at: 3)

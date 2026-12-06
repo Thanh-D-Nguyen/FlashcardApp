@@ -6,12 +6,19 @@ protocol RemoteDeckWireframeInterface: AnyObject {
     /// Asks before hiding the learner's own deck on the server.
     func confirmArchive(deckName: String, onConfirm: @escaping () -> Void)
     func chooseReportReason(onSelect: @escaping (String) -> Void)
+    func chooseCardReportReason(onSelect: @escaping (String) -> Void)
     func confirmBlockAuthor(onConfirm: @escaping () -> Void)
     func leave()
     func requestSharingTerms(onAccept: @escaping () -> Void)
     /// The system share sheet with the deck's link.
     func shareLink(_ url: URL)
     func confirmStopSharing(onConfirm: @escaping () -> Void)
+}
+
+extension RemoteDeckWireframeInterface {
+    func chooseCardReportReason(onSelect: @escaping (String) -> Void) {
+        chooseReportReason(onSelect: onSelect)
+    }
 }
 
 final class RemoteDeckWireframe: BaseWireframe<RemoteDeckViewController> {
@@ -46,18 +53,36 @@ extension RemoteDeckWireframe: RemoteDeckWireframeInterface {
     }
 
     func chooseReportReason(onSelect: @escaping (String) -> Void) {
-        let alert = UIAlertController(title: NSLocalizedString("Report this deck", comment: ""),
-                                      message: NSLocalizedString("Why are you reporting this deck?", comment: ""), preferredStyle: .alert)
-        for (reason, title) in [
+        Self.presentReportReasonPicker(
+            on: viewController,
+            title: NSLocalizedString("Report this deck", comment: ""),
+            message: NSLocalizedString("Why are you reporting this deck?", comment: ""),
+            onSelect: onSelect
+        )
+    }
+
+    func chooseCardReportReason(onSelect: @escaping (String) -> Void) {
+        Self.presentReportReasonPicker(
+            on: viewController,
+            title: NSLocalizedString("Report this card", comment: "Alert title when reporting an individual card"),
+            message: NSLocalizedString("Why are you reporting this card?", comment: "Alert message when reporting an individual card"),
+            onSelect: onSelect
+        )
+    }
+
+    static func presentReportReasonPicker(on presenter: UIViewController, title: String, message: String,
+                                          onSelect: @escaping (String) -> Void) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        for (reason, label) in [
             ("spam", NSLocalizedString("Spam or advertising", comment: "")),
             ("abuse", NSLocalizedString("Harassment or hateful content", comment: "")),
             ("sexual", NSLocalizedString("Sexual or inappropriate content", comment: "")),
             ("other", NSLocalizedString("Incorrect content or another concern", comment: ""))
         ] {
-            alert.addAction(UIAlertAction(title: title, style: .default) { _ in onSelect(reason) })
+            alert.addAction(UIAlertAction(title: label, style: .default) { _ in onSelect(reason) })
         }
         alert.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
-        viewController.present(alert, animated: true)
+        presenter.present(alert, animated: true)
     }
 
     func confirmBlockAuthor(onConfirm: @escaping () -> Void) {
@@ -114,5 +139,30 @@ extension SharedDeckWireframe: SharedDeckWireframeInterface {
         if stack.last === viewController { stack.removeLast() }
         stack.append(deck.viewController)
         navigationController.setViewControllers(stack, animated: true)
+    }
+
+    func chooseReportReason(onSelect: @escaping (String) -> Void) {
+        RemoteDeckWireframe.presentReportReasonPicker(
+            on: viewController,
+            title: NSLocalizedString("Report this deck", comment: ""),
+            message: NSLocalizedString("Why are you reporting this deck?", comment: ""),
+            onSelect: onSelect
+        )
+    }
+
+    func chooseCardReportReason(onSelect: @escaping (String) -> Void) {
+        RemoteDeckWireframe.presentReportReasonPicker(
+            on: viewController,
+            title: NSLocalizedString("Report this card", comment: "Alert title when reporting an individual card"),
+            message: NSLocalizedString("Why are you reporting this card?", comment: "Alert message when reporting an individual card"),
+            onSelect: onSelect
+        )
+    }
+
+    func confirmBlockAuthor(onConfirm: @escaping () -> Void) {
+        showAlert(with: NSLocalizedString("Block this author?", comment: ""),
+                  message: NSLocalizedString("Public and shared decks from this author will be hidden from your account. You can manage blocked authors in Settings.", comment: "Block author confirmation from shared deck preview"),
+                  actions: [UIAlertAction(title: NSLocalizedString("Block author", comment: ""), style: .destructive) { _ in onConfirm() },
+                            UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel)])
     }
 }

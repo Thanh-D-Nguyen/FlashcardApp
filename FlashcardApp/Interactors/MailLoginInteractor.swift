@@ -41,7 +41,9 @@ final class MailLoginInteractor: MailLoginInteractorInterface {
     }
     func loginWithApple(presenting viewController: UIViewController) -> Single<SocialUserEntity> {
         appleTokens.idToken(presenting: viewController)
-            .flatMap { [session] proof in session.loginWithApple(idToken: proof.idToken, nonce: proof.nonce) }
+            .flatMap { [session] proof in
+                session.loginWithApple(idToken: proof.idToken, nonce: proof.nonce, authorizationCode: proof.authorizationCode)
+            }
     }
 
 }

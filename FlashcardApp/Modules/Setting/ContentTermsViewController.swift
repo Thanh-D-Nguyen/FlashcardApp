@@ -50,12 +50,19 @@ final class ContentTermsViewController: UIViewController {
         label.numberOfLines = 0
         label.text = NSLocalizedString("Kiokoto has zero tolerance for objectionable content or abusive behavior. Share only study material you have permission to distribute. Do not share harassment, hateful or sexually explicit content, spam, threats, or someone else’s private information.\n\nKiokoto may remove content that violates these terms and suspend or terminate access for the people responsible. You can report a public deck from its menu or reach us through Contact in Settings.", comment: "Bundled terms for shared decks")
         label.accessibilityIdentifier = "content_terms_text"
-        guard let onServiceTerms else { return [label] }
+        let screeningNote = UILabel()
+        screeningNote.font = .preferredFont(forTextStyle: .footnote)
+        screeningNote.adjustsFontForContentSizeCategory = true
+        screeningNote.textColor = .secondaryLabel
+        screeningNote.numberOfLines = 0
+        screeningNote.text = NSLocalizedString("Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared. You can report decks or individual cards, and manage blocked authors in Settings.", comment: "Policy details matching backend publication screening and moderation")
+        screeningNote.accessibilityIdentifier = "content_terms_screening_note"
+        guard let onServiceTerms else { return [label, screeningNote] }
         let serviceTerms = UIButton(type: .system)
         serviceTerms.setTitle(NSLocalizedString("Terms of Service", comment: ""), for: .normal)
         serviceTerms.addAction(UIAction { _ in onServiceTerms() }, for: .touchUpInside)
         serviceTerms.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        return [label, serviceTerms]
+        return [label, screeningNote, serviceTerms]
     }
 
     private func consentViews() -> [UIView] {
@@ -93,11 +100,19 @@ final class ContentTermsViewController: UIViewController {
             self.dismiss(animated: true, completion: self.onAccept)
         }, for: .touchUpInside)
 
+        let screeningSummary = UILabel()
+        screeningSummary.font = .preferredFont(forTextStyle: .footnote)
+        screeningSummary.adjustsFontForContentSizeCategory = true
+        screeningSummary.textColor = .secondaryLabel
+        screeningSummary.numberOfLines = 0
+        screeningSummary.text = NSLocalizedString("Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared.", comment: "Consent sheet note explaining backend screening before sharing")
+        screeningSummary.accessibilityIdentifier = "content_terms_screening_summary"
+
         updateConsent()
         NSLayoutConstraint.activate([termsLink, acceptButton, shareButton].map {
             $0.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
         })
-        return [termsLink, acceptButton, shareButton]
+        return [termsLink, screeningSummary, acceptButton, shareButton]
     }
 
     private func updateConsent() {
