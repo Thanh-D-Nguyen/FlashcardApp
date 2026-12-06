@@ -399,8 +399,12 @@ final class TodayDateHeaderView: UIView {
         }
     }
 
+    private var lastIsAX: Bool?
+
     private func applyLayout() {
         let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        guard lastIsAX != isAX else { return }
+        lastIsAX = isAX
         row.arrangedSubviews.forEach { row.removeArrangedSubview($0); $0.removeFromSuperview() }
         compactHeader.arrangedSubviews.forEach { compactHeader.removeArrangedSubview($0); $0.removeFromSuperview() }
         if isAX {
@@ -543,7 +547,11 @@ final class TodayLifeHubView: UIView, UIScrollViewDelegate {
         for view in views.values where view.widthConstraint?.constant != cardWidth { view.widthConstraint?.constant = cardWidth }
     }
 
+    private var lastSection: TodayHubSection?
+
     func configure(_ section: TodayHubSection) {
+        guard lastSection != section else { return }
+        lastSection = section
         var config = cityButton.configuration
         config?.title = section.cityName
         config?.baseForegroundColor = Design.Color.accent

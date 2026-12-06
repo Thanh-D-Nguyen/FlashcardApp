@@ -38,6 +38,8 @@ final class TodayRadarLoader: TodayRadarLoading {
         self.language = language
     }
 
+    private var cachedSnapshot: (savedAt: Date, cards: [BJTRadarCardDTO])?
+
     deinit { request.dispose() }
 
     private func set(_ value: DailyRadarItem?) {
@@ -46,34 +48,58 @@ final class TodayRadarLoader: TodayRadarLoading {
         onChange?()
     }
 
-    private func show(_ data: Data) {
-        guard let cards = try? BJTDailyRadarAPI.decode(data) else { return set(nil) }
-        set(DailyRadarPicker.pick(cards, on: now(), calendar: calendar(), language: language()))
+    private func show(_ cards: [BJTRadarCardDTO], on date: Date) {
+        set(DailyRadarPicker.pick(cards, on: date, calendar: calendar(), language: language()))
     }
 
     func refresh() {
         let date = now()
+        if let snapshot = cachedSnapshot {
+            let age = date.timeIntervalSince(snapshot.savedAt)
+            if age >= 0, age < Self.maxAge {
+                show(snapshot.cards, on: date)
+                return
+            }
+        }
         let cached = cache.load()
         let age = cached.map { date.timeIntervalSince($0.savedAt) }
-        if let cached, let age, age >= 0, age < Self.maxStaleAge { show(cached.data) }
+        if let cached, let age, age >= 0, age < Self.maxStaleAge {
+            if let cards = try? BJTDailyRadarAPI.decode(cached.data) {
+                cachedSnapshot = (cached.savedAt, cards)
+                show(cards, on: date)
+            } else {
+                cachedSnapshot = nil
+                set(nil)
+            }
+        }
         if let age, age >= 0, age < Self.maxAge { return }
         guard !isAsking else { return }
         isAsking = true
+        let cache = self.cache
+        let nowProvider = self.now
         request.disposable = api.cards(limit: Self.limit)
-            .observe(on: MainScheduler.instance)
-            .subscribe(onSuccess: { [weak self] answer in
-                guard let self else { return }
-                self.isAsking = false
-                do { try self.cache.save(answer.data, at: self.now()) } catch {
+            .map { answer -> ([BJTRadarCardDTO], Date) in
+                let savedAt = nowProvider()
+                do { try cache.save(answer.data, at: savedAt) } catch {
                     logger.error("Saving the Daily Radar copy failed: \(error.localizedDescription)")
                 }
-                self.show(answer.data)
+                return (answer.cards, savedAt)
+            }
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] cards, savedAt in
+                guard let self else { return }
+                self.isAsking = false
+                self.cachedSnapshot = (savedAt, cards)
+                self.show(cards, on: self.now())
             }, onFailure: { [weak self] error in
                 guard let self else { return }
                 self.isAsking = false
                 logger.error("Reading the Daily Radar failed: \(error.localizedDescription)")
                 // A recent copy stays on screen; without one there is nothing to show.
-                if cached == nil || (age ?? .infinity) >= Self.maxStaleAge { self.set(nil) }
+                if cached == nil || (age ?? .infinity) >= Self.maxStaleAge {
+                    self.cachedSnapshot = nil
+                    self.set(nil)
+                }
             })
     }
 }

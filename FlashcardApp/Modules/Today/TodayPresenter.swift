@@ -255,12 +255,12 @@ final class TodayPresenter {
         let cal = calendar()
         cachedLessonSlot = lessons?.slot(ownerKey: owner)
         cachedLessonCompletedToday = lessons?.completedToday(ownerKey: owner, now: date, calendar: cal) ?? false
-        cachedStudiedDays = interactor.studiedDaysInCurrentWeek(ownerKey: owner, now: date)
-        cachedDeckChoices = interactor.deckChoices()
-        cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
         do {
-            let latest = try interactor.plan(ownerKey: owner, now: date)
-            let plan = reviewProgress.preservingCompletion(in: latest, ownerKey: owner, now: date, calendar: cal)
+            let snapshot = try interactor.reloadSnapshot(ownerKey: owner, now: date)
+            cachedStudiedDays = snapshot.studiedDaysInCurrentWeek
+            cachedDeckChoices = snapshot.deckChoices
+            cachedWeakSkill = snapshot.weakSkill
+            let plan = reviewProgress.preservingCompletion(in: snapshot.plan, ownerKey: owner, now: date, calendar: cal)
             self.plan = plan
             publish(Self.makeState(plan))
             life?.refresh()
@@ -268,6 +268,9 @@ final class TodayPresenter {
             radar?.refresh()
         } catch {
             logger.error("Reading today's plan failed: \(error.localizedDescription)")
+            cachedStudiedDays = interactor.studiedDaysInCurrentWeek(ownerKey: owner, now: date)
+            cachedDeckChoices = interactor.deckChoices()
+            cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
             reviewProgress = DayJourneyReviewProgress()
             plan = nil
             publish(TodayViewState(phase: .failed, subtitle: "", hero: nil, rows: nil, progress: nil,
@@ -329,6 +332,7 @@ final class TodayPresenter {
         } else {
             state.dayJourney = nil
         }
+        guard self.state != state else { return }
         self.state = state
         view?.render(state)
     }
