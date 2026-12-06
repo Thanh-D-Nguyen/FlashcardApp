@@ -193,22 +193,34 @@ final class DailyStudyReminder {
         case pendingRequestNotRemoved
     }
 
+    private struct DeliveryTombstone: Codable, Equatable {
+        var latestDate: Date
+        var latestTimeZones: Set<String>
+        var latestIdentifiers: Set<String>
+        var deliveredCount: Int
+    }
+
     private struct History: Codable, Equatable {
+        private static let retentionWindow: TimeInterval = 30 * 86_400
+
         var scheduled: [String: DateComponents] = [:]
         var scheduledTimeZones: [String: String] = [:]
         var reminded: [String: Date] = [:]
-        var remindedTimeZones: [String: String] = [:]
+        var remindedTimeZones: [String: Set<String>] = [:]
+        var tombstone: DeliveryTombstone?
         var legacyChecked: Bool = false
 
         init(scheduled: [String: DateComponents] = [:],
              scheduledTimeZones: [String: String] = [:],
              reminded: [String: Date] = [:],
-             remindedTimeZones: [String: String] = [:],
+             remindedTimeZones: [String: Set<String>] = [:],
+             tombstone: DeliveryTombstone? = nil,
              legacyChecked: Bool = false) {
             self.scheduled = scheduled
             self.scheduledTimeZones = scheduledTimeZones
             self.reminded = reminded
             self.remindedTimeZones = remindedTimeZones
+            self.tombstone = tombstone
             self.legacyChecked = legacyChecked
         }
 
@@ -217,18 +229,86 @@ final class DailyStudyReminder {
             scheduled = try container.decodeIfPresent([String: DateComponents].self, forKey: .scheduled) ?? [:]
             scheduledTimeZones = try container.decodeIfPresent([String: String].self, forKey: .scheduledTimeZones) ?? [:]
             reminded = try container.decodeIfPresent([String: Date].self, forKey: .reminded) ?? [:]
-            remindedTimeZones = try container.decodeIfPresent([String: String].self, forKey: .remindedTimeZones) ?? [:]
+            if container.contains(.remindedTimeZones) {
+                if let multi = try? container.decode([String: Set<String>].self, forKey: .remindedTimeZones) {
+                    remindedTimeZones = multi
+                } else if let legacySingle = try? container.decode([String: String].self, forKey: .remindedTimeZones) {
+                    remindedTimeZones = legacySingle.mapValues { [$0] }
+                } else {
+                    remindedTimeZones = [:]
+                }
+            } else {
+                remindedTimeZones = [:]
+            }
+            tombstone = try container.decodeIfPresent(DeliveryTombstone.self, forKey: .tombstone)
+            if tombstone == nil, !reminded.isEmpty {
+                for (id, date) in reminded.sorted(by: { $0.value < $1.value }) {
+                    updateTombstone(id: id, at: date, timeZoneIDs: remindedTimeZones[id] ?? [], countAsNew: true)
+                }
+            }
             // Older stored history blobs only existed on builds that already ran the dated scheduler.
             legacyChecked = try container.decodeIfPresent(Bool.self, forKey: .legacyChecked) ?? true
         }
 
-        mutating func markReminded(_ id: String, at date: Date, timeZoneID: String, overwrite: Bool = false) {
-            if overwrite || reminded[id] == nil {
+        private func sharesCalendarDay(_ lhs: Date, _ rhs: Date, in timeZoneIDs: Set<String>) -> Bool {
+            if lhs == rhs { return true }
+            var cal = Calendar(identifier: .gregorian)
+            for tzID in timeZoneIDs {
+                guard let tz = TimeZone(identifier: tzID) else { continue }
+                cal.timeZone = tz
+                if cal.isDate(lhs, inSameDayAs: rhs) { return true }
+            }
+            return false
+        }
+
+        private mutating func updateTombstone(id: String, at date: Date, timeZoneIDs: Set<String>, countAsNew: Bool) {
+            guard var current = tombstone else {
+                tombstone = DeliveryTombstone(
+                    latestDate: date,
+                    latestTimeZones: timeZoneIDs,
+                    latestIdentifiers: [id],
+                    deliveredCount: countAsNew ? 1 : 0
+                )
+                return
+            }
+            let combinedTZs = current.latestTimeZones.union(timeZoneIDs)
+            if date > current.latestDate {
+                if sharesCalendarDay(current.latestDate, date, in: combinedTZs) {
+                    current.latestTimeZones = combinedTZs
+                    current.latestIdentifiers.insert(id)
+                } else {
+                    current.latestTimeZones = timeZoneIDs
+                    current.latestIdentifiers = [id]
+                }
+                current.latestDate = date
+                if countAsNew {
+                    current.deliveredCount += 1
+                }
+            } else if sharesCalendarDay(current.latestDate, date, in: combinedTZs) {
+                current.latestTimeZones = combinedTZs
+                current.latestIdentifiers.insert(id)
+            }
+            tombstone = current
+        }
+
+        mutating func markReminded(_ id: String, at date: Date, timeZoneID: String) {
+            markReminded(id, at: date, timeZoneIDs: [timeZoneID])
+        }
+
+        mutating func markReminded(_ id: String, at date: Date, timeZoneIDs: Set<String>) {
+            if let existing = reminded[id] {
+                if date > existing {
+                    reminded[id] = date
+                }
+            } else {
                 reminded[id] = date
             }
-            if overwrite || remindedTimeZones[id] == nil {
-                remindedTimeZones[id] = timeZoneID
+            var merged = remindedTimeZones[id] ?? []
+            merged.formUnion(timeZoneIDs)
+            if !merged.isEmpty {
+                remindedTimeZones[id] = merged
             }
+            updateTombstone(id: id, at: reminded[id] ?? date, timeZoneIDs: merged, countAsNew: true)
         }
 
         private func scheduledFireDate(for id: String, components: DateComponents, calendar: Calendar) -> (Date, String)? {
@@ -245,6 +325,7 @@ final class DailyStudyReminder {
             // once absent from the system pending list, also against the time zone in which
             // they were last known to be scheduled.
             let currentTZID = calendar.timeZone.identifier
+            var resolvedDeliveries: [(scheduledID: String, dayID: String, fireDate: Date, timeZoneIDs: Set<String>)] = []
             for (id, components) in scheduled {
                 let isPending = pendingIDs?.contains(id) ?? true
                 let currentFire = calendar.date(from: components)
@@ -259,47 +340,74 @@ final class DailyStudyReminder {
                         delivered = originalFire
                     }
                 }
+                var tzs: Set<String> = [currentTZID]
+                if let scheduledTZ = scheduledTimeZones[id] {
+                    tzs.insert(scheduledTZ)
+                }
                 if let delivered {
+                    tzs.insert(delivered.1)
                     let dayID = id == DailyStudyReminder.identifier
                         ? DailyStudyReminder.dayIdentifier(for: delivered.0, calendar: calendar) : id
-                    markReminded(dayID, at: delivered.0, timeZoneID: delivered.1)
-                    scheduled.removeValue(forKey: id)
-                    scheduledTimeZones.removeValue(forKey: id)
+                    resolvedDeliveries.append((id, dayID, delivered.0, tzs))
                 } else if !isPending, id != DailyStudyReminder.identifier {
                     // Any tracked one-shot request that disappeared from the system pending list
                     // was already delivered by iOS, even if the local clock or time zone moved
                     // back before its original wall-clock time (including across midnight).
                     let resolved = originalFire ?? currentFire.map { ($0, currentTZID) } ?? (date, currentTZID)
-                    markReminded(id, at: resolved.0, timeZoneID: resolved.1)
-                    scheduled.removeValue(forKey: id)
-                    scheduledTimeZones.removeValue(forKey: id)
+                    tzs.insert(resolved.1)
+                    resolvedDeliveries.append((id, id, resolved.0, tzs))
                 }
+            }
+            resolvedDeliveries.sort { $0.fireDate < $1.fireDate }
+            for item in resolvedDeliveries {
+                markReminded(item.dayID, at: item.fireDate, timeZoneIDs: item.timeZoneIDs)
+                scheduled.removeValue(forKey: item.scheduledID)
+                scheduledTimeZones.removeValue(forKey: item.scheduledID)
             }
             prune(around: date)
         }
 
         mutating func prune(around date: Date) {
-            let earliest = date.addingTimeInterval(-30 * 86_400)
-            let latest = date.addingTimeInterval(30 * 86_400)
-            reminded = reminded.filter { $0.value >= earliest && $0.value <= latest }
+            // Absorb all reminded records into the permanent tombstone before pruning.
+            // Prune strictly by absolute age in the past; never delete future records
+            // (which protect against clock rollbacks).
+            for (id, remindedDate) in reminded.sorted(by: { $0.value < $1.value }) {
+                updateTombstone(id: id, at: remindedDate, timeZoneIDs: remindedTimeZones[id] ?? [], countAsNew: false)
+            }
+            let earliest = date.addingTimeInterval(-Self.retentionWindow)
+            reminded = reminded.filter { $0.value >= earliest }
             remindedTimeZones = remindedTimeZones.filter { reminded[$0.key] != nil }
+        }
+
+        private func isSameDay(_ lhs: Date, as rhs: Date, calendar: Calendar, timeZoneIDs: Set<String>) -> Bool {
+            if calendar.isDate(lhs, inSameDayAs: rhs) { return true }
+            for tzID in timeZoneIDs where tzID != calendar.timeZone.identifier {
+                if let tz = TimeZone(identifier: tzID) {
+                    var deliveryCalendar = calendar
+                    deliveryCalendar.timeZone = tz
+                    if deliveryCalendar.isDate(lhs, inSameDayAs: rhs) { return true }
+                }
+            }
+            return false
         }
 
         func isBlocked(identifier: String, fireDate: Date, calendar: Calendar) -> Bool {
             if reminded[identifier] != nil { return true }
+            if let tombstone {
+                // Permanent compact tombstone survives pruning: if the clock moves backwards
+                // across or lands on the same local day / identifier as the last delivered reminder, suppress.
+                if tombstone.latestIdentifiers.contains(identifier) { return true }
+                if fireDate <= tombstone.latestDate { return true }
+                if isSameDay(tombstone.latestDate, as: fireDate, calendar: calendar, timeZoneIDs: tombstone.latestTimeZones) {
+                    return true
+                }
+            }
             for (remindedID, remindedDate) in reminded {
                 // Clock rollback: never schedule at or before an already-recorded delivery.
                 if fireDate <= remindedDate { return true }
-                // Current time zone: never schedule a second reminder on the same local calendar day.
-                if calendar.isDate(remindedDate, inSameDayAs: fireDate) { return true }
-                // Delivery time zone: never schedule a second reminder on the same local day in
-                // the time zone where the recorded reminder was delivered.
-                if let tzID = remindedTimeZones[remindedID],
-                   tzID != calendar.timeZone.identifier,
-                   let tz = TimeZone(identifier: tzID) {
-                    var deliveryCalendar = calendar
-                    deliveryCalendar.timeZone = tz
-                    if deliveryCalendar.isDate(remindedDate, inSameDayAs: fireDate) { return true }
+                // Current and delivery time zones: never schedule a second reminder on the same local calendar day.
+                if isSameDay(remindedDate, as: fireDate, calendar: calendar, timeZoneIDs: remindedTimeZones[remindedID] ?? []) {
+                    return true
                 }
             }
             return false
@@ -430,16 +538,26 @@ final class DailyStudyReminder {
 
     @MainActor
     private func record(_ deliveries: [StudyReminderDelivery], calendar: Calendar) {
+        guard !deliveries.isEmpty else { return }
         _ = editHistory { history in
             let currentTZID = calendar.timeZone.identifier
-            for delivery in deliveries {
+            for delivery in deliveries.sorted(by: { $0.date < $1.date }) {
                 let dayID = Self.dayIdentifier(for: delivery.date, calendar: calendar)
-                history.markReminded(dayID, at: delivery.date, timeZoneID: currentTZID, overwrite: true)
+                var timeZoneIDs: Set<String> = [currentTZID]
+                if let existingDayTZs = history.remindedTimeZones[dayID] {
+                    timeZoneIDs.formUnion(existingDayTZs)
+                }
+                if let existingDeliveryTZs = history.remindedTimeZones[delivery.identifier] {
+                    timeZoneIDs.formUnion(existingDeliveryTZs)
+                }
+                if let scheduledTZ = history.scheduledTimeZones[delivery.identifier] {
+                    timeZoneIDs.insert(scheduledTZ)
+                }
+                history.markReminded(dayID, at: delivery.date, timeZoneIDs: timeZoneIDs)
                 if delivery.identifier != Self.identifier {
-                    let preservedTZ = history.remindedTimeZones[delivery.identifier]
-                        ?? history.scheduledTimeZones[delivery.identifier]
-                        ?? currentTZID
-                    history.markReminded(delivery.identifier, at: delivery.date, timeZoneID: preservedTZ, overwrite: true)
+                    if delivery.identifier != dayID {
+                        history.markReminded(delivery.identifier, at: delivery.date, timeZoneIDs: timeZoneIDs)
+                    }
                     history.scheduled.removeValue(forKey: delivery.identifier)
                     history.scheduledTimeZones.removeValue(forKey: delivery.identifier)
                 }
@@ -495,13 +613,16 @@ final class DailyStudyReminder {
                 history.legacyChecked = true
             }
             // Import pending requests created by an older build and keep tracked time zones
-            // aligned with the device's current time zone while a request is still pending.
+            // aligned with the device's current time zone while a request is still in the future.
             for request in existing where request.identifier != Self.identifier {
                 if history.scheduled[request.identifier] == nil && history.reminded[request.identifier] == nil {
                     history.scheduled[request.identifier] = Self.fireComponents(request)
                 }
-                if history.scheduled[request.identifier] != nil {
-                    history.scheduledTimeZones[request.identifier] = currentTZID
+                if let components = history.scheduled[request.identifier] {
+                    if history.scheduledTimeZones[request.identifier] == nil
+                        || (calendar.date(from: components).map { $0 > date } ?? false) {
+                        history.scheduledTimeZones[request.identifier] = currentTZID
+                    }
                 }
             }
             history.advance(to: date, calendar: calendar, pendingIDs: existingIDs)

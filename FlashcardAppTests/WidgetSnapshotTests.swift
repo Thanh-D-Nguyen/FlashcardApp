@@ -1606,6 +1606,472 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         )
         XCTAssertNil(center.pending[todayID], "Pre-round-9 stored history must block rolled-back local day")
     }
+
+    func test_round9SerializedSingleTimeZoneBlobMigratesAndSurvivesPrune() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        struct Round9History: Encodable {
+            let scheduled: [String: DateComponents]
+            let scheduledTimeZones: [String: String]
+            let reminded: [String: Date]
+            let remindedTimeZones: [String: String]
+            let legacyChecked: Bool
+        }
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let laFire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
+        let laDayID = DailyStudyReminder.identifier + ".2027-01-14"
+        let blob = try PropertyListEncoder().encode(
+            Round9History(
+                scheduled: [:],
+                scheduledTimeZones: [:],
+                reminded: [laDayID: laFire],
+                remindedTimeZones: [laDayID: "America/Los_Angeles"],
+                legacyChecked: true
+            )
+        )
+        defaults.set(blob, forKey: "com.flashcardapp.settings.reminderHistory")
+
+        // Jump +45 days while notifications are off so prune clears `reminded`, leaving only the bootstrapped tombstone.
+        var calendar = tokyo
+        var now = laFire.addingTimeInterval(45 * 86_400)
+        preferences.isNotificationEnabled = false
+        await restore(
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar }),
+            preferences: preferences
+        )
+
+        // Return to real time in Asia/Tokyo (23:30 JST on 2027-01-14 = 06:30 PST) and re-enable at 06:00.
+        now = laFire.addingTimeInterval(30 * 60)
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 6
+        await restore(
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar }),
+            preferences: preferences
+        )
+        XCTAssertNil(
+            center.pending[DailyStudyReminder.identifier + ".2027-01-15"],
+            "Migrated round-9 delivery timezone must survive pruning and block 06:00 JST (13:00 PST same LA day)"
+        )
+        XCTAssertNotNil(center.pending[DailyStudyReminder.identifier + ".2027-01-16"])
+    }
+
+    func test_unclearedBannerAcrossEastwardTimeZoneShiftNeverOverwritesDeliveryTimeZone() async throws {
+        // Tests both foreground (willPresent recorded in LA, banner stays in Notification Center)
+        // and locked-screen (no willPresent, banner stays in Notification Center) flows with NO Settings change.
+        for deliveredInForeground in [true, false] {
+            let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+            var la = Calendar(identifier: .gregorian)
+            la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+            var calendar = la
+            preferences.reminderHour = 6
+
+            let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
+            let day14ID = DailyStudyReminder.identifier + ".2027-01-14"
+            let day15ID = DailyStudyReminder.identifier + ".2027-01-15"
+            let day16ID = DailyStudyReminder.identifier + ".2027-01-16"
+            var now = laDay14Fire.addingTimeInterval(-2 * 3600)
+
+            func makeReminder() -> DailyStudyReminder {
+                DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+            }
+
+            await restore(makeReminder(), preferences: preferences)
+            XCTAssertNotNil(center.pending[day14ID])
+            XCTAssertNotNil(center.pending[day15ID])
+
+            // 06:00 PST (14:00 UTC = 23:00 JST on 2027-01-14) delivers; banner remains in Notification Center.
+            center.pending.removeValue(forKey: day14ID)
+            center.deliveries = [StudyReminderDelivery(identifier: day14ID, date: laDay14Fire)]
+            if deliveredInForeground {
+                now = laDay14Fire
+                await MainActor.run {
+                    makeReminder().recordDelivery(identifier: day14ID, date: laDay14Fire)
+                }
+            }
+
+            // 30 minutes later (06:30 PST = 23:30 JST), device switches to Asia/Tokyo with NO Settings change.
+            now = laDay14Fire.addingTimeInterval(30 * 60)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+            await restore(makeReminder(), preferences: preferences)
+
+            // 2027-01-15 06:00 JST = 21:00 UTC = 2027-01-14 13:00 PST (same LA day) MUST be removed/blocked.
+            XCTAssertNil(
+                center.pending[day15ID],
+                "Uncleared banner (foreground=\(deliveredInForeground)) must not allow 06:00 JST (13:00 PST same LA day)"
+            )
+            XCTAssertNotNil(center.pending[day16ID], "Next day (2027-01-16 06:00 JST) must resume cleanly")
+        }
+    }
+
+    func test_tappedBannerAfterEastwardTimeZoneShiftAndReturnNeverDuplicates() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = la
+        preferences.reminderHour = 6
+
+        let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
+        let day14ID = DailyStudyReminder.identifier + ".2027-01-14"
+        let day15ID = DailyStudyReminder.identifier + ".2027-01-15"
+        var now = laDay14Fire.addingTimeInterval(-2 * 3600)
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        center.pending.removeValue(forKey: day14ID)
+
+        // 30 minutes later (06:30 PST = 23:30 JST), device shifts to Asia/Tokyo BEFORE user taps the banner.
+        now = laDay14Fire.addingTimeInterval(30 * 60)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        await MainActor.run {
+            makeReminder().recordDelivery(identifier: day14ID, date: laDay14Fire)
+        }
+        preferences.reminderHour = 0
+        await restore(makeReminder(), preferences: preferences)
+
+        // 2027-01-15 00:00 JST = 15:00 UTC = 2027-01-14 07:00 PST (only 60 min later, same LA day) MUST be blocked.
+        XCTAssertNil(
+            center.pending[day15ID],
+            "Banner tapped after switching LA -> Tokyo must preserve LA timezone and block 00:00 JST (07:00 PST)"
+        )
+
+        // Even if device returns to America/Los_Angeles at 06:45 PST and picks 07:00 PST, must never duplicate.
+        now = laDay14Fire.addingTimeInterval(45 * 60)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        preferences.reminderHour = 7
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[day14ID], "Returning to LA must still block 07:00 PST on 2027-01-14")
+        XCTAssertNotNil(center.pending[day15ID], "Next LA day (2027-01-15 07:00 PST) must resume cleanly")
+    }
+
+    func test_legacyUpgradeWithUnclearedBannerThenEastwardTimeZoneShiftNeverDuplicates() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = la
+
+        defaults.set(true, forKey: UserDefaultsPreferences.Keys.notification)
+        defaults.set(UNAuthorizationStatus.authorized.rawValue, forKey: UserDefaultsPreferences.Keys.notificationAuthStatus)
+        defaults.set(6, forKey: UserDefaultsPreferences.Keys.reminderHour)
+        let legacyID = DailyStudyReminder.identifier
+        center.pending[legacyID] = UNNotificationRequest(
+            identifier: legacyID,
+            content: UNMutableNotificationContent(),
+            trigger: UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: 6, minute: 0), repeats: true)
+        )
+        preferences.reminderHour = 6
+
+        // Legacy delivered at 06:00 PST (14:00 UTC) and banner remains in Notification Center.
+        let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
+        center.deliveries = [StudyReminderDelivery(identifier: legacyID, date: laDay14Fire)]
+        var now = laDay14Fire.addingTimeInterval(15 * 60) // 06:15 PST upgrade launch
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[legacyID])
+        XCTAssertNil(center.pending[legacyID + ".2027-01-14"])
+
+        // 06:30 PST (23:30 JST), device moves to Asia/Tokyo while legacy banner is still in Notification Center.
+        now = laDay14Fire.addingTimeInterval(30 * 60)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        await restore(makeReminder(), preferences: preferences)
+
+        XCTAssertNil(
+            center.pending[legacyID + ".2027-01-15"],
+            "Legacy uncleared banner must not overwrite LA delivery timezone and schedule 06:00 JST (13:00 PST same upgrade day)"
+        )
+        XCTAssertNotNil(center.pending[legacyID + ".2027-01-16"])
+    }
+
+    func test_multipleTimeZoneHopsSameDayPreserveAllVisitedTimeZones() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = la
+        preferences.reminderHour = 6
+
+        let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
+        let day14ID = DailyStudyReminder.identifier + ".2027-01-14"
+        var now = laDay14Fire.addingTimeInterval(-2 * 3600)
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        center.pending.removeValue(forKey: day14ID)
+        center.deliveries = [StudyReminderDelivery(identifier: day14ID, date: laDay14Fire)]
+        now = laDay14Fire
+        await MainActor.run {
+            makeReminder().recordDelivery(identifier: day14ID, date: laDay14Fire)
+        }
+
+        // Hop LA -> Tokyo -> London -> Auckland -> LA while banner stays uncleared, then clear and toggle.
+        let hops: [(tz: String, minutesAfter: Double, hour: Int)] = [
+            ("Asia/Tokyo", 20, 6),        // 23:20 JST on 2027-01-14; 06:00 JST next Tokyo day is still 2027-01-14 LA
+            ("Europe/London", 30, 15),    // 14:30 GMT on 2027-01-14
+            ("Pacific/Auckland", 40, 4),  // 03:40 NZDT on 2027-01-15 (still 06:40 PST 2027-01-14 LA)
+            ("Asia/Tokyo", 50, 0),        // 23:50 JST on 2027-01-14; 00:00 JST is 07:00 PST LA
+            ("America/Los_Angeles", 60, 8) // 07:00 PST on 2027-01-14
+        ]
+        var visitedCalendars: [Calendar] = [la]
+        for hop in hops {
+            now = laDay14Fire.addingTimeInterval(hop.minutesAfter * 60)
+            let tz = try XCTUnwrap(TimeZone(identifier: hop.tz))
+            calendar.timeZone = tz
+            var visited = Calendar(identifier: .gregorian)
+            visited.timeZone = tz
+            visitedCalendars.append(visited)
+            preferences.reminderHour = hop.hour
+            await restore(makeReminder(), preferences: preferences)
+
+            for request in center.pending.values {
+                let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+                let fire = try XCTUnwrap(calendar.date(from: trigger.dateComponents))
+                XCTAssertGreaterThan(fire, laDay14Fire)
+                for visitedCal in visitedCalendars {
+                    XCTAssertFalse(
+                        visitedCal.isDate(fire, inSameDayAs: laDay14Fire),
+                        "Hop to \(hop.tz) allowed duplicate on same local day in \(visitedCal.timeZone.identifier)"
+                    )
+                }
+            }
+        }
+
+        // Clear banner and toggle off/on in Tokyo -> LA timezone must STILL be remembered.
+        center.deliveries = []
+        now = laDay14Fire.addingTimeInterval(70 * 60) // 07:10 PST = 2027-01-15 00:10 JST
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
+        preferences.isNotificationEnabled = false
+        await restore(makeReminder(), preferences: preferences)
+        preferences.isNotificationEnabled = true
+        preferences.reminderHour = 6
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNil(center.pending[DailyStudyReminder.identifier + ".2027-01-15"])
+        XCTAssertNotNil(center.pending[DailyStudyReminder.identifier + ".2027-01-16"])
+    }
+
+    func test_forwardClockJumpPastPruneWindowThenReturnToRealTimeNeverDuplicates() async throws {
+        // Reviewer case: delivered 2027-01-15 19:00 Tokyo -> jump +45 days (2027-03-01) -> return to 19:15 & pick 20:00.
+        // Tested both with active pending schedule (advancing + pruning) AND with notifications toggled off before jump.
+        for toggleOffBeforeJump in [false, true] {
+            let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+            preferences.reminderHour = 19
+            let dayStart = tokyo.startOfDay(for: noon)
+            let fire19 = try XCTUnwrap(tokyo.date(bySettingHour: 19, minute: 0, second: 0, of: dayStart))
+            var now = noon
+
+            func makeReminder() -> DailyStudyReminder {
+                DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+            }
+
+            await restore(makeReminder(), preferences: preferences)
+            XCTAssertNotNil(center.pending[todayID])
+
+            // 19:00 Tokyo: reminder fires and user taps banner.
+            now = fire19
+            center.pending.removeValue(forKey: todayID)
+            await MainActor.run {
+                makeReminder().recordDelivery(identifier: todayID, date: fire19)
+            }
+
+            if toggleOffBeforeJump {
+                now = fire19.addingTimeInterval(5 * 60)
+                preferences.isNotificationEnabled = false
+                await restore(makeReminder(), preferences: preferences)
+            }
+
+            // 19:10 Tokyo + 45 days (2027-03-01 19:10 Tokyo): prune runs and removes aged reminded entries.
+            now = fire19.addingTimeInterval(10 * 60 + 45 * 86_400)
+            await restore(makeReminder(), preferences: preferences)
+
+            // 19:15 Tokyo real time restored ("Set Automatically") and user chooses 20:00.
+            now = fire19.addingTimeInterval(15 * 60)
+            preferences.isNotificationEnabled = true
+            preferences.reminderHour = 20
+            await restore(makeReminder(), preferences: preferences)
+
+            XCTAssertNil(
+                center.pending[todayID],
+                "Returning from +45d clock jump (toggleOff=\(toggleOffBeforeJump)) must never schedule a second reminder at 20:00 on 2027-01-15"
+            )
+            for request in center.pending.values {
+                let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+                let fire = try XCTUnwrap(tokyo.date(from: trigger.dateComponents))
+                XCTAssertGreaterThan(fire, fire19)
+                XCTAssertFalse(tokyo.isDate(fire, inSameDayAs: fire19))
+            }
+
+            if toggleOffBeforeJump {
+                let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+                let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+                XCTAssertNotNil(center.pending[tomorrowID], "Next day must resume cleanly when only day 0 was delivered")
+            }
+        }
+    }
+
+    func test_pruneBoundariesAndBackwardClockJumpNeverDropSuppression() async throws {
+        // Test exact retention window boundaries (-45d backward, +30d-1s, +30d+1s, +44d, +45d, +365d).
+        let deltas: [(name: String, seconds: TimeInterval)] = [
+            ("backward -45d", -45 * 86_400),
+            ("forward +30d - 1s", 30 * 86_400 - 1),
+            ("forward +30d + 1s", 30 * 86_400 + 1),
+            ("forward +44d", 44 * 86_400),
+            ("forward +45d", 45 * 86_400),
+            ("forward +365d", 365 * 86_400)
+        ]
+
+        let dayStart = tokyo.startOfDay(for: noon)
+        let fire19 = try XCTUnwrap(tokyo.date(bySettingHour: 19, minute: 0, second: 0, of: dayStart))
+        let tomorrow = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart))
+        let tomorrowID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(tomorrow, calendar: tokyo)
+
+        for delta in deltas {
+            let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+            preferences.reminderHour = 19
+            var now = noon
+
+            func makeReminder() -> DailyStudyReminder {
+                DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { tokyo })
+            }
+
+            await restore(makeReminder(), preferences: preferences)
+            now = fire19
+            center.pending.removeValue(forKey: todayID)
+            await MainActor.run {
+                makeReminder().recordDelivery(identifier: todayID, date: fire19)
+            }
+
+            // Turn notifications off so scheduled[] does not mask prune behavior on day 0's record.
+            preferences.isNotificationEnabled = false
+            await restore(makeReminder(), preferences: preferences)
+
+            // Jump clock to the boundary and reconcile (triggers prune).
+            now = fire19.addingTimeInterval(delta.seconds)
+            await restore(makeReminder(), preferences: preferences)
+
+            // Return to real time (19:15 Tokyo) and re-enable at 20:00.
+            now = fire19.addingTimeInterval(15 * 60)
+            preferences.isNotificationEnabled = true
+            preferences.reminderHour = 20
+            await restore(makeReminder(), preferences: preferences)
+
+            XCTAssertNil(center.pending[todayID], "Boundary \(delta.name) must block duplicate on 2027-01-15")
+            XCTAssertNotNil(center.pending[tomorrowID], "Boundary \(delta.name) must resume cleanly on 2027-01-16")
+        }
+    }
+
+    func test_rollbackAcrossMidnightAfterPruneNeverDuplicates() async throws {
+        // Deliver 2027-01-16 00:00 Tokyo -> jump +45 days (prunes reminded) -> roll back across midnight
+        // to 2027-01-15 22:30 Tokyo (and also shifted Asia/Ho_Chi_Minh 20:30 ICT) and select 23:00.
+        for toggleOffBeforeJump in [false, true] {
+            let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+            preferences.reminderHour = 0
+            let dayStart = tokyo.startOfDay(for: noon)
+            let day1 = try XCTUnwrap(tokyo.date(byAdding: .day, value: 1, to: dayStart)) // 2027-01-16 00:00 Tokyo
+            let day1ID = DailyStudyReminder.identifier + "." + AccountStreak.dayKey(day1, calendar: tokyo)
+            var calendar = tokyo
+            var now = noon
+
+            func makeReminder() -> DailyStudyReminder {
+                DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+            }
+
+            await restore(makeReminder(), preferences: preferences)
+            XCTAssertNotNil(center.pending[day1ID])
+
+            // 2027-01-16 00:00 Tokyo fires and user clears/taps banner.
+            now = day1
+            center.pending.removeValue(forKey: day1ID)
+            await MainActor.run {
+                makeReminder().recordDelivery(identifier: day1ID, date: day1)
+            }
+
+            if toggleOffBeforeJump {
+                preferences.isNotificationEnabled = false
+                await restore(makeReminder(), preferences: preferences)
+            }
+
+            // Jump +45 days so prune clears reminded[].
+            now = day1.addingTimeInterval(45 * 86_400 + 600)
+            await restore(makeReminder(), preferences: preferences)
+
+            // Roll clock back across midnight to 2027-01-15 22:30 Tokyo and choose 23:00.
+            now = try XCTUnwrap(tokyo.date(bySettingHour: 22, minute: 30, second: 0, of: dayStart))
+            preferences.isNotificationEnabled = true
+            preferences.reminderHour = 23
+            await restore(makeReminder(), preferences: preferences)
+            XCTAssertNil(
+                center.pending[todayID],
+                "Rollback across midnight after prune (toggleOff=\(toggleOffBeforeJump)) must block 2027-01-15 23:00 Tokyo"
+            )
+            XCTAssertNil(center.pending[day1ID])
+
+            // Also shift westward to Asia/Ho_Chi_Minh (where 2027-01-16 00:00 Tokyo == 2027-01-15 22:00 ICT)
+            // at 22:30 ICT (00:30 Tokyo) and choose 23:00 ICT -> must STILL be blocked by tombstone.
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Ho_Chi_Minh"))
+            now = day1.addingTimeInterval(30 * 60)
+            preferences.reminderHour = 23
+            await restore(makeReminder(), preferences: preferences)
+            XCTAssertNil(
+                center.pending[todayID],
+                "Westward shift after prune (toggleOff=\(toggleOffBeforeJump)) must block 2027-01-15 23:00 ICT"
+            )
+            XCTAssertNil(center.pending[day1ID])
+        }
+    }
+
+    func test_previousTravelTimeZoneDoesNotBleedIntoLaterDaysTombstone() async throws {
+        let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        var calendar = la
+        preferences.reminderHour = 19
+
+        // Day 0 in Los Angeles: 2027-01-14 19:00 PST (2027-01-15 03:00 UTC).
+        let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 19, minute: 0)))
+        let day14ID = DailyStudyReminder.identifier + ".2027-01-14"
+        var now = laDay14Fire.addingTimeInterval(-2 * 3600)
+
+        func makeReminder() -> DailyStudyReminder {
+            DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
+        }
+
+        await restore(makeReminder(), preferences: preferences)
+        now = laDay14Fire
+        center.pending.removeValue(forKey: day14ID)
+        await MainActor.run {
+            makeReminder().recordDelivery(identifier: day14ID, date: laDay14Fire)
+        }
+
+        // Move back to Tokyo and receive a later day's reminder on 2027-01-16 19:00 JST (10:00 UTC = 02:00 PST).
+        calendar = tokyo
+        let tokyoDay16Fire = try XCTUnwrap(tokyo.date(from: DateComponents(year: 2027, month: 1, day: 16, hour: 19, minute: 0)))
+        let day16ID = DailyStudyReminder.identifier + ".2027-01-16"
+        let day17ID = DailyStudyReminder.identifier + ".2027-01-17"
+        now = tokyoDay16Fire.addingTimeInterval(-2 * 3600)
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNotNil(center.pending[day16ID])
+
+        now = tokyoDay16Fire
+        center.pending.removeValue(forKey: day16ID)
+        await MainActor.run {
+            makeReminder().recordDelivery(identifier: day16ID, date: tokyoDay16Fire)
+        }
+
+        // Next morning in Tokyo (2027-01-17 05:00 JST), user changes hour to 06:00 JST
+        // (2027-01-16 21:00 UTC = 2027-01-16 13:00 PST). Because the user was already in Tokyo
+        // on 2027-01-16, LA from 2027-01-14 must NOT bleed into 2027-01-16's tombstone and block 2027-01-17 06:00 JST.
+        now = try XCTUnwrap(tokyo.date(from: DateComponents(year: 2027, month: 1, day: 17, hour: 5, minute: 0)))
+        preferences.reminderHour = 6
+        await restore(makeReminder(), preferences: preferences)
+        XCTAssertNotNil(center.pending[day17ID], "Stale prior-travel timezone must not block a later day in current timezone")
+    }
 }
 
 // MARK: - Refresher
