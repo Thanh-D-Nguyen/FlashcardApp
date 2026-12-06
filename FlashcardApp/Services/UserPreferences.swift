@@ -22,9 +22,9 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
 
     static let shared = UserDefaultsPreferences()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
-    private enum Keys {
+    enum Keys {
         static let appearance = "com.flashcardapp.settings.appearance"
         static let language = "com.flashcardapp.settings.language"
         static let notification = "com.flashcardapp.settings.notification"
@@ -35,7 +35,9 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
         static let appleLanguages = "AppleLanguages"
     }
 
-    private init() {}
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     var appearance: String {
         get { defaults.string(forKey: Keys.appearance) ?? AppearanceOption.system.rawValue }
@@ -64,7 +66,7 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
     var reminderHour: Int {
         get {
             guard let stored = defaults.object(forKey: Keys.reminderHour) as? Int,
-                  (0..<24).contains(stored) else { return 20 }
+                  (0..<24).contains(stored) else { return 19 }
             return stored
         }
         set { if (0..<24).contains(newValue) { defaults.set(newValue, forKey: Keys.reminderHour) } }

@@ -52,6 +52,9 @@ protocol ReviewScheduleStoreInterface: AnyObject {
 final class RealmReviewHistoryStore: ReviewHistoryStoreInterface, ReviewScheduleStoreInterface {
     /// Hook invoked on the main thread when a new attempt is persisted for a signed-in account.
     static var onAttemptSaved: ((String) -> Void)?
+    /// Posted (same thread as the save: the main thread) after any new attempt is persisted, guests included. The widget snapshot and the
+    /// daily reminder refresh from it.
+    static let didSaveAttempt = Notification.Name("RealmReviewHistoryStore.didSaveAttempt")
 
     private var realm: Realm { RealmService.shared.realm }
     private let scheduler: ReviewScheduler
@@ -131,6 +134,7 @@ final class RealmReviewHistoryStore: ReviewHistoryStoreInterface, ReviewSchedule
             inserted = true
         }
         if inserted, !ownerKey.isEmpty { Self.onAttemptSaved?(ownerKey) }
+        if inserted { NotificationCenter.default.post(name: Self.didSaveAttempt, object: nil) }
         return inserted
     }
 

@@ -139,7 +139,7 @@ final class TodayStreakLoader: TodayStreakLoading {
         let date = now()
         let day = AccountStreak.dayKey(date, calendar: calendar)
         if let loaded, loaded.account == account, loaded.day == day, date.timeIntervalSince(loaded.at) < Self.maxAge { return }
-        if loaded?.account != account { set(nil) }
+        if loaded?.account != account || loaded?.day != day { set(nil) }
         let marker = account + "|" + day
         guard asking != marker else { return }
         asking = marker

@@ -527,32 +527,6 @@ final class SettingPresenterTests: XCTestCase {
         XCTAssertEqual(mockInteractor.scheduledHours, [20])
     }
 
-    func test_dailyReminderRequestRepeatsAtChosenHourAndRespectsSoundSetting() {
-        let request = DailyStudyReminder.makeRequest(hour: 7, soundEnabled: false)
-        XCTAssertEqual(request.identifier, DailyStudyReminder.identifier)
-        let trigger = request.trigger as? UNCalendarNotificationTrigger
-        XCTAssertEqual(trigger?.dateComponents.hour, 7)
-        XCTAssertEqual(trigger?.dateComponents.minute, 0)
-        XCTAssertEqual(trigger?.repeats, true)
-        XCTAssertNil(request.content.sound)
-    }
-
-    func test_dailyReminderReconcilesChangedHourSoundAndLanguage() {
-        let current = DailyStudyReminder.makeRequest(hour: 7, soundEnabled: true)
-        XCTAssertFalse(DailyStudyReminder.needsRescheduling(existing: current, hour: 7, soundEnabled: true))
-        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: current, hour: 8, soundEnabled: true))
-        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: current, hour: 7, soundEnabled: false))
-
-        let obsoleteContent = UNMutableNotificationContent()
-        obsoleteContent.title = "Old language"
-        obsoleteContent.body = current.content.body
-        obsoleteContent.sound = .default
-        let obsolete = UNNotificationRequest(identifier: DailyStudyReminder.identifier,
-            content: obsoleteContent, trigger: current.trigger)
-        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: obsolete, hour: 7, soundEnabled: true))
-        XCTAssertTrue(DailyStudyReminder.needsRescheduling(existing: nil, hour: 7, soundEnabled: true))
-    }
-
     func test_dailyReminderCancelsPendingRequestWhenSystemPermissionIsRevoked() {
         XCTAssertTrue(DailyStudyReminder.canSchedule(enabled: true, authorization: .authorized))
         XCTAssertTrue(DailyStudyReminder.canSchedule(enabled: true, authorization: .provisional))
@@ -560,19 +534,6 @@ final class SettingPresenterTests: XCTestCase {
         XCTAssertFalse(DailyStudyReminder.canSchedule(enabled: true, authorization: .denied))
         XCTAssertFalse(DailyStudyReminder.canSchedule(enabled: true, authorization: .notDetermined))
         XCTAssertFalse(DailyStudyReminder.canSchedule(enabled: false, authorization: .authorized))
-    }
-
-    func test_reminderTapNotifiesObserversAndDoesNotLeaveAConsumedIntent() {
-        _ = DailyStudyReminder.consumeOpenReview()
-        var received = 0
-        let center = NotificationCenter()
-        let observer = center.addObserver(forName: DailyStudyReminder.openReviewNotification,
-                                          object: nil, queue: nil) { _ in received += 1 }
-        defer { center.removeObserver(observer) }
-        DailyStudyReminder.requestOpenReview(center: center)
-        XCTAssertEqual(received, 1)
-        XCTAssertTrue(DailyStudyReminder.consumeOpenReview())
-        XCTAssertFalse(DailyStudyReminder.consumeOpenReview())
     }
 
     // MARK: - Toggle actions

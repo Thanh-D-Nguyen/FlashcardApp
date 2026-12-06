@@ -30001,6 +30001,87 @@
           }
         }
       }
+    },
+    "You have %lld cards due today": {
+      "comment": "Daily reminder and Siri answer with the real number of due cards",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "You have %lld card due today"}}, "other": {"stringUnit": {"state": "translated", "value": "You have %lld cards due today"}}}}},
+        "ja": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "今日の復習カードは%lld枚です"}}}}},
+        "vi": {"variations": {"plural": {"other": {"stringUnit": {"state": "translated", "value": "Bạn có %lld thẻ đến hạn hôm nay"}}}}}
+      }
+    },
+    "Open the app and start today's due review.": {
+      "comment": "App Intent description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open the app and start today's due review."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "アプリを開いて、今日が期限の復習を始めます。"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở ứng dụng và bắt đầu ôn các thẻ đến hạn hôm nay."}}
+      }
+    },
+    "Cards due today": {
+      "comment": "App Intent title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cards due today"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "今日の復習カード"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thẻ đến hạn hôm nay"}}
+      }
+    },
+    "Tells you how many cards are due today.": {
+      "comment": "App Intent description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Tells you how many cards are due today."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "今日が期限のカードの枚数をお知らせします。"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Cho bạn biết hôm nay có bao nhiêu thẻ đến hạn."}}
+      }
+    },
+    "Search dictionary": {
+      "comment": "App Intent title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Search dictionary"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "辞書で調べる"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tra từ điển"}}
+      }
+    },
+    "Open the Dictionary and look up a word or phrase.": {
+      "comment": "App Intent description",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open the Dictionary and look up a word or phrase."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "辞書を開いて、単語やフレーズを調べます。"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở Từ điển và tra một từ hoặc cụm từ."}}
+      }
+    },
+    "What do you want to look up?": {
+      "comment": "Siri question for the dictionary intent",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "What do you want to look up?"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "何を調べますか？"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bạn muốn tra từ nào?"}}
+      }
+    },
+    "Search the dictionary for ${query}": {
+      "comment": "Shortcuts parameter summary",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Search the dictionary for ${query}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "辞書で${query}を調べる"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tra từ điển: ${query}"}}
+      }
+    },
+    "Open the app to refresh your due cards.": {
+      "comment": "Siri answer when no due-card data has been written yet",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open the app to refresh your due cards."}},
+        "ja": {"stringUnit": {"state": "translated", "value": "アプリを開いて、期限のカードを更新してください。"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Mở ứng dụng để cập nhật các thẻ đến hạn."}}
+      }
     }
   },
   "version": "1.1"

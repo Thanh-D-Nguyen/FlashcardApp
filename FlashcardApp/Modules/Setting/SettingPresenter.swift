@@ -146,7 +146,9 @@ final class SettingPresenter: SettingPresenterInterface {
     private var isDeletingAccount = false
     private var reminderChangeID = 0
     private var reminderScheduleInFlight = false
+    private var pendingReminderHour: Int?
     private var pendingReminderSchedule: (() -> Void)?
+    private var reloadLanguageAfterReminder = false
 
     let sectionsRelay = BehaviorRelay<[SettingSection]>(value: [])
 
@@ -241,6 +243,7 @@ extension SettingPresenter {
         reminderChangeID += 1
         let changeID = reminderChangeID
         guard value else {
+            pendingReminderHour = nil
             pendingReminderSchedule = nil
             interactor.setNotificationEnabled(false)
             interactor.cancelDailyReminder()
@@ -284,14 +287,21 @@ extension SettingPresenter {
         }
         reminderChangeID += 1
         let changeID = reminderChangeID
-        scheduleReminder(hour: interactor.getReminderHour()) { [weak self] error in
+        scheduleReminder(hour: pendingReminderHour ?? interactor.getReminderHour()) { [weak self] error in
             guard let self, changeID == self.reminderChangeID else { return }
-            if error != nil {
-                self.interactor.setSoundEnabled(oldValue)
-                self.showReminderScheduleError()
-            }
-            self.reloadSections()
+            if error != nil { self.interactor.setSoundEnabled(oldValue) }
+            self.finishReminderChange(error)
         }
+    }
+
+    private func finishReminderChange(_ error: Error?) {
+        if error != nil {
+            showReminderScheduleError()
+        } else if let pendingReminderHour {
+            interactor.setReminderHour(pendingReminderHour)
+        }
+        pendingReminderHour = nil
+        reloadSections()
     }
 
     private func showReminderScheduleError() {
@@ -309,9 +319,15 @@ extension SettingPresenter {
                 if let pending = self.pendingReminderSchedule {
                     self.pendingReminderSchedule = nil
                     pending()
-                } else if !self.interactor.getNotificationEnabled() {
-                    // Disabling during an in-flight add must not leave a reminder behind.
-                    self.interactor.cancelDailyReminder()
+                } else {
+                    if !self.interactor.getNotificationEnabled() {
+                        // Disabling during an in-flight add must not leave a reminder behind.
+                        self.interactor.cancelDailyReminder()
+                    }
+                    if self.reloadLanguageAfterReminder {
+                        self.reloadLanguageAfterReminder = false
+                        self.wireframe.reloadInterfaceForLanguage()
+                    }
                 }
             }
         }
@@ -334,20 +350,21 @@ extension SettingPresenter {
                   option != LanguageOption.resolve(interactor.getLanguage()) else { return }
             interactor.setLanguage(option.rawValue)
             reloadSections()
-            wireframe.reloadInterfaceForLanguage()
+            // Rebuilding Main releases this presenter. Let Settings commit the accepted hour first.
+            if reminderScheduleInFlight {
+                reloadLanguageAfterReminder = true
+            } else {
+                wireframe.reloadInterfaceForLanguage()
+            }
         case "reminder_time":
             guard let hour = Int(optionID), (0..<24).contains(hour),
-                  hour != interactor.getReminderHour(), interactor.getNotificationEnabled() else { return }
+                  hour != (pendingReminderHour ?? interactor.getReminderHour()), interactor.getNotificationEnabled() else { return }
+            pendingReminderHour = hour
             reminderChangeID += 1
             let changeID = reminderChangeID
             scheduleReminder(hour: hour) { [weak self] error in
                 guard let self, changeID == self.reminderChangeID else { return }
-                if error == nil {
-                    self.interactor.setReminderHour(hour)
-                } else {
-                    self.showReminderScheduleError()
-                }
-                self.reloadSections()
+                self.finishReminderChange(error)
             }
         default:
             return

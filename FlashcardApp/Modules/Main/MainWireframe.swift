@@ -20,4 +20,24 @@ final class MainWireframe: BaseWireframe<MainViewController> {
         moduleViewController.presenter = presenter
     }
 
+    static func open(_ link: StudyDeepLink, in tabs: MainTabbarController) {
+        let tab: MainTab
+        switch link {
+        case .reviewDue: tab = .today
+        case .dictionarySearch: tab = .dictionary
+        }
+        guard let navigation = tabs.viewControllers?[tab.rawValue] as? UINavigationController,
+              let root = navigation.viewControllers.first else { return }
+        navigation.popToRootViewController(animated: false)
+        tabs.selectedIndex = tab.rawValue
+        root.loadViewIfNeeded()
+
+        switch link {
+        case .reviewDue:
+            (root as? TodayViewController)?.presenter.startDueReview()
+        case .dictionarySearch(let query):
+            if let query { (root as? DictionaryViewController)?.presenter.beginSearch(query) }
+        }
+    }
+
 }

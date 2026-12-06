@@ -17,7 +17,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        DailyStudyReminder.restoreIfNeeded()
         LocalMetricsCollector.shared.start()
         return true
     }
@@ -33,9 +32,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
-            if response.notification.request.identifier == DailyStudyReminder.identifier,
+            let notification = response.notification
+            DailyStudyReminder.shared.recordDelivery(notification)
+            if DailyStudyReminder.owns(notification.request.identifier),
                response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-                DailyStudyReminder.requestOpenReview()
+                DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
             }
             completionHandler()
         }
@@ -46,7 +47,10 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let options: UNNotificationPresentationOptions = notification.request.content.sound == nil
             ? [.banner, .list] : [.banner, .list, .sound]
-        completionHandler(options)
+        DispatchQueue.main.async {
+            DailyStudyReminder.shared.recordDelivery(notification)
+            completionHandler(options)
+        }
     }
 }
 

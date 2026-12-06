@@ -23,29 +23,32 @@ final class MainViewController: BaseViewController {
         super.viewDidLoad()
         setupUI()
         subscribe()
-        NotificationCenter.default.addObserver(self, selector: #selector(openReminderReview),
-                                               name: DailyStudyReminder.openReviewNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(openPendingLink),
+                                               name: DeepLinkRouter.didRequest, object: nil)
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-OpenStudyReminder") { DailyStudyReminder.requestOpenReview() }
+        if ProcessInfo.processInfo.arguments.contains("-OpenStudyReminder") { DeepLinkRouter.shared.request(.reviewDue) }
+        if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-OpenDeepLink"),
+           ProcessInfo.processInfo.arguments.indices.contains(index + 1),
+           let url = URL(string: ProcessInfo.processInfo.arguments[index + 1]) { DeepLinkRouter.shared.handle(url: url) }
         #endif
         presenter.viewDidLoad()
+        // The database is open once the main screen exists: the widget snapshot and the reminder can read it now.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            StudySnapshotRefresher.shared.start()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        openReminderReview()
+        openPendingLink()
     }
 
-    @objc private func openReminderReview() {
-        guard view.window != nil, presentedViewController == nil,
+    /// Acts on a link a widget, App Intent, URL or the daily reminder asked for (see `DeepLinkRouter`), once the screen can show it.
+    @objc private func openPendingLink() {
+        guard view.window != nil, presentedViewController == nil, DeepLinkRouter.shared.pending != nil,
               let tabs = children.compactMap({ $0 as? MainTabbarController }).first,
-              tabs.viewControllers?.indices.contains(MainTab.cards.rawValue) == true,
-              let cardsNavigation = tabs.viewControllers?[MainTab.cards.rawValue] as? UINavigationController,
-              let cards = cardsNavigation.viewControllers.first as? CardViewController,
-              DailyStudyReminder.consumeOpenReview() else { return }
-        tabs.selectedIndex = MainTab.cards.rawValue
-        cards.loadViewIfNeeded()
-        cards.presenter.selectScope(.review)
+              let link = DeepLinkRouter.shared.consume() else { return }
+        MainWireframe.open(link, in: tabs)
     }
     
     func setupUI() {

@@ -469,6 +469,20 @@
 		FF499DC7EE9691044DFF58B5 /* RemoteDeckPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA6A57959E7E3554DCF6FD4 /* RemoteDeckPresenter.swift */; };
 		2BC56385C3FAF5834CFF437F /* SharedDeckPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F843166153B8343EC63770C /* SharedDeckPresenter.swift */; };
 		FFC05FDC39365669F1D11F02 /* MagazineArticlePresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BB8A0B721AC99E2ED0A8B14 /* MagazineArticlePresenterTests.swift */; };
+		FCA12026120500000000001F /* StudySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000001 /* StudySnapshot.swift */; };
+		FCA120261205000000000020 /* StudyDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000002 /* StudyDeepLink.swift */; };
+		FCA120261205000000000021 /* StudyIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000003 /* StudyIntents.swift */; };
+		FCA120261205000000000022 /* DeepLinkRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000004 /* DeepLinkRouter.swift */; };
+		FCA120261205000000000023 /* StudySnapshotRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000005 /* StudySnapshotRefresher.swift */; };
+		FCA120261205000000000024 /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000006 /* AppShortcuts.xcstrings */; };
+		FCA120261205000000000025 /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000007 /* WidgetSnapshotTests.swift */; };
+		FCA120261205000000000029 /* StudySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000001 /* StudySnapshot.swift */; };
+		FCA12026120500000000002A /* StudyDeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000002 /* StudyDeepLink.swift */; };
+		FCA120261205000000000030 /* FlashcardWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000008 /* FlashcardWidgetBundle.swift */; };
+		FCA120261205000000000031 /* StudyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000009 /* StudyWidget.swift */; };
+		FCA120261205000000000032 /* StudyWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA12026120500000000000A /* StudyWidgetViews.swift */; };
+		FCA120261205000000000033 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FCA12026120500000000000B /* Localizable.xcstrings */; };
+		FCA120261205000000000034 /* FlashcardWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = FCA120261205000000000017 /* FlashcardWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -486,7 +500,28 @@
 			remoteGlobalIDString = 9251EBC829A1E9A6006C1D1C;
 			remoteInfo = FlashcardApp;
 		};
+		FCA120261205000000000041 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9251EBC129A1E9A6006C1D1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FCA120261205000000000042;
+			remoteInfo = FlashcardWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FCA12026120500000000003F /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				FCA120261205000000000034 /* FlashcardWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CDAD00000000000000000002 /* AdsServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsServiceTests.swift; sourceTree = "<group>"; };
@@ -950,6 +985,20 @@
 		FC556F467C4C588BD4781CDD /* RealmServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealmServiceTests.swift; sourceTree = "<group>"; };
 		FE7A3D2A56D8B8BEFB81D360 /* LifeFeed.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LifeFeed.swift; sourceTree = "<group>"; };
 		FFCCD9C9E354A4538C89E0E5 /* KanjiStrokeDrawingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KanjiStrokeDrawingTests.swift; sourceTree = "<group>"; };
+		FCA120261205000000000001 /* StudySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/StudySnapshot.swift; sourceTree = "<group>"; };
+		FCA120261205000000000002 /* StudyDeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/StudyDeepLink.swift; sourceTree = "<group>"; };
+		FCA120261205000000000003 /* StudyIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents/StudyIntents.swift; sourceTree = "<group>"; };
+		FCA120261205000000000004 /* DeepLinkRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/DeepLinkRouter.swift; sourceTree = "<group>"; };
+		FCA120261205000000000005 /* StudySnapshotRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services/StudySnapshotRefresher.swift; sourceTree = "<group>"; };
+		FCA120261205000000000006 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Resources/AppShortcuts.xcstrings; sourceTree = "<group>"; };
+		FCA120261205000000000007 /* WidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotTests.swift; sourceTree = "<group>"; };
+		FCA120261205000000000008 /* FlashcardWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlashcardWidgetBundle.swift; sourceTree = "<group>"; };
+		FCA120261205000000000009 /* StudyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyWidget.swift; sourceTree = "<group>"; };
+		FCA12026120500000000000A /* StudyWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyWidgetViews.swift; sourceTree = "<group>"; };
+		FCA12026120500000000000B /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		FCA12026120500000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		FCA12026120500000000000D /* FlashcardWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlashcardWidget.entitlements; sourceTree = "<group>"; };
+		FCA120261205000000000017 /* FlashcardWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlashcardWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -977,6 +1026,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		9251EBE629A1E9A7006C1D1C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FCA12026120500000000003D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -1194,6 +1250,7 @@
 		9251EBC029A1E9A6006C1D1C = {
 			isa = PBXGroup;
 			children = (
+				FCA120261205000000000016 /* FlashcardWidget */,
 				9251EBCB29A1E9A6006C1D1C /* FlashcardApp */,
 				9251EBE229A1E9A7006C1D1C /* FlashcardAppTests */,
 				9251EBEC29A1E9A7006C1D1C /* FlashcardAppUITests */,
@@ -1204,6 +1261,7 @@
 		9251EBCA29A1E9A6006C1D1C /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				FCA120261205000000000017 /* FlashcardWidget.appex */,
 				9251EBC929A1E9A6006C1D1C /* FlashcardApp.app */,
 				9251EBDF29A1E9A7006C1D1C /* FlashcardAppTests.xctest */,
 				9251EBE929A1E9A7006C1D1C /* FlashcardAppUITests.xctest */,
@@ -1214,6 +1272,12 @@
 		9251EBCB29A1E9A6006C1D1C /* FlashcardApp */ = {
 			isa = PBXGroup;
 			children = (
+				FCA120261205000000000001 /* StudySnapshot.swift */,
+				FCA120261205000000000002 /* StudyDeepLink.swift */,
+				FCA120261205000000000003 /* StudyIntents.swift */,
+				FCA120261205000000000004 /* DeepLinkRouter.swift */,
+				FCA120261205000000000005 /* StudySnapshotRefresher.swift */,
+				FCA120261205000000000006 /* AppShortcuts.xcstrings */,
 				9226D80C29D00E0F0042F6DA /* Networks */,
 				92A93EA529A2540D00CE7E70 /* Storage */,
 				9251ED0C29A1EE5E006C1D1C /* FlashcardApp.entitlements */,
@@ -1238,6 +1302,7 @@
 		9251EBE229A1E9A7006C1D1C /* FlashcardAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				FCA120261205000000000007 /* WidgetSnapshotTests.swift */,
 				4FFA59B81BB08C36B46B31F5 /* HomePresenterTests.swift */,
 				E66000000000000000000B07 /* KanjiBrowseTests.swift */,
 				5389EAFBDDB7409DB2764920 /* LevelEntryDetailPresenterTests.swift */,
@@ -2005,6 +2070,19 @@
 			path = DictionaryVoice;
 			sourceTree = "<group>";
 		};
+		FCA120261205000000000016 /* FlashcardWidget */ = {
+			isa = PBXGroup;
+			children = (
+				FCA120261205000000000008 /* FlashcardWidgetBundle.swift */,
+				FCA120261205000000000009 /* StudyWidget.swift */,
+				FCA12026120500000000000A /* StudyWidgetViews.swift */,
+				FCA12026120500000000000B /* Localizable.xcstrings */,
+				FCA12026120500000000000C /* Info.plist */,
+				FCA12026120500000000000D /* FlashcardWidget.entitlements */,
+			);
+			path = FlashcardWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -2016,10 +2094,12 @@
 				9251EBC529A1E9A6006C1D1C /* Sources */,
 				9251EBC629A1E9A6006C1D1C /* Frameworks */,
 				9251EBC729A1E9A6006C1D1C /* Resources */,
+				FCA12026120500000000003F /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				FCA120261205000000000040 /* PBXTargetDependency */,
 			);
 			name = FlashcardApp;
 			packageProductDependencies = (
@@ -2073,6 +2153,23 @@
 			productReference = 9251EBE929A1E9A7006C1D1C /* FlashcardAppUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		FCA120261205000000000042 /* FlashcardWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FCA120261205000000000043 /* Build configuration list for PBXNativeTarget "FlashcardWidget" */;
+			buildPhases = (
+				FCA12026120500000000003C /* Sources */,
+				FCA12026120500000000003D /* Frameworks */,
+				FCA12026120500000000003E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FlashcardWidget;
+			productName = FlashcardWidget;
+			productReference = FCA120261205000000000017 /* FlashcardWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -2120,6 +2217,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				FCA120261205000000000042 /* FlashcardWidget */,
 				9251EBC829A1E9A6006C1D1C /* FlashcardApp */,
 				9251EBDE29A1E9A7006C1D1C /* FlashcardAppTests */,
 				9251EBE829A1E9A7006C1D1C /* FlashcardAppUITests */,
@@ -2132,6 +2230,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FCA120261205000000000024 /* AppShortcuts.xcstrings in Resources */,
 				78807FA17E6D1DE19830C2F0 /* HandwritingTemplates.bin in Resources */,
 				9251EBD929A1E9A7006C1D1C /* LaunchScreen.storyboard in Resources */,
 				9251EBD629A1E9A7006C1D1C /* Assets.xcassets in Resources */,
@@ -2155,6 +2254,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FCA12026120500000000003E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FCA120261205000000000033 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2184,6 +2291,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FCA12026120500000000001F /* StudySnapshot.swift in Sources */,
+				FCA120261205000000000020 /* StudyDeepLink.swift in Sources */,
+				FCA120261205000000000021 /* StudyIntents.swift in Sources */,
+				FCA120261205000000000022 /* DeepLinkRouter.swift in Sources */,
+				FCA120261205000000000023 /* StudySnapshotRefresher.swift in Sources */,
 				AADE00000000000000000001 /* AdsService.swift in Sources */,
 				E66000000000000000000C01 /* KanjiBrowseInteractor.swift in Sources */,
 				E66000000000000000000C02 /* KanjiBrowsePresenter.swift in Sources */,
@@ -2518,6 +2630,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FCA120261205000000000025 /* WidgetSnapshotTests.swift in Sources */,
 				5F6F88F8E49DFDCCEA57D0FA /* TextRecognitionTests.swift in Sources */,
 				E66000000000000000000C07 /* KanjiBrowseTests.swift in Sources */,
 				96849AF941A2ADF245F0300F /* TextHighlightTests.swift in Sources */,
@@ -2645,6 +2758,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FCA12026120500000000003C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FCA120261205000000000029 /* StudySnapshot.swift in Sources */,
+				FCA12026120500000000002A /* StudyDeepLink.swift in Sources */,
+				FCA120261205000000000030 /* FlashcardWidgetBundle.swift in Sources */,
+				FCA120261205000000000031 /* StudyWidget.swift in Sources */,
+				FCA120261205000000000032 /* StudyWidgetViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2657,6 +2782,11 @@
 			isa = PBXTargetDependency;
 			target = 9251EBC829A1E9A6006C1D1C /* FlashcardApp */;
 			targetProxy = 9251EBEA29A1E9A7006C1D1C /* PBXContainerItemProxy */;
+		};
+		FCA120261205000000000040 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FCA120261205000000000042 /* FlashcardWidget */;
+			targetProxy = FCA120261205000000000041 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -2928,6 +3058,50 @@
 			};
 			name = Release;
 		};
+		FCA120261205000000000044 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlashcardWidget/FlashcardWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VFGNZ488T7;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlashcardWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) STUDY_WIDGET";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FCA120261205000000000045 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = FlashcardWidget/FlashcardWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = VFGNZ488T7;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlashcardWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(inherited).widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) STUDY_WIDGET";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -2963,6 +3137,15 @@
 			buildConfigurations = (
 				9251EBFA29A1E9A7006C1D1C /* Debug */,
 				9251EBFB29A1E9A7006C1D1C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FCA120261205000000000043 /* Build configuration list for PBXNativeTarget "FlashcardWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FCA120261205000000000044 /* Debug */,
+				FCA120261205000000000045 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

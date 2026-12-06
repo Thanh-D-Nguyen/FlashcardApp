@@ -178,6 +178,24 @@ final class TodayStreakLoaderTests: XCTestCase {
         XCTAssertEqual(api.streakReads, 3, "So does a new learner day")
     }
 
+    func test_yesterdaysStreakIsNotPublishedAsCountedTodayWhileRefreshing() {
+        api.streaksResult = .just([streak("any", days: 3, last: "2026-11-11")])
+        let loader = loader()
+        loader.refresh()
+        settle()
+        XCTAssertEqual(loader.streak, AccountStreak(days: 3, countsToday: true))
+
+        let pending = PublishSubject<[BJTStreakDTO]>()
+        api.streaksResult = pending.take(1).asSingle()
+        now = now.addingTimeInterval(18 * 3600)
+        loader.refresh()
+        XCTAssertNil(loader.streak)
+
+        pending.onNext([streak("any", days: 3, last: "2026-11-11")])
+        settle()
+        XCTAssertEqual(loader.streak, AccountStreak(days: 3, countsToday: false))
+    }
+
     func test_aFailureHidesTheLineAndAnAnswerForAnotherAccountIsDropped() {
         api.streaksResult = .error(LearnerAPIError.offline)
         let loader = loader()

@@ -74,18 +74,42 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(app.tables.firstMatch.waitForExistence(timeout: 5))
     }
 
-    func testReminderTapOpensCardsReviewOnColdStart() {
+    func testReminderTapStartsDueStudyOnColdStart() {
         let app = makeApp()
-        app.launchArguments += ["-OpenStudyReminder", "-disableAds"]
+        app.launchArguments += ["-OpenStudyReminder", "-SeedCardsFixture", "-SeedDueReviewFixture", "-disableAds"]
         app.launch()
 
-        let cards = app.tabBars.buttons["tab_cards"]
-        XCTAssertTrue(cards.waitForExistence(timeout: 40))
-        XCTAssertTrue(cards.isSelected)
-        XCTAssertTrue(app.tables["deck_library"].waitForExistence(timeout: 10))
-        let reviewScope = app.buttons.matching(identifier: "cards_scope_review").firstMatch
-        XCTAssertTrue(reviewScope.waitForExistence(timeout: 10))
-        XCTAssertTrue(reviewScope.isSelected, "The reminder must select the Review section regardless of language or login state")
+        XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 40))
+    }
+
+    func testDictionaryLinkOpensSearchOnColdStart() {
+        let app = makeApp()
+        app.launchArguments += ["-disableAds"]
+        app.open(URL(string: "kiokoto://dictionary/search?q=%E6%B0%B4")!)
+
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].isSelected)
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "水")
+    }
+
+    func testReviewURLStartsDueStudyOnColdStartAndFromBackground() {
+        let app = makeApp()
+        app.launchArguments += ["-SeedCardsFixture", "-SeedDueReviewFixture", "-disableAds"]
+        let reviewURL = URL(string: "kiokoto://review/due")!
+        app.open(reviewURL)
+        XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 40))
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        XCUIDevice.shared.system.open(URL(string: "kiokoto://dictionary/search?q=%E6%B0%B4")!)
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["tab_dictionary"].isSelected)
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "水")
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10))
+        XCUIDevice.shared.system.open(reviewURL)
+        XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 10))
     }
 
     /// K-08: the often-missed list opens from "My decks" and, with no answers recorded, says so instead of showing an empty table.

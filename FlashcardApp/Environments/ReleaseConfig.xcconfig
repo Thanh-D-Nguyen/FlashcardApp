@@ -2,6 +2,7 @@
 APP_ENVIRONMENT = production
 PRODUCT_DISPLAY_NAME = Flashcard
 PRODUCT_BUNDLE_IDENTIFIER = com.ds.FlashcardApp
+APP_GROUP_IDENTIFIER = group.com.ds.FlashcardApp
 PRODUCT_BASE_URL = https:/$()/kiokoto.com/api
 // Historical AdMob IDs: verify ownership and status in AdMob before distributing.
 ADMOB_APP_ID = ca-app-pub-3369705605881794~7848404031

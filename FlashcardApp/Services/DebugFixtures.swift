@@ -6,6 +6,7 @@ import UIKit
 /// that already has decks.
 enum DebugFixtures {
     static func seedCardsIfRequested() {
+        defer { seedDueReviewIfRequested() }
         guard ProcessInfo.processInfo.arguments.contains("-SeedCardsFixture"),
               DeskManagement.shared.getAll().isEmpty else { return }
         let store = CardImageStore.shared
@@ -63,6 +64,20 @@ enum DebugFixtures {
             ], age: 400_000)
         ]
         decks.forEach { try? DeskManagement.shared.add($0) }
+    }
+
+    private static func seedDueReviewIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("-SeedDueReviewFixture"),
+              let deck = DeskManagement.shared.getAll().first(where: { $0.name == "JLPT N5 · Everyday words" }) else { return }
+        let owner = AuthSession.shared.currentUser?.id ?? ""
+        for (index, entity) in deck.cards.prefix(4).enumerated() {
+            let card = StudyCard(entity: entity)
+            let attempt = ReviewAttempt(id: "ui-due-\(card.id)", cardID: card.id, result: .remembered, hints: [],
+                                        contentVersion: card.contentVersion,
+                                        answeredAt: Date(timeIntervalSinceNow: -Double(index + 8) * 86_400))
+            _ = try? RealmReviewHistoryStore().save(attempt, ownerKey: owner)
+        }
+        UserDefaultsTodayPreferences().setSelectedDeckID(deck.id, ownerKey: owner)
     }
 
     /// `-FailReviewSaves N`: the first N attempts the study screen saves fail, as if the disk were full, so the unsaved

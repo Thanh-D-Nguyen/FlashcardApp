@@ -1,0 +1,54 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Start review in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Start review in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}で復習を始める"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Bắt đầu ôn tập trong ${applicationName}"}}
+      }
+    },
+    "Review my cards in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Review my cards in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}でカードを復習"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Ôn thẻ của tôi trong ${applicationName}"}}
+      }
+    },
+    "How many cards are due in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "How many cards are due in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}で復習するカードは何枚"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Có bao nhiêu thẻ đến hạn trong ${applicationName}"}}
+      }
+    },
+    "Cards due today in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cards due today in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}で今日の復習カード"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Thẻ đến hạn hôm nay trong ${applicationName}"}}
+      }
+    },
+    "Search the dictionary in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Search the dictionary in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}で辞書を引く"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tra từ điển trong ${applicationName}"}}
+      }
+    },
+    "Look up a word in ${applicationName}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Look up a word in ${applicationName}"}},
+        "ja": {"stringUnit": {"state": "translated", "value": "${applicationName}で単語を調べる"}},
+        "vi": {"stringUnit": {"state": "translated", "value": "Tra một từ trong ${applicationName}"}}
+      }
+    }
+  },
+  "version": "1.1"
+}

@@ -260,6 +260,22 @@ struct DayJourneyInput {
 }
 
 enum DayJourneyAssembler {
+    private static func isNonWorkday(_ date: Date, calendar: Calendar) -> Bool {
+        let dayDate = TodayBusinessDay.date(for: date, calendar: calendar)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let weekday = gregorian.component(.weekday, from: dayDate)
+        return weekday == 1 || weekday == 7 || JapaneseCalendar.holidayName(on: dayDate, calendar: gregorian) != nil
+    }
+
+    static func snapshotStations(on date: Date, calendar: Calendar, completed: Set<DayStationID>) -> [StudySnapshot.Station] {
+        let nonWorkday = isNonWorkday(date, calendar: calendar)
+        return DayStationID.allCases.map {
+            StudySnapshot.Station(id: $0.rawValue, name: $0.localizedName(isNonWorkday: nonWorkday),
+                                  startMinute: $0.startMinute, isDone: completed.contains($0))
+        }
+    }
+
     static func currentStationID(at date: Date, calendar: Calendar, completed: Set<DayStationID> = []) -> DayStationID {
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)

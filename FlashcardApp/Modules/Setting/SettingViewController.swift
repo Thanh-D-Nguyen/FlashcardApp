@@ -75,7 +75,7 @@ final class SettingViewController: BaseViewController {
             guard let self else { return }
             DispatchQueue.main.async {
                 self.presenter.updateNotificationAuthorizationStatus(settings.authorizationStatus)
-                DailyStudyReminder.restoreIfNeeded()
+                DailyStudyReminder.shared.restoreIfNeeded()
             }
         }
     }
