@@ -164,20 +164,7 @@ final class LifeLessonViewController: BaseViewController, LifeLessonViewInterfac
     }
 
     private func card(_ views: [UIView], spacing: CGFloat = Design.Spacing.xs) -> UIView {
-        let container = UIView()
-        container.applyCardSurface(radius: Design.Radius.card)
-        let inner = UIStackView(arrangedSubviews: views)
-        inner.axis = .vertical
-        inner.spacing = spacing
-        inner.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(inner)
-        NSLayoutConstraint.activate([
-            inner.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.l),
-            inner.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.l),
-            inner.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Design.Spacing.l),
-            inner.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Design.Spacing.l)
-        ])
-        return container
+        CardSurfaceView.makeStackCard(views, spacing: spacing)
     }
 
     private func tag(_ text: String, color: UIColor = Design.Color.textSecondary) -> UIView {

@@ -42,6 +42,17 @@ extension BaseWireframe: WireframeInterface {
             viewController.present(alert, animated: true, completion: nil)
         }
     }
+
+    func presentActionSheet(title: String?, message: String? = nil, actions: [UIAlertAction]) {
+        let sheet = UIAlertController(title: title, message: message, preferredStyle: .actionSheet)
+        actions.forEach { sheet.addAction($0) }
+        sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
+        if viewController.traitCollection.userInterfaceIdiom == .pad {
+            sheet.popoverPresentationController?.sourceView = viewController.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: viewController.view.bounds.midX, y: viewController.view.bounds.midY, width: 0, height: 0)
+        }
+        viewController.present(sheet, animated: true)
+    }
     
     func back() {
         navigationController?.popViewController(animated: true)

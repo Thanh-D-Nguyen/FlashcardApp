@@ -125,7 +125,7 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        badgeLabel.font = .preferredFont(forTextStyle: .caption1).withTraits(.traitBold)
+        badgeLabel.font = Design.TextRole.weighted(.caption1, weight: .bold)
         badgeLabel.adjustsFontForContentSizeCategory = true
         badgeLabel.textColor = Design.Color.heroDeep
         badgeLabel.backgroundColor = Design.Color.highlight
@@ -155,12 +155,5 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
         badgeLabel.text = String(format: NSLocalizedString("Day %lld", comment: ""), group.dayIndex)
         titleLabel.text = group.titleJa.map { "\(group.titleVi) · \($0)" } ?? group.titleVi
         countLabel.text = String.localizedStringWithFormat(NSLocalizedString("%lld characters", comment: ""), group.cards.count)
-    }
-}
-
-private extension UIFont {
-    func withTraits(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        guard let descriptor = fontDescriptor.withSymbolicTraits(traits) else { return self }
-        return UIFont(descriptor: descriptor, size: 0)
     }
 }

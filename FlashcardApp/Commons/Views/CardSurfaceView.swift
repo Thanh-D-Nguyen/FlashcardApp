@@ -77,4 +77,26 @@ final class CardSurfaceView: UIView {
         panel.layer.cornerRadius = max((style?.cornerRadius ?? 0) - inset, 2)
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: clipView.layer.cornerRadius).cgPath
     }
+
+    /// Wraps arranged subviews in a standard padded vertical card surface.
+    static func makeStackCard(_ views: [UIView],
+                              spacing: CGFloat = Design.Spacing.xs,
+                              insets: CGFloat = Design.Spacing.l,
+                              background: UIColor = Design.Color.surface,
+                              borderColor: UIColor? = Design.Color.border) -> UIView {
+        let container = UIView()
+        container.applyCardSurface(radius: Design.Radius.card, background: background, borderColor: borderColor)
+        let inner = UIStackView(arrangedSubviews: views)
+        inner.axis = .vertical
+        inner.spacing = spacing
+        inner.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(inner)
+        NSLayoutConstraint.activate([
+            inner.topAnchor.constraint(equalTo: container.topAnchor, constant: insets),
+            inner.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -insets),
+            inner.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: insets),
+            inner.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -insets)
+        ])
+        return container
+    }
 }

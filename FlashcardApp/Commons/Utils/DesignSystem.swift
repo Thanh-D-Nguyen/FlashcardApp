@@ -94,7 +94,7 @@ enum Design {
             color.withAlphaComponent(0.12)
         }
 
-        private static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
+        static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
             dynamic(light: light, dark: rgb(dark))
         }
 
@@ -103,7 +103,7 @@ enum Design {
             return UIColor { $0.userInterfaceStyle == .dark ? dark : lightColor }
         }
 
-        private static func rgb(_ value: UInt32) -> UIColor {
+        static func rgb(_ value: UInt32) -> UIColor {
             UIColor(red: CGFloat((value >> 16) & 0xFF) / 255,
                     green: CGFloat((value >> 8) & 0xFF) / 255,
                     blue: CGFloat(value & 0xFF) / 255, alpha: 1)

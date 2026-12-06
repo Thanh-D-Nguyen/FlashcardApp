@@ -115,26 +115,12 @@ final class ScenarioPlayViewController: BaseVC, ScenarioPlayViewInterface {
     }
 
     private func card(_ views: [UIView], spacing: CGFloat = Design.Spacing.xs, tint: UIColor? = nil) -> UIView {
-        let container = UIView()
         if let tint {
-            container.applyCardSurface(radius: Design.Radius.card,
-                                       background: Design.Color.statusFill(tint),
-                                       borderColor: tint.withAlphaComponent(0.35))
-        } else {
-            container.applyCardSurface(radius: Design.Radius.card)
+            return CardSurfaceView.makeStackCard(views, spacing: spacing,
+                                                 background: Design.Color.statusFill(tint),
+                                                 borderColor: tint.withAlphaComponent(0.35))
         }
-        let inner = UIStackView(arrangedSubviews: views)
-        inner.axis = .vertical
-        inner.spacing = spacing
-        inner.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(inner)
-        NSLayoutConstraint.activate([
-            inner.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.l),
-            inner.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.l),
-            inner.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Design.Spacing.l),
-            inner.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Design.Spacing.l)
-        ])
-        return container
+        return CardSurfaceView.makeStackCard(views, spacing: spacing)
     }
 
     private func button(_ title: String, id: String, prominent: Bool, symbol: String? = nil, action: @escaping () -> Void) -> UIButton {

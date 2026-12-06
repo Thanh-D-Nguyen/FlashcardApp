@@ -46,7 +46,7 @@ final class KanjiCardCell: UICollectionViewCell {
         kanjiLabel.font = Self.kanjiFont
         kanjiLabel.textColor = Self.faceText
         kanjiLabel.textAlignment = .center
-        glossLabel.font = .preferredFont(forTextStyle: .subheadline).withTraits(.traitBold)
+        glossLabel.font = Design.TextRole.weighted(.subheadline, weight: .bold)
         glossLabel.adjustsFontForContentSizeCategory = true
         glossLabel.textColor = Self.glossColor
         glossLabel.numberOfLines = 2
@@ -160,12 +160,5 @@ final class KanjiCardCell: UICollectionViewCell {
         glossLabel.text = nil
         meaningLabel.text = nil
         accessibilityLabel = nil
-    }
-}
-
-private extension UIFont {
-    func withTraits(_ traits: UIFontDescriptor.SymbolicTraits) -> UIFont {
-        guard let descriptor = fontDescriptor.withSymbolicTraits(traits) else { return self }
-        return UIFont(descriptor: descriptor, size: 0)
     }
 }

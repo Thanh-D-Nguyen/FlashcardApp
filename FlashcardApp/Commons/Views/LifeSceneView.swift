@@ -142,31 +142,31 @@ final class LifeSceneView: UIView {
             icon.tintColor = Design.Color.textPrimary.withAlphaComponent(0.12)
         case .place:
             icon.image = symbol("mappin.circle.fill", size: 58)
-            icon.tintColor = Self.adaptiveTint(light: 0x1E8066, dark: 0x6FD6B8)
+            icon.tintColor = Design.Color.dynamic(light: 0x1E8066, dark: 0x6FD6B8)
         case .transit:
             icon.image = symbol("tram.fill", size: 54)
-            icon.tintColor = Self.adaptiveTint(light: 0x295C9E, dark: 0x8FB4F0)
+            icon.tintColor = Design.Color.dynamic(light: 0x295C9E, dark: 0x8FB4F0)
         case .shopping:
             icon.image = symbol("cart.fill", size: 52)
-            icon.tintColor = Self.adaptiveTint(light: 0xBD3D57, dark: 0xF598AA)
+            icon.tintColor = Design.Color.dynamic(light: 0xBD3D57, dark: 0xF598AA)
             secondary.image = symbol("tag.fill", size: 28)
-            secondary.tintColor = Self.adaptiveTint(light: 0xBD3D57, dark: 0xF598AA).withAlphaComponent(0.7)
+            secondary.tintColor = Design.Color.dynamic(light: 0xBD3D57, dark: 0xF598AA).withAlphaComponent(0.7)
             secondary.isHidden = false
         case .news:
             icon.image = symbol("newspaper.fill", size: 52)
-            icon.tintColor = Self.adaptiveTint(light: 0x594D38, dark: 0xD9CEB8)
+            icon.tintColor = Design.Color.dynamic(light: 0x594D38, dark: 0xD9CEB8)
         case .food:
             icon.image = symbol("fork.knife.circle.fill", size: 54)
-            icon.tintColor = Self.adaptiveTint(light: 0xC7661A, dark: 0xF7B06E)
+            icon.tintColor = Design.Color.dynamic(light: 0xC7661A, dark: 0xF7B06E)
         case .culture:
             icon.image = symbol("leaf.fill", size: 52)
-            icon.tintColor = Self.adaptiveTint(light: 0xCC4D1F, dark: 0xF59A73)
+            icon.tintColor = Design.Color.dynamic(light: 0xCC4D1F, dark: 0xF59A73)
         case .money:
             icon.image = symbol("yensign.circle.fill", size: 56)
-            icon.tintColor = Self.adaptiveTint(light: 0x9E7508, dark: 0xF2D16B)
+            icon.tintColor = Design.Color.dynamic(light: 0x9E7508, dark: 0xF2D16B)
         case .lottery:
             icon.image = symbol("ticket.fill", size: 52)
-            icon.tintColor = Self.adaptiveTint(light: 0x6E4BB3, dark: 0xC6B0F5)
+            icon.tintColor = Design.Color.dynamic(light: 0x6E4BB3, dark: 0xC6B0F5)
         }
         applyColors()
         setNeedsLayout()
@@ -543,30 +543,18 @@ final class LifeSceneView: UIView {
         }
     }
 
-    private static func adaptiveTint(light: UInt32, dark: UInt32) -> UIColor {
-        func rgb(_ hex: UInt32) -> UIColor {
-            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255,
-                    green: CGFloat((hex >> 8) & 0xFF) / 255,
-                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
-        return UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) }
-    }
-
     private static func weatherTint(_ kind: LifeWeatherKind) -> UIColor {
         switch kind {
-        case .sunny, .partlyCloudy: return adaptiveTint(light: 0xD9820B, dark: 0xFFD166)
-        case .snow: return adaptiveTint(light: 0x3D6BA6, dark: 0xB8D8FA)
-        case .thunderstorm: return adaptiveTint(light: 0x454580, dark: 0xC2C4F5)
-        default: return adaptiveTint(light: 0x3A5273, dark: 0xB5C8E0)
+        case .sunny, .partlyCloudy: return Design.Color.dynamic(light: 0xD9820B, dark: 0xFFD166)
+        case .snow: return Design.Color.dynamic(light: 0x3D6BA6, dark: 0xB8D8FA)
+        case .thunderstorm: return Design.Color.dynamic(light: 0x454580, dark: 0xC2C4F5)
+        default: return Design.Color.dynamic(light: 0x3A5273, dark: 0xB5C8E0)
         }
     }
 
     private static func weatherPalette(_ kind: LifeWeatherKind) -> (UIColor, UIColor) {
-        func color(_ hex: UInt32) -> UIColor {
-            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
         func pair(_ lt: UInt32, _ lb: UInt32, _ dt: UInt32, _ db: UInt32) -> (UIColor, UIColor) {
-            (UIColor { $0.userInterfaceStyle == .dark ? color(dt) : color(lt) }, UIColor { $0.userInterfaceStyle == .dark ? color(db) : color(lb) })
+            (Design.Color.dynamic(light: lt, dark: dt), Design.Color.dynamic(light: lb, dark: db))
         }
         switch kind {
         case .sunny: return pair(0xFFE9B8, 0xFFC878, 0x5A4620, 0x3F3116)

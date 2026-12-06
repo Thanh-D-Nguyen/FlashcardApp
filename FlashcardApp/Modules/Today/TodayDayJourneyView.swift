@@ -206,8 +206,8 @@ final class TodayDayHeroView: UIView {
 final class TodayDayLineView: UIView {
     var onSelectStation: ((DayStationID) -> Void)?
 
-    private static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
-    private static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
+    static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
+    static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
     private static let nodeWidth: CGFloat = 82
 
     private let countLabel = UILabel()
@@ -353,9 +353,6 @@ final class TodayDayLineView: UIView {
 }
 
 private final class TodayStationNodeView: UIControl {
-    private static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
-    private static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
-
     private let timeLabel = UILabel(), pulseRing = UIView(), circle = UIView(), icon = UIImageView()
     private let stampLabel = UILabel(), jpLabel = UILabel(), subLabel = UILabel()
 
@@ -365,15 +362,15 @@ private final class TodayStationNodeView: UIControl {
 
         timeLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
         timeLabel.textColor = Design.Color.textSecondary; timeLabel.textAlignment = .center
-        pulseRing.layer.cornerRadius = 22; pulseRing.layer.borderWidth = 2; pulseRing.layer.borderColor = Self.yamanoteGreen.cgColor
+        pulseRing.layer.cornerRadius = 22; pulseRing.layer.borderWidth = 2; pulseRing.layer.borderColor = TodayDayLineView.yamanoteGreen.cgColor
         pulseRing.translatesAutoresizingMaskIntoConstraints = false
         circle.layer.cornerRadius = 18; circle.layer.borderWidth = 2; circle.translatesAutoresizingMaskIntoConstraints = false
         icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         icon.translatesAutoresizingMaskIntoConstraints = false; circle.addSubview(icon)
 
         stampLabel.text = "済"; stampLabel.font = Design.TextRole.mincho(size: 10, style: .caption2, maximum: 12)
-        stampLabel.textColor = Self.hankoRed; stampLabel.textAlignment = .center; stampLabel.backgroundColor = Design.Color.surface
-        stampLabel.layer.cornerRadius = 9; stampLabel.layer.borderWidth = 1.5; stampLabel.layer.borderColor = Self.hankoRed.cgColor
+        stampLabel.textColor = TodayDayLineView.hankoRed; stampLabel.textAlignment = .center; stampLabel.backgroundColor = Design.Color.surface
+        stampLabel.layer.cornerRadius = 9; stampLabel.layer.borderWidth = 1.5; stampLabel.layer.borderColor = TodayDayLineView.hankoRed.cgColor
         stampLabel.clipsToBounds = true
         stampLabel.isHidden = true; stampLabel.translatesAutoresizingMaskIntoConstraints = false
 
@@ -414,11 +411,11 @@ private final class TodayStationNodeView: UIControl {
 
         switch item.status {
         case .done:
-            circle.backgroundColor = Self.yamanoteGreen; icon.tintColor = .white
-            circle.layer.borderColor = (isFocused ? Design.Color.accent : Self.yamanoteGreen).cgColor
+            circle.backgroundColor = TodayDayLineView.yamanoteGreen; icon.tintColor = .white
+            circle.layer.borderColor = (isFocused ? Design.Color.accent : TodayDayLineView.yamanoteGreen).cgColor
         case .current:
             circle.backgroundColor = Design.Color.accent; icon.tintColor = Design.Color.onAccent
-            circle.layer.borderColor = Self.yamanoteGreen.cgColor
+            circle.layer.borderColor = TodayDayLineView.yamanoteGreen.cgColor
             if !UIAccessibility.isReduceMotionEnabled {
                 let p = CABasicAnimation(keyPath: "transform.scale")
                 p.fromValue = 0.94; p.toValue = 1.12; p.duration = 1.15; p.autoreverses = true; p.repeatCount = .infinity

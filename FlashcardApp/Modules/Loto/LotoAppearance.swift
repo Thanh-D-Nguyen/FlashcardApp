@@ -42,9 +42,7 @@ extension LotoTag {
 }
 
 enum LotoPalette {
-    static func rgb(_ value: UInt32) -> UIColor {
-        UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
+    static func rgb(_ value: UInt32) -> UIColor { Design.Color.rgb(value) }
     /// A number with no tag.
     static let plainBall = rgb(0x2E3340)
     /// Gold of the hero's accents on the indigo block.
