@@ -15,7 +15,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         if let response = connectionOptions.notificationResponse,
            DailyStudyReminder.owns(response.notification.request.identifier) {
-            DailyStudyReminder.shared.recordDelivery(identifier: response.notification.request.identifier, date: response.notification.date)
+            DailyStudyReminder.shared.recordDelivery(response.notification)
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                 DeepLinkRouter.shared.handle(url: StudyDeepLink.reviewDue.url)
             }
