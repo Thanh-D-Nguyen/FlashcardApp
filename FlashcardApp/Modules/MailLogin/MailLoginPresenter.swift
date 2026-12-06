@@ -42,6 +42,7 @@ final class MailLoginPresenter {
     private let wireframe: MailLoginWireframeInterface
     private let interactor: MailLoginInteractorInterface
     private let sync: SyncCoordinating
+    private let scheduler: ImmediateSchedulerType
     private var loginRequest: SingleAssignmentDisposable?
 
     let viewState = BehaviorRelay<MailLoginViewState>(value: .idle)
@@ -75,11 +76,13 @@ final class MailLoginPresenter {
     init(
         interactor: MailLoginInteractorInterface,
         wireframe: MailLoginWireframeInterface,
-        sync: SyncCoordinating = SyncCoordinator.shared
+        sync: SyncCoordinating = SyncCoordinator.shared,
+        scheduler: ImmediateSchedulerType = MainScheduler.instance
     ) {
         self.interactor = interactor
         self.wireframe = wireframe
         self.sync = sync
+        self.scheduler = scheduler
     }
     
     deinit {
@@ -95,7 +98,7 @@ final class MailLoginPresenter {
         viewState.accept(state)
         guard loginRequest === request else { return }
         request.setDisposable(attempt(interactor)
-            .observe(on: MainScheduler.instance)
+            .observe(on: scheduler)
             .subscribe(onSuccess: { [weak self, weak request] user in
                 guard let request else { return }
                 self?.finishLogin(request, user: user, error: nil)
