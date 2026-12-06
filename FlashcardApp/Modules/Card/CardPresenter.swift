@@ -138,7 +138,7 @@ protocol CardPresenterInterface: AnyObject {
     func signIn()
     func updateQuery(_ query: String?)
     func setSort(_ sort: CardLibrarySort)
-    func createDeck()
+    func createDeck(fromNavigationBar: Bool)
     func studyDeck(id: String)
     func editDeck(id: String)
     func requestDelete(id: String)
@@ -497,8 +497,8 @@ extension CardPresenter: CardPresenterInterface {
         reload()
     }
 
-    func createDeck() {
-        wireframe.showNewDeckOptions { [weak self] method in
+    func createDeck(fromNavigationBar: Bool) {
+        wireframe.showNewDeckOptions(fromNavigationBar: fromNavigationBar) { [weak self] method in
             guard let self else { return }
             switch method {
             case .manual:

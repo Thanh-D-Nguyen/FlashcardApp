@@ -282,7 +282,7 @@ private final class SearchWireframeStub: DictionaryWireframeInterface {
     var shown: [DictionaryItem] = []
     func showEntry(_ item: DictionaryItem) { shown.append(item) }
     func showSaved() {}
-    func showScanner() {}
+    func showScanner(fromNavigationBar: Bool) {}
     func showVoice() {}
     func showHandwriting() {}
     func showKanjiGroups() {}

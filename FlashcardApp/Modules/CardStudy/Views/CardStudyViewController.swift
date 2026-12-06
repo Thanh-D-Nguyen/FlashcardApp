@@ -61,8 +61,8 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
     }()
     private let previousButton = UIButton(configuration: .glass())
     private let nextButton = UIButton(configuration: .glass())
-    // The one primary action is a solid accent capsule (readable in both appearances); only the secondary controls are glass.
-    private let primaryButton = UIButton(configuration: Design.Button.primary(title: ""))
+    // The bottom bar is the control layer: secondary controls are glass, the one primary action is accent-tinted prominent glass.
+    private let primaryButton = UIButton(configuration: Design.Button.controlPrimary(title: ""))
     private var cardMinHeight: NSLayoutConstraint!
     private var state: CardStudyState?
     private let haptics = StudyHaptics(isEnabled: { UserDefaultsPreferences.shared.isSoundEnabled })

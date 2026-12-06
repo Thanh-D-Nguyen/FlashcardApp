@@ -11,7 +11,7 @@ import UIKit
 protocol CardWireframeInterface: AnyObject {
     func showEditor(deckId: String?, onFinish: @escaping () -> Void)
     /// The choice between typing a deck and generating one; the sheet closes before `onChoose` runs.
-    func showNewDeckOptions(onChoose: @escaping (NewDeckMethod) -> Void)
+    func showNewDeckOptions(fromNavigationBar: Bool, onChoose: @escaping (NewDeckMethod) -> Void)
     /// `onImported` runs with the local deck id after the generator has closed.
     func showDeckGenerator(onImported: @escaping (String) -> Void)
     func showStudy(deckId: String)
@@ -57,8 +57,9 @@ extension CardWireframe: CardWireframeInterface {
         NewDeckFlow.presentEditor(from: viewController, deckId: deckId, onFinish: onFinish)
     }
 
-    func showNewDeckOptions(onChoose: @escaping (NewDeckMethod) -> Void) {
-        NewDeckFlow.presentOptions(from: viewController, onChoose: onChoose)
+    func showNewDeckOptions(fromNavigationBar: Bool, onChoose: @escaping (NewDeckMethod) -> Void) {
+        let host = viewController
+        NewDeckFlow.presentOptions(from: host, sourceItem: fromNavigationBar ? host.addItem : nil, onChoose: onChoose)
     }
 
     func showDeckGenerator(onImported: @escaping (String) -> Void) {

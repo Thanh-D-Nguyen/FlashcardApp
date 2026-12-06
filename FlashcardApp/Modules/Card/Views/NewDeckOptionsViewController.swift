@@ -8,12 +8,16 @@ enum NewDeckMethod: Equatable {
 /// Shared presentation flow for creating a new deck (sheet chooser, manual editor, or auto-generator).
 /// Reused by `CardWireframe` and `TodayWireframe` so both entry points stay identical.
 enum NewDeckFlow {
-    static func presentOptions(from presenter: UIViewController, onChoose: @escaping (NewDeckMethod) -> Void) {
+    static func presentOptions(from presenter: UIViewController, sourceItem: UIBarButtonItem? = nil,
+                               onChoose: @escaping (NewDeckMethod) -> Void) {
         let options = NewDeckOptionsViewController(onChoose: onChoose)
         options.modalPresentationStyle = .pageSheet
         if let sheet = options.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
+        }
+        if let sourceItem {
+            options.preferredTransition = .zoom { [weak sourceItem] _ in sourceItem }
         }
         presenter.present(options, animated: true)
     }

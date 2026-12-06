@@ -23,6 +23,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     private var items: [DictionaryItem] = []
     private var footer: ResultsFooter = .none
     private var home = DictionaryHome()
+    private(set) weak var scanBarButtonItem: UIBarButtonItem?
     private var renderedResults: DictionaryResults?
     private var terms: [String] = []
     private var isDimmed = false
@@ -63,6 +64,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         tableView.accessibilityIdentifier = "dictionary_results"
         tableView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(tableView)
+        setContentScrollView(tableView, for: .bottom)
         NSLayoutConstraint.activate([
             tableView.topAnchor.constraint(equalTo: view.topAnchor),
             tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -105,6 +107,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         let scan = UIBarButtonItem(image: UIImage(systemName: "text.viewfinder"), style: .plain, target: self, action: #selector(openScanner))
         scan.accessibilityLabel = NSLocalizedString("Scan text", comment: "")
         scan.accessibilityIdentifier = "dictionary_scan"
+        scanBarButtonItem = scan
         let handwriting = UIBarButtonItem(image: UIImage(systemName: "pencil.and.scribble"), style: .plain, target: self, action: #selector(openHandwriting))
         handwriting.accessibilityLabel = NSLocalizedString("Handwriting search", comment: "")
         handwriting.accessibilityIdentifier = "dictionary_handwriting"
@@ -132,7 +135,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     }
 
     @objc private func openSaved() { presenter.showSaved() }
-    @objc private func openScanner() { presenter.showScanner() }
+    @objc private func openScanner() { presenter.showScanner(fromNavigationBar: true) }
     @objc private func openHandwriting() { presenter.showHandwriting() }
     @objc private func openKanjiGroups() { presenter.showKanjiGroups() }
 
@@ -179,7 +182,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
                 stateView.isHidden = false
                 stateView.configure(.call(symbol: "character.book.closed.ja", title: NSLocalizedString("Look up Japanese", comment: ""),
                                           message: NSLocalizedString("Search a word, kanji, grammar point or sentence in Japanese, Vietnamese or romaji.", comment: ""),
-                                          actionTitle: NSLocalizedString("Scan text", comment: ""))) { [weak self] in self?.presenter.showScanner() }
+                                          actionTitle: NSLocalizedString("Scan text", comment: ""))) { [weak self] in self?.presenter.showScanner(fromNavigationBar: false) }
             }
             tableView.reloadData()
         case .tooShort:
@@ -440,7 +443,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     /// (a Japanese keyboard cannot be driven by the simulator tooling).
     private func applyDebugLaunchArguments() {
         let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-DictionaryOpenScanner") { DispatchQueue.main.async { [weak self] in self?.presenter.showScanner() } }
+        if arguments.contains("-DictionaryOpenScanner") { DispatchQueue.main.async { [weak self] in self?.presenter.showScanner(fromNavigationBar: false) } }
         if arguments.contains("-DictionaryOpenHandwriting") { DispatchQueue.main.async { [weak self] in self?.presenter.showHandwriting() } }
         if arguments.contains("-DictionaryOpenKanjiGroups") { DispatchQueue.main.async { [weak self] in self?.presenter.showKanjiGroups() } }
         if arguments.contains("-DictionaryOpenVoice") { DispatchQueue.main.async { [weak self] in self?.presenter.showVoice() } }

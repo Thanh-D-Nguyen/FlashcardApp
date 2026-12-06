@@ -13,7 +13,7 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
     private let cardView = StudyCardView()
     private let stateView = StateView()
     private let summaryView = ReviewSummaryView()
-    private let showAnswerButton = PressableButton(configuration: Design.Button.primary(title: NSLocalizedString("Show answer", comment: "")))
+    private let showAnswerButton = PressableButton(configuration: Design.Button.controlPrimary(title: NSLocalizedString("Show answer", comment: "")))
     private let ratingGrid = UIStackView()
     /// The multiple-choice answers (K-07); shown only while the server supplied a question and the learner has not answered it.
     private let choiceStack = UIStackView()

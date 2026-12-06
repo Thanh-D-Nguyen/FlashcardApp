@@ -95,7 +95,7 @@ private final class FakeSearchPresenter: DictionaryPresenterInterface {
     func deleteViewedItem(_ item: DictionaryItem) {}
     func clearViewedItems() {}
     func showSaved() {}
-    func showScanner() {}
+    func showScanner(fromNavigationBar: Bool) {}
     func showVoice() {}
     func showHandwriting() {}
     func showKanjiGroups() {}

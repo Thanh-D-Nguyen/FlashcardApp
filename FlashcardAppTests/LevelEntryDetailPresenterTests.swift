@@ -275,7 +275,7 @@ private final class ColdDictionaryInteractorSpy: DictionaryInteractorInterface {
 private final class DummyDictionaryWireframe: DictionaryWireframeInterface {
     func showEntry(_ item: DictionaryItem) {}
     func showSaved() {}
-    func showScanner() {}
+    func showScanner(fromNavigationBar: Bool) {}
     func showVoice() {}
     func showHandwriting() {}
     func showKanjiGroups() {}

@@ -49,6 +49,9 @@ extension CardStudyWireframe: CardStudyWireframeInterface {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
+        navigation.preferredTransition = .zoom { [weak host = viewController] _ in
+            host?.navigationItem.rightBarButtonItem
+        }
         viewController.present(navigation, animated: true)
     }
 

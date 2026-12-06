@@ -113,7 +113,7 @@ final class CardPresenterTests: XCTestCase {
 
     func test_createAndEditOpenTheEditorAndReloadWhenItFinishes() {
         interactor.decks = [desk("a", "A")]
-        presenter.createDeck()
+        presenter.createDeck(fromNavigationBar: false)
         XCTAssertEqual(wireframe.optionSheets, 1, "Creating a deck first offers typing it or generating it")
         XCTAssertTrue(wireframe.editors.isEmpty)
         wireframe.choose(.manual)
@@ -126,7 +126,7 @@ final class CardPresenterTests: XCTestCase {
 
     func test_generatingADeckListsItAndOpensItInTheEditor() {
         interactor.decks = [desk("generated", "N5")]
-        presenter.createDeck()
+        presenter.createDeck(fromNavigationBar: false)
         wireframe.choose(.automatic)
         XCTAssertEqual(wireframe.generators, 1)
         XCTAssertTrue(wireframe.editors.isEmpty, "The editor opens only once a deck was imported")
@@ -209,7 +209,7 @@ final class FakeCardWireframe: CardWireframeInterface {
     private var chooseMethod: ((NewDeckMethod) -> Void)?
     private var generatorFinish: ((String) -> Void)?
 
-    func showNewDeckOptions(onChoose: @escaping (NewDeckMethod) -> Void) { optionSheets += 1; chooseMethod = onChoose }
+    func showNewDeckOptions(fromNavigationBar: Bool, onChoose: @escaping (NewDeckMethod) -> Void) { optionSheets += 1; chooseMethod = onChoose }
     func showDeckGenerator(onImported: @escaping (String) -> Void) { generators += 1; generatorFinish = onImported }
     func choose(_ method: NewDeckMethod) { chooseMethod?(method) }
     func finishGenerator(deckId: String) { generatorFinish?(deckId) }
