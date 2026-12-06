@@ -77,7 +77,12 @@ final class StartUpPresenter {
         isFinished = true
         graceTimer.disposable = Disposables.create()
         // Cross-fade only away from a visible loading state; otherwise the cut is invisible.
-        wireframe.navigateToMain(animated: stateRelay.value == .slow)
+        let animated = stateRelay.value == .slow
+        if interactor.shouldShowOnboarding() {
+            wireframe.navigateToOnboarding(animated: animated)
+        } else {
+            wireframe.navigateToMain(animated: animated)
+        }
     }
 
     private func failPreparation(_ error: AppError) {

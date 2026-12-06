@@ -366,6 +366,18 @@ extension SettingPresenter {
                 guard let self, changeID == self.reminderChangeID else { return }
                 self.finishReminderChange(error)
             }
+        case "study_goal":
+            guard let goal = OnboardingGoal(rawValue: optionID) else { return }
+            interactor.setStudyGoal(goal.rawValue)
+            reloadSections()
+        case "study_level":
+            guard let level = OnboardingLevel(rawValue: optionID) else { return }
+            interactor.setStudyLevel(level.rawValue)
+            reloadSections()
+        case "daily_goal":
+            guard let minutes = Int(optionID), OnboardingDailyMinutes(rawValue: minutes) != nil else { return }
+            interactor.setDailyGoalMinutes(minutes)
+            reloadSections()
         default:
             return
         }
@@ -721,7 +733,11 @@ private extension SettingPresenter {
         )
 
         var sections = [accountSection, preferencesSection, generalSection, aboutSection]
+        if let studySection = buildStudyPlanSection() {
+            sections.insert(studySection, at: 2)
+        }
         if let user {
+            let dataIndex = sections.count - 1
             sections.insert(SettingSection(
                 title: NSLocalizedString("Your data", comment: "Settings section about the account's data"),
                 items: [
@@ -744,7 +760,7 @@ private extension SettingPresenter {
                         iconName: "person.crop.circle.badge.xmark"
                     ))
                 ]
-            ), at: 3)
+            ), at: dataIndex)
         }
 
         if user != nil {
@@ -768,5 +784,43 @@ private extension SettingPresenter {
         }
 
         return sections
+    }
+
+    func buildStudyPlanSection() -> SettingSection? {
+        let storedGoal = interactor.getStudyGoal()
+        let storedLevel = interactor.getStudyLevel()
+        let storedMinutes = interactor.getDailyGoalMinutes()
+        guard storedGoal != nil || storedLevel != nil || storedMinutes != nil else { return nil }
+
+        let goal = storedGoal.flatMap(OnboardingGoal.init(rawValue:)) ?? .exam
+        let level = storedLevel.flatMap(OnboardingLevel.init(rawValue:)) ?? .n5
+        let minutes = storedMinutes.flatMap(OnboardingDailyMinutes.init(rawValue:)) ?? .ten
+
+        return SettingSection(
+            title: NSLocalizedString("Study plan", comment: "Settings section for onboarding goal, level and daily target"),
+            items: [
+                .choice(ChoiceConfig(
+                    id: "study_goal",
+                    title: NSLocalizedString("Goal", comment: "Onboarding summary row: goal"),
+                    iconName: "target",
+                    options: OnboardingGoal.allCases.map { ChoiceOption(id: $0.rawValue, title: $0.title) },
+                    selectedID: goal.rawValue
+                )),
+                .choice(ChoiceConfig(
+                    id: "study_level",
+                    title: NSLocalizedString("Level", comment: "Onboarding summary row: level"),
+                    iconName: "chart.bar",
+                    options: OnboardingLevel.allCases.map { ChoiceOption(id: $0.rawValue, title: $0.shortTitle) },
+                    selectedID: level.rawValue
+                )),
+                .choice(ChoiceConfig(
+                    id: "daily_goal",
+                    title: NSLocalizedString("Daily goal", comment: "Onboarding summary row: daily study goal"),
+                    iconName: "timer",
+                    options: OnboardingDailyMinutes.allCases.map { ChoiceOption(id: String($0.rawValue), title: $0.longTitle) },
+                    selectedID: String(minutes.rawValue)
+                ))
+            ]
+        )
     }
 }

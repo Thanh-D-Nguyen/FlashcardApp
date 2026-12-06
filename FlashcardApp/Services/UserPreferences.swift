@@ -16,6 +16,32 @@ protocol UserPreferencesInterface: AnyObject {
     var reminderHour: Int { get set }
     var notificationAuthorizationStatus: UNAuthorizationStatus { get set }
     var isSoundEnabled: Bool { get set }
+    var hasCompletedOnboarding: Bool { get set }
+    /// `OnboardingGoal` raw value, or nil if not chosen yet.
+    var studyGoal: String? { get set }
+    /// `OnboardingLevel` raw value ("N5"..."N1" or "unknown"), or nil if not chosen yet.
+    var studyLevel: String? { get set }
+    /// Daily study minute goal (5, 10, or 20), or nil if not chosen yet.
+    var dailyGoalMinutes: Int? { get set }
+}
+
+extension UserPreferencesInterface {
+    var hasCompletedOnboarding: Bool {
+        get { false }
+        set {}
+    }
+    var studyGoal: String? {
+        get { nil }
+        set {}
+    }
+    var studyLevel: String? {
+        get { nil }
+        set {}
+    }
+    var dailyGoalMinutes: Int? {
+        get { nil }
+        set {}
+    }
 }
 
 final class UserDefaultsPreferences: UserPreferencesInterface {
@@ -31,6 +57,10 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
         static let reminderHour = "com.flashcardapp.settings.reminderHour"
         static let notificationAuthStatus = "com.flashcardapp.settings.notificationAuthStatus"
         static let sound = "com.flashcardapp.settings.sound"
+        static let onboardingCompleted = "com.flashcardapp.onboarding.completed"
+        static let studyGoal = "com.flashcardapp.settings.studyGoal"
+        static let studyLevel = "com.flashcardapp.settings.studyLevel"
+        static let dailyGoalMinutes = "com.flashcardapp.settings.dailyGoalMinutes"
         /// The key iOS itself reads for the app's language list at launch.
         static let appleLanguages = "AppleLanguages"
     }
@@ -83,5 +113,47 @@ final class UserDefaultsPreferences: UserPreferencesInterface {
     var isSoundEnabled: Bool {
         get { defaults.object(forKey: Keys.sound) == nil || defaults.bool(forKey: Keys.sound) }
         set { defaults.set(newValue, forKey: Keys.sound) }
+    }
+
+    var hasCompletedOnboarding: Bool {
+        get { defaults.bool(forKey: Keys.onboardingCompleted) }
+        set { defaults.set(newValue, forKey: Keys.onboardingCompleted) }
+    }
+
+    var studyGoal: String? {
+        get { defaults.string(forKey: Keys.studyGoal) }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: Keys.studyGoal)
+            } else {
+                defaults.removeObject(forKey: Keys.studyGoal)
+            }
+        }
+    }
+
+    var studyLevel: String? {
+        get { defaults.string(forKey: Keys.studyLevel) }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: Keys.studyLevel)
+            } else {
+                defaults.removeObject(forKey: Keys.studyLevel)
+            }
+        }
+    }
+
+    var dailyGoalMinutes: Int? {
+        get {
+            guard let stored = defaults.object(forKey: Keys.dailyGoalMinutes) as? Int,
+                  [5, 10, 20].contains(stored) else { return nil }
+            return stored
+        }
+        set {
+            if let newValue, [5, 10, 20].contains(newValue) {
+                defaults.set(newValue, forKey: Keys.dailyGoalMinutes)
+            } else {
+                defaults.removeObject(forKey: Keys.dailyGoalMinutes)
+            }
+        }
     }
 }
