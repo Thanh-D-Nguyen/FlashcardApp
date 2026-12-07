@@ -76,12 +76,58 @@ final class DictionaryViewControllerTests: XCTestCase {
         XCTAssertLessThanOrEqual(scroll.frame.maxY, stateView.bounds.height - table.adjustedContentInset.bottom + 0.5,
                                  "StateView scroll viewport must stay above tab bar adjusted inset so CTA is never occluded")
     }
+
+    func testIdleHomeShowsKanjiEntryCardWithVisibleLabelAndOpensKanjiGroupsOnTap() throws {
+        presenter.state.accept(.idle)
+        controller.view.layoutIfNeeded()
+        table.layoutIfNeeded()
+
+        let banner = try XCTUnwrap(table.tableHeaderView as? DictionaryKanjiEntryBannerView, "Idle Dictionary home must show the Kanji by theme banner")
+        XCTAssertEqual(banner.card.accessibilityIdentifier, "dictionary_kanji_entry_card")
+        XCTAssertEqual(banner.card.accessibilityLabel, NSLocalizedString("Kanji by theme", comment: ""))
+        XCTAssertGreaterThanOrEqual(banner.card.bounds.height, Design.HitTarget.minimum)
+
+        let stateView = try XCTUnwrap(table.backgroundView as? StateView)
+        XCTAssertEqual(stateView.topContentInset, banner.frame.height, accuracy: 0.5,
+                       "Empty home state must sit below the Kanji entry banner without overlapping")
+
+        banner.card.sendActions(for: .touchUpInside)
+        XCTAssertEqual(presenter.kanjiGroupsCalls, 1)
+
+        // While searching or showing errors, the home banner hides and restores StateView inset to 0.
+        presenter.state.accept(results(10))
+        XCTAssertNil(table.tableHeaderView)
+        XCTAssertEqual(stateView.topContentInset, 0)
+
+        presenter.state.accept(.idle)
+        XCTAssertNotNil(table.tableHeaderView)
+    }
+
+    func testKanjiEntryCardDisplaysRealSummaryOnlyWhenLoaded() throws {
+        presenter.state.accept(.idle)
+        let banner = try XCTUnwrap(table.tableHeaderView as? DictionaryKanjiEntryBannerView)
+        XCTAssertNil(banner.card.accessibilityValue, "No count or sample should be fabricated before API data loads")
+
+        let group = KanjiThemeGroup(BJTKanjiGroupDTO(id: "g1", slug: "an-uong", titleVi: "Ăn uống", dayIndex: 1, members: [
+            BJTKanjiCardDTO(id: "k1", character: "米", position: 1, cardReading: "こめ", glossVi: "gạo"),
+            BJTKanjiCardDTO(id: "k2", character: "水", position: 2, cardReading: "みず", glossVi: "nước")
+        ]))
+        let summary = try XCTUnwrap(KanjiThemeSummary(groups: [group]))
+        presenter.kanjiSummary.accept(summary)
+        let expectedStats = String.localizedStringWithFormat(
+            NSLocalizedString("%1$lld themes · %2$lld characters", comment: ""), 1, 2
+        )
+        XCTAssertTrue(banner.card.accessibilityValue?.contains(expectedStats) == true)
+        XCTAssertTrue(banner.card.accessibilityValue?.contains("米") == true)
+    }
 }
 
 private final class FakeSearchPresenter: DictionaryPresenterInterface {
     let state = BehaviorRelay<DictionaryState>(value: .idle)
     let home = BehaviorRelay<DictionaryHome>(value: DictionaryHome())
+    let kanjiSummary = BehaviorRelay<KanjiThemeSummary?>(value: nil)
     let requestedQuery = PublishRelay<String>()
+    var kanjiGroupsCalls = 0
     func searchText(_ text: String?, withType type: Int) {}
     func searchText(_ text: String?, scopeChangedTo type: Int) {}
     func commit(_ text: String?) {}
@@ -98,5 +144,5 @@ private final class FakeSearchPresenter: DictionaryPresenterInterface {
     func showScanner(fromNavigationBar: Bool) {}
     func showVoice() {}
     func showHandwriting() {}
-    func showKanjiGroups() {}
+    func showKanjiGroups() { kanjiGroupsCalls += 1 }
 }

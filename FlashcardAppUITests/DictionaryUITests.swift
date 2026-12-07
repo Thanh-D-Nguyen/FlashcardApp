@@ -444,4 +444,17 @@ final class DictionaryUITests: XCTestCase {
         app.buttons["voice_close"].tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     }
+
+    // MARK: 14. Kanji by theme home entry card
+
+    func testKanjiByThemeEntryCardOnDictionaryHomeOpensKanjiGrid() {
+        let app = makeApp()
+        app.launch()
+        openDictionary(app)
+        let card = app.buttons["dictionary_kanji_entry_card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Dictionary home shows the labeled Kanji by theme card")
+        XCTAssertTrue(card.label.contains("Kanji theo chủ đề"))
+        card.tap()
+        XCTAssertTrue(app.collectionViews["kanji_browse_grid"].waitForExistence(timeout: 10), "Tapping the card opens the Kanji grid")
+    }
 }

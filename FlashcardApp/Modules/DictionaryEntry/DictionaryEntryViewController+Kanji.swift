@@ -1,40 +1,10 @@
+import Kingfisher
 import UIKit
 
 extension DictionaryEntryViewController {
     func kanjiContents(_ kanji: KanjiDetail, state: DictionaryEntryState) -> [UIView] {
         var views: [UIView] = []
-
-        let glyph = label(.kanjiGlyph, kanji.character)
-        glyph.textAlignment = .center
-        glyph.accessibilityIdentifier = "entry_title"
-        glyph.accessibilityTraits = .header
-        glyph.accessibilityLabel = [kanji.character, kanji.meaning].compactMap { $0 }.joined(separator: ", ")
-        glyph.setContentHuggingPriority(.required, for: .horizontal)
-        glyph.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        let facts = UIStackView()
-        facts.axis = .vertical
-        facts.spacing = Design.Spacing.xs
-        if let meaning = kanji.meaning {
-            let meaningLabel = label(.answer, meaning)
-            meaningLabel.font = meaningLabel.font.withWeight(.semibold)
-            meaningLabel.accessibilityIdentifier = "entry_meaning_1"
-            facts.addArrangedSubview(meaningLabel)
-        }
-        var numbers: [String] = []
-        if let count = kanji.strokeCount { numbers.append(String.localizedStringWithFormat(NSLocalizedString("%lld strokes", comment: "Stroke count of a kanji"), count)) }
-        if let level = kanji.level { numbers.append(String(format: NSLocalizedString("JLPT level %@", comment: "Level tag; %@ is N5…N1"), level)) }
-        if !numbers.isEmpty { facts.addArrangedSubview(label(.metadata, numbers.joined(separator: "  ·  "))) }
-        if let frequency = kanji.frequency {
-            facts.addArrangedSubview(label(.metadata, String(format: NSLocalizedString("Frequency rank %@", comment: "Kanji frequency rank; %@ is a number"),
-                                                              frequency.formatted(.number.locale(AppLanguage.current.locale)))))
-        }
-
-        let header = UIStackView(arrangedSubviews: [glyph, facts])
-        header.axis = useVerticalActions ? .vertical : .horizontal
-        header.alignment = useVerticalActions ? .leading : .center
-        header.spacing = Design.Spacing.l
-        views.append(header)
+        views.append(kanjiPosterHeader(kanji, poster: state.kanjiPoster))
         views.append(actionRow(speak: nil, state: state))
 
         views += readingsSection(kanji)
@@ -52,6 +22,194 @@ extension DictionaryEntryViewController {
         views += wordsSection(kanji)
         views += explanationSection(kanji)
         return views
+    }
+
+    /// Poster-style top card shared visually with `KanjiCardCell`: primary reading, large kanji glyph,
+    /// optional illustration (only when a validated URL exists), Vietnamese everyday gloss, and Sino-Vietnamese (Hán-Việt).
+    private func kanjiPosterHeader(_ kanji: KanjiDetail, poster: KanjiPosterContext?) -> UIView {
+        let card = UIView()
+        card.backgroundColor = KanjiPosterPalette.surface
+        card.layer.cornerRadius = Design.Radius.card
+        card.layer.cornerCurve = .continuous
+        card.layer.borderWidth = 1
+        card.observeAdaptiveBorder { Design.Color.border }
+        card.clipsToBounds = true
+        card.accessibilityIdentifier = "entry_kanji_poster_header"
+
+        let primaryReading = poster?.reading ?? kanji.kunyomi.first ?? kanji.onyomi.first
+        var metaParts: [String] = []
+        if let count = kanji.strokeCount {
+            metaParts.append(String.localizedStringWithFormat(NSLocalizedString("%lld strokes", comment: "Stroke count of a kanji"), count))
+        }
+        if let level = kanji.level {
+            metaParts.append(String(format: NSLocalizedString("JLPT level %@", comment: "Level tag; %@ is N5…N1"), level))
+        }
+
+        let topRow = UIStackView()
+        topRow.axis = useVerticalActions ? .vertical : .horizontal
+        topRow.alignment = useVerticalActions ? .leading : .firstBaseline
+        topRow.spacing = Design.Spacing.s
+
+        if let primaryReading, !primaryReading.isEmpty {
+            let readingLabel = UILabel()
+            readingLabel.font = Design.TextRole.weighted(.subheadline, weight: .semibold)
+            readingLabel.adjustsFontForContentSizeCategory = true
+            readingLabel.textColor = KanjiPosterPalette.ink
+            readingLabel.text = primaryReading
+            readingLabel.numberOfLines = 0
+            readingLabel.accessibilityIdentifier = "entry_kanji_reading"
+            topRow.addArrangedSubview(readingLabel)
+        }
+        if !metaParts.isEmpty {
+            if !useVerticalActions, !topRow.arrangedSubviews.isEmpty {
+                topRow.addArrangedSubview(UIView())
+            }
+            let metaLabel = UILabel()
+            metaLabel.font = .preferredFont(forTextStyle: .footnote)
+            metaLabel.adjustsFontForContentSizeCategory = true
+            metaLabel.textColor = KanjiPosterPalette.secondaryInk
+            metaLabel.text = metaParts.joined(separator: "  ·  ")
+            metaLabel.numberOfLines = 0
+            metaLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+            topRow.addArrangedSubview(metaLabel)
+        }
+
+        let glyph = UILabel()
+        glyph.font = Design.TextRole.mincho(size: 96, style: .largeTitle, maximum: 150)
+        glyph.adjustsFontForContentSizeCategory = true
+        glyph.textColor = KanjiPosterPalette.ink
+        glyph.text = kanji.character
+        glyph.textAlignment = .center
+        glyph.accessibilityIdentifier = "entry_title"
+        glyph.accessibilityTraits = .header
+        glyph.accessibilityLabel = [kanji.character, kanji.meaning].compactMap { $0 }.joined(separator: ", ")
+        glyph.setContentHuggingPriority(.required, for: .horizontal)
+        glyph.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let facts = UIStackView()
+        facts.axis = .vertical
+        facts.alignment = .leading
+        facts.spacing = Design.Spacing.xs
+
+        let hanViet = kanji.meaning ?? poster?.meaningVi
+        let glossVi = poster?.glossVi
+        let hasDistinctGloss = glossVi != nil && glossVi?.caseInsensitiveCompare(hanViet ?? "") != .orderedSame
+
+        if hasDistinctGloss, let glossVi {
+            let glossLabel = UILabel()
+            glossLabel.font = Design.TextRole.weighted(.title2, weight: .bold)
+            glossLabel.adjustsFontForContentSizeCategory = true
+            glossLabel.textColor = KanjiPosterPalette.glossCrimson
+            glossLabel.text = glossVi
+            glossLabel.numberOfLines = 0
+            glossLabel.accessibilityIdentifier = "entry_gloss_vi"
+            facts.addArrangedSubview(glossLabel)
+
+            if let hanViet {
+                let hanVietLabel = UILabel()
+                hanVietLabel.font = Design.TextRole.weighted(.subheadline, weight: .semibold)
+                hanVietLabel.adjustsFontForContentSizeCategory = true
+                hanVietLabel.textColor = KanjiPosterPalette.secondaryInk
+                hanVietLabel.text = String(format: NSLocalizedString("Sino-Vietnamese: %@", comment: "Kanji detail: Sino-Vietnamese reading label"), hanViet)
+                hanVietLabel.numberOfLines = 0
+                hanVietLabel.accessibilityIdentifier = "entry_meaning_1"
+                facts.addArrangedSubview(hanVietLabel)
+            }
+        } else if let hanViet {
+            let meaningLabel = UILabel()
+            meaningLabel.font = Design.TextRole.weighted(.title2, weight: .bold)
+            meaningLabel.adjustsFontForContentSizeCategory = true
+            meaningLabel.textColor = KanjiPosterPalette.glossCrimson
+            meaningLabel.text = hanViet
+            meaningLabel.numberOfLines = 0
+            meaningLabel.accessibilityIdentifier = "entry_meaning_1"
+            facts.addArrangedSubview(meaningLabel)
+        }
+
+        if let frequency = kanji.frequency {
+            let freqLabel = UILabel()
+            freqLabel.font = .preferredFont(forTextStyle: .footnote)
+            freqLabel.adjustsFontForContentSizeCategory = true
+            freqLabel.textColor = KanjiPosterPalette.secondaryInk
+            freqLabel.numberOfLines = 0
+            freqLabel.text = String(format: NSLocalizedString("Frequency rank %@", comment: "Kanji frequency rank; %@ is a number"),
+                                    frequency.formatted(.number.locale(AppLanguage.current.locale)))
+            facts.addArrangedSubview(freqLabel)
+        }
+
+        let heroRow = UIStackView()
+        heroRow.axis = useVerticalActions ? .vertical : .horizontal
+        heroRow.alignment = useVerticalActions ? .leading : .center
+        heroRow.spacing = Design.Spacing.l
+        heroRow.addArrangedSubview(glyph)
+
+        if let url = poster?.illustrationURL {
+            let illustrationBox = makePosterIllustrationView(url: url)
+            heroRow.addArrangedSubview(illustrationBox)
+        }
+
+        let root = UIStackView()
+        root.axis = .vertical
+        root.alignment = .fill
+        root.spacing = Design.Spacing.m
+        if !topRow.arrangedSubviews.isEmpty { root.addArrangedSubview(topRow) }
+        if poster?.illustrationURL != nil {
+            // With an illustration beside the large glyph, facts sit cleanly below both like a poster caption.
+            root.addArrangedSubview(heroRow)
+            if !facts.arrangedSubviews.isEmpty { root.addArrangedSubview(facts) }
+        } else {
+            if !facts.arrangedSubviews.isEmpty { heroRow.addArrangedSubview(facts) }
+            root.addArrangedSubview(heroRow)
+        }
+
+        root.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(root)
+        NSLayoutConstraint.activate([
+            root.topAnchor.constraint(equalTo: card.topAnchor, constant: Design.Spacing.l),
+            root.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Design.Spacing.l),
+            root.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Design.Spacing.l),
+            root.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Design.Spacing.l)
+        ])
+        return card
+    }
+
+    private func makePosterIllustrationView(url: URL) -> UIView {
+        let box = UIView()
+        box.backgroundColor = KanjiPosterPalette.tileFill
+        box.layer.cornerRadius = Design.Radius.chip
+        box.layer.cornerCurve = .continuous
+        box.clipsToBounds = true
+        box.accessibilityIdentifier = "entry_kanji_illustration"
+        box.translatesAutoresizingMaskIntoConstraints = false
+
+        let imageView = UIImageView()
+        imageView.contentMode = .scaleAspectFit
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(imageView)
+
+        let side: CGFloat = 104
+        NSLayoutConstraint.activate([
+            box.widthAnchor.constraint(equalToConstant: side),
+            box.heightAnchor.constraint(equalToConstant: side),
+            imageView.topAnchor.constraint(equalTo: box.topAnchor, constant: Design.Spacing.xs),
+            imageView.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -Design.Spacing.xs),
+            imageView.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: Design.Spacing.xs),
+            imageView.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -Design.Spacing.xs)
+        ])
+
+        let scale = max(traitCollection.displayScale, 2)
+        let targetPixels = CGSize(width: side * scale, height: side * scale)
+        let options: KingfisherOptionsInfo = [
+            .processor(DownsamplingImageProcessor(size: targetPixels)),
+            .scaleFactor(1),
+            .cacheOriginalImage
+        ]
+        imageView.kf.setImage(with: url, options: options) { [weak box] result in
+            if case .failure = result {
+                box?.isHidden = true
+            }
+        }
+        return box
     }
 
     // MARK: Readings

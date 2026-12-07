@@ -1,6 +1,19 @@
 import Kingfisher
 import UIKit
 
+/// Shared poster visual tokens for the illustrated kanji grid, its Discover/Dictionary
+/// entry cards, and the kanji detail poster header. Poster faces intentionally stay on a
+/// light paper surface in dark mode (SPEC 2.3), so text colors are fixed dark tones.
+enum KanjiPosterPalette {
+    static let surface: UIColor = .white
+    static let ink = UIColor(white: 0.12, alpha: 1)
+    static let secondaryInk = UIColor(white: 0.38, alpha: 1)
+    static let glossCrimson = UIColor(red: 0xB3 / 255, green: 0x26 / 255, blue: 0x1E / 255, alpha: 1)
+    static let tileFill = UIColor(red: 0xEE / 255, green: 0xF2 / 255, blue: 0xF8 / 255, alpha: 1)
+    static let chipFill = UIColor(red: 0xF6 / 255, green: 0xF3 / 255, blue: 0xED / 255, alpha: 1)
+    static let border = UIColor(white: 0.86, alpha: 1)
+}
+
 /// One illustrated kanji card (SPEC 2.1): reading on top, big kanji on the
 /// left with the illustration area on the right, Vietnamese gloss at the
 /// bottom. The card face keeps its light poster surface in dark mode
@@ -21,9 +34,9 @@ final class KanjiCardCell: UICollectionViewCell {
     private let glossLabel = UILabel()
     private let meaningLabel = UILabel()
 
-    private static let faceText = UIColor(white: 0.12, alpha: 1)
-    private static let faceSecondary = UIColor(white: 0.38, alpha: 1)
-    private static let glossColor = UIColor(red: 0xB3 / 255, green: 0x26 / 255, blue: 0x1E / 255, alpha: 1)
+    private static let faceText = KanjiPosterPalette.ink
+    private static let faceSecondary = KanjiPosterPalette.secondaryInk
+    private static let glossColor = KanjiPosterPalette.glossCrimson
 
     override init(frame: CGRect) {
         super.init(frame: frame)

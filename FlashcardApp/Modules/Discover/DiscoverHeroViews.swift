@@ -407,3 +407,251 @@ final class DiscoverHeroView: UIView {
         watermark.layer.add(breathe, forKey: "breathe")
     }
 }
+
+/// Poster-style hero entry for "Kanji by theme" on Discover, visually paired with `KanjiCardCell`.
+/// Shows real sample kanji and theme/card counts only after the API responds; never fabricates numbers.
+final class DiscoverKanjiPosterCard: UIControl {
+    private let mainStack = UIStackView()
+    private let posterBox = UIView()
+    private let posterReadingLabel = UILabel()
+    private let posterKanjiLabel = UILabel()
+    private let posterGlossLabel = UILabel()
+    private let infoStack = UIStackView()
+    private let eyebrowLabel = UILabel()
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let previewRow = UIStackView()
+    private let sampleStack = UIStackView()
+    private let statsLabel = UILabel()
+    private var posterWidthConstraint: NSLayoutConstraint?
+
+    private let feature: DiscoverFeature
+    private var currentSummary: KanjiThemeSummary?
+
+    init(feature: DiscoverFeature = .kanjiThemes) {
+        self.feature = feature
+        super.init(frame: .zero)
+        setupUI()
+        applySummary(nil)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func setupUI() {
+        backgroundColor = KanjiPosterPalette.surface
+        layer.cornerRadius = Design.Radius.card
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1
+        observeAdaptiveBorder { Design.Color.border }
+        clipsToBounds = true
+
+        posterBox.backgroundColor = KanjiPosterPalette.tileFill
+        posterBox.layer.cornerRadius = Design.Radius.chip
+        posterBox.layer.cornerCurve = .continuous
+        posterBox.layer.borderWidth = 1
+        posterBox.layer.borderColor = KanjiPosterPalette.border.withAlphaComponent(0.6).cgColor
+        posterBox.isUserInteractionEnabled = false
+        posterBox.translatesAutoresizingMaskIntoConstraints = false
+
+        posterReadingLabel.font = Design.TextRole.weighted(.caption2, weight: .medium, maximum: 18)
+        posterReadingLabel.adjustsFontForContentSizeCategory = true
+        posterReadingLabel.textColor = KanjiPosterPalette.secondaryInk
+        posterReadingLabel.textAlignment = .center
+        posterReadingLabel.numberOfLines = 1
+        posterReadingLabel.adjustsFontSizeToFitWidth = true
+        posterReadingLabel.minimumScaleFactor = 0.75
+
+        posterKanjiLabel.font = Design.TextRole.mincho(size: 44, style: .largeTitle, maximum: 62)
+        posterKanjiLabel.adjustsFontForContentSizeCategory = true
+        posterKanjiLabel.textColor = KanjiPosterPalette.ink
+        posterKanjiLabel.textAlignment = .center
+
+        posterGlossLabel.font = Design.TextRole.weighted(.caption1, weight: .bold, maximum: 20)
+        posterGlossLabel.adjustsFontForContentSizeCategory = true
+        posterGlossLabel.textColor = KanjiPosterPalette.glossCrimson
+        posterGlossLabel.textAlignment = .center
+        posterGlossLabel.numberOfLines = 1
+        posterGlossLabel.adjustsFontSizeToFitWidth = true
+        posterGlossLabel.minimumScaleFactor = 0.75
+
+        let posterInner = UIStackView(arrangedSubviews: [posterReadingLabel, posterKanjiLabel, posterGlossLabel])
+        posterInner.axis = .vertical
+        posterInner.alignment = .center
+        posterInner.spacing = 2
+        posterInner.translatesAutoresizingMaskIntoConstraints = false
+        posterBox.addSubview(posterInner)
+
+        eyebrowLabel.font = Design.TextRole.weighted(.caption2, weight: .bold)
+        eyebrowLabel.adjustsFontForContentSizeCategory = true
+        eyebrowLabel.textColor = KanjiPosterPalette.glossCrimson
+        eyebrowLabel.text = NSLocalizedString("Poster grid", comment: "Discover/Dictionary: eyebrow for thematic kanji poster card").uppercased()
+        eyebrowLabel.numberOfLines = 0
+
+        chevron.tintColor = KanjiPosterPalette.secondaryInk
+        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        let topRow = UIStackView(arrangedSubviews: [eyebrowLabel, UIView(), chevron])
+        topRow.axis = .horizontal
+        topRow.alignment = .center
+        topRow.spacing = Design.Spacing.s
+
+        titleLabel.font = Design.TextRole.weighted(.title3, weight: .bold)
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.textColor = KanjiPosterPalette.ink
+        titleLabel.numberOfLines = 0
+        titleLabel.text = feature.title
+
+        subtitleLabel.font = .preferredFont(forTextStyle: .subheadline)
+        subtitleLabel.adjustsFontForContentSizeCategory = true
+        subtitleLabel.textColor = KanjiPosterPalette.secondaryInk
+        subtitleLabel.numberOfLines = 0
+        subtitleLabel.text = feature.subtitle
+
+        sampleStack.axis = .horizontal
+        sampleStack.alignment = .center
+        sampleStack.spacing = Design.Spacing.xs
+        sampleStack.isHidden = true
+
+        statsLabel.font = Design.TextRole.weighted(.caption1, weight: .semibold)
+        statsLabel.adjustsFontForContentSizeCategory = true
+        statsLabel.textColor = Design.Color.heroDeep
+        statsLabel.numberOfLines = 0
+        statsLabel.accessibilityIdentifier = "discover_kanji_stats"
+        statsLabel.isHidden = true
+
+        previewRow.axis = .vertical
+        previewRow.alignment = .leading
+        previewRow.spacing = Design.Spacing.xs
+        previewRow.addArrangedSubview(sampleStack)
+        previewRow.addArrangedSubview(statsLabel)
+        previewRow.isHidden = true
+
+        infoStack.axis = .vertical
+        infoStack.alignment = .fill
+        infoStack.spacing = Design.Spacing.xs
+        [topRow, titleLabel, subtitleLabel, previewRow].forEach(infoStack.addArrangedSubview)
+        infoStack.setCustomSpacing(Design.Spacing.s, after: subtitleLabel)
+
+        mainStack.alignment = .center
+        mainStack.spacing = Design.Spacing.l
+        mainStack.isUserInteractionEnabled = false
+        mainStack.translatesAutoresizingMaskIntoConstraints = false
+        mainStack.addArrangedSubview(posterBox)
+        mainStack.addArrangedSubview(infoStack)
+        addSubview(mainStack)
+
+        let widthConstraint = posterBox.widthAnchor.constraint(equalToConstant: 88)
+        posterWidthConstraint = widthConstraint
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum),
+            mainStack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.l),
+            mainStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.l),
+            mainStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
+            mainStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l),
+            widthConstraint,
+            posterBox.heightAnchor.constraint(greaterThanOrEqualToConstant: 102),
+            posterInner.topAnchor.constraint(equalTo: posterBox.topAnchor, constant: Design.Spacing.s),
+            posterInner.bottomAnchor.constraint(equalTo: posterBox.bottomAnchor, constant: -Design.Spacing.s),
+            posterInner.leadingAnchor.constraint(equalTo: posterBox.leadingAnchor, constant: Design.Spacing.xs),
+            posterInner.trailingAnchor.constraint(equalTo: posterBox.trailingAnchor, constant: -Design.Spacing.xs)
+        ])
+
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityIdentifier = feature.accessibilityIdentifier
+        accessibilityLabel = feature.title
+        accessibilityHint = feature.subtitle
+
+        updateLayoutForContentSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (card: DiscoverKanjiPosterCard, _) in
+            card.updateLayoutForContentSize()
+        }
+    }
+
+    func applySummary(_ summary: KanjiThemeSummary?) {
+        currentSummary = summary
+        sampleStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard let summary else {
+            posterKanjiLabel.text = "漢"
+            posterReadingLabel.text = nil
+            posterReadingLabel.isHidden = true
+            posterGlossLabel.text = nil
+            posterGlossLabel.isHidden = true
+            statsLabel.text = nil
+            statsLabel.isHidden = true
+            sampleStack.isHidden = true
+            previewRow.isHidden = true
+            accessibilityValue = nil
+            return
+        }
+
+        let card = summary.featuredCard
+        posterKanjiLabel.text = card.character
+        posterReadingLabel.text = card.reading.isEmpty ? nil : card.reading
+        posterReadingLabel.isHidden = card.reading.isEmpty
+        let gloss = card.glossVi ?? card.meaningVi
+        posterGlossLabel.text = gloss
+        posterGlossLabel.isHidden = (gloss ?? "").isEmpty
+
+        for character in summary.sampleCharacters {
+            sampleStack.addArrangedSubview(Self.makeSampleChip(character))
+        }
+        sampleStack.isHidden = summary.sampleCharacters.isEmpty
+
+        let statsText = String.localizedStringWithFormat(
+            NSLocalizedString("%1$lld themes · %2$lld characters", comment: "Kanji by theme catalogue count"),
+            summary.themeCount, summary.cardCount
+        )
+        statsLabel.text = statsText
+        statsLabel.isHidden = false
+        previewRow.isHidden = false
+
+        let samples = ([card.character] + summary.sampleCharacters).joined(separator: ", ")
+        accessibilityValue = "\(statsText). \(samples)"
+    }
+
+    private static func makeSampleChip(_ character: String) -> UILabel {
+        let label = UILabel()
+        label.text = character
+        label.font = Design.TextRole.mincho(size: 16, style: .callout, maximum: 24)
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = KanjiPosterPalette.ink
+        label.textAlignment = .center
+        label.backgroundColor = KanjiPosterPalette.chipFill
+        label.layer.cornerRadius = Design.Radius.badge
+        label.layer.cornerCurve = .continuous
+        label.layer.borderWidth = 1
+        label.layer.borderColor = KanjiPosterPalette.border.withAlphaComponent(0.75).cgColor
+        label.layer.masksToBounds = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            label.widthAnchor.constraint(greaterThanOrEqualToConstant: 30),
+            label.heightAnchor.constraint(greaterThanOrEqualToConstant: 30)
+        ])
+        return label
+    }
+
+    private func updateLayoutForContentSize() {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        mainStack.axis = isAX ? .vertical : .horizontal
+        mainStack.alignment = isAX ? .fill : .center
+        posterWidthConstraint?.isActive = !isAX
+        subtitleLabel.numberOfLines = 0
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            backgroundColor = isHighlighted
+                ? Design.Color.highlight.blended(over: KanjiPosterPalette.surface)
+                : KanjiPosterPalette.surface
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            if isHighlighted { UISelectionFeedbackGenerator().selectionChanged() }
+            UIView.animate(withDuration: 0.2, delay: 0, usingSpringWithDamping: 0.65, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+                self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+            }
+        }
+    }
+}

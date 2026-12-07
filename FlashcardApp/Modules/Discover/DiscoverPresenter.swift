@@ -18,6 +18,7 @@ struct DiscoverFind: Equatable {
 protocol DiscoverViewInterface: AnyObject {
     func showNextDraw(_ draw: DiscoverNextDraw?)
     func showFind(_ find: DiscoverFind?)
+    func showKanjiSummary(_ summary: KanjiThemeSummary?)
 }
 
 protocol DiscoverPresenterInterface: AnyObject {
@@ -37,6 +38,7 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
     private let flags: FeatureFlags
     private let loto: LotoInteractorInterface
     private let magazine: MagazineInteractorInterface
+    private let kanjiBrowse: KanjiBrowseInteractorInterface
     private let scheduler: ImmediateSchedulerType
     private let now: () -> Date
     private let disposeBag = DisposeBag()
@@ -46,12 +48,14 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
 
     init(wireframe: DiscoverWireframeInterface, flags: FeatureFlags = .current, features: [DiscoverFeature]? = nil,
          loto: LotoInteractorInterface = LotoInteractor(), magazine: MagazineInteractorInterface? = nil,
+         kanjiBrowse: KanjiBrowseInteractorInterface = KanjiBrowseInteractor(),
          scheduler: ImmediateSchedulerType = MainScheduler.instance, now: @escaping () -> Date = Date.init) {
         self.wireframe = wireframe
         self.flags = flags
         self.features = features ?? DiscoverFeature.available(flags: flags)
         self.loto = loto
         self.magazine = magazine ?? MagazineInteractor(flags: { flags })
+        self.kanjiBrowse = kanjiBrowse
         self.scheduler = scheduler
         self.now = now
     }
@@ -60,8 +64,13 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
         feature.tags(flags: flags)
     }
 
-    /// Both extras are best effort: when the server cannot be reached the hub is simply the plain list of features.
+    /// Extras are best effort: when the server cannot be reached the hub keeps clean copy with no fabricated numbers.
     func viewDidLoad() {
+        if features.contains(.kanjiThemes) {
+            kanjiBrowse.groups().observe(on: scheduler).subscribe(onSuccess: { [weak self] groups in
+                self?.view?.showKanjiSummary(KanjiThemeSummary(groups: groups))
+            }).disposed(by: disposeBag)
+        }
         if flags.isLotoEnabled, features.contains(.loto) {
             loto.load().observe(on: scheduler).subscribe(onSuccess: { [weak self] overview in
                 guard let self else { return }

@@ -12,6 +12,9 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
     private let stateView = StateView()
     private var groups: [KanjiThemeGroup] = []
+    #if DEBUG
+    private var openedFirstFromLaunchArgument = false
+    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -66,6 +69,14 @@ final class KanjiBrowseViewController: BaseVC, UICollectionViewDataSource, UICol
             groups = loaded
             collectionView.reloadData()
             stateView.isHidden = true
+            #if DEBUG
+            if !openedFirstFromLaunchArgument,
+               ProcessInfo.processInfo.arguments.contains("-KanjiBrowseOpenFirst"),
+               let first = loaded.first?.cards.first {
+                openedFirstFromLaunchArgument = true
+                DispatchQueue.main.async { [weak self] in self?.presenter.select(first) }
+            }
+            #endif
         case .empty:
             groups = []
             collectionView.reloadData()

@@ -7,6 +7,7 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
     private let scrollView = UIScrollView()
     private let stack = UIStackView()
     private let hero = DiscoverHeroView()
+    private var kanjiPosterCard: DiscoverKanjiPosterCard?
     private var hasEntered = false
 
     override func viewDidLoad() {
@@ -79,13 +80,16 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
         let arguments = ProcessInfo.processInfo.arguments
         // `-DiscoverRevealFind` breaks the seal of the find card at launch, for screenshots.
         if arguments.contains("-DiscoverRevealFind") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.hero.findCard.reveal() } }
-        // `-DiscoverOpenLoto` / `-DiscoverOpenMagazine` push that screen at launch, for screenshots and UI tests.
+        // `-DiscoverOpenLoto` / `-DiscoverOpenMagazine` / `-DiscoverOpenKanjiThemes` push that screen at launch, for screenshots and UI tests.
         if !openedFromLaunchArgument, arguments.contains("-DiscoverOpenLoto") {
             openedFromLaunchArgument = true
             presenter.select(.loto)
         } else if !openedFromLaunchArgument, arguments.contains("-DiscoverOpenMagazine") {
             openedFromLaunchArgument = true
             presenter.select(.magazine)
+        } else if !openedFromLaunchArgument, arguments.contains("-DiscoverOpenKanjiThemes") {
+            openedFromLaunchArgument = true
+            presenter.select(.kanjiThemes)
         }
     }
     #endif
@@ -115,6 +119,12 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
     }
 
     private func card(for feature: DiscoverFeature) -> UIView {
+        if feature == .kanjiThemes {
+            let card = DiscoverKanjiPosterCard(feature: feature)
+            card.addAction(UIAction { [weak self] _ in self?.presenter.select(feature) }, for: .touchUpInside)
+            kanjiPosterCard = card
+            return card
+        }
         let card = DiscoverFeatureCard(feature: feature, tags: presenter.tags(for: feature))
         card.addAction(UIAction { [weak self] _ in self?.presenter.select(feature) }, for: .touchUpInside)
         return card
@@ -126,6 +136,7 @@ extension DiscoverViewController {
         stack.arrangedSubviews.compactMap { $0 as? DiscoverFeatureCard }.forEach { $0.show(nextDraw: draw) }
     }
     func showFind(_ find: DiscoverFind?) { hero.show(find: find, animated: true) }
+    func showKanjiSummary(_ summary: KanjiThemeSummary?) { kanjiPosterCard?.applySummary(summary) }
 }
 
 /// One feature as a tappable card: its symbol, name, a line about it and what it contains.

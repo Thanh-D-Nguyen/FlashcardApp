@@ -18,17 +18,28 @@ final class DiscoverUITests: XCTestCase {
 
     func test_discoverShowsLearningFeaturesInPriorityOrderWithoutLoto() {
         let app = openDiscover()
+        let kanji = app.buttons["discover_kanji_themes"]
         let levels = app.buttons["discover_levels"]
         let magazine = app.buttons["discover_magazine"]
         let scenarios = app.buttons["discover_scenarios"]
 
+        XCTAssertTrue(kanji.waitForExistence(timeout: 10), "Kanji by theme poster hero must be visible at top of Discover")
         XCTAssertTrue(levels.waitForExistence(timeout: 10))
         XCTAssertTrue(magazine.waitForExistence(timeout: 10))
         XCTAssertTrue(scenarios.exists)
         XCTAssertFalse(app.buttons["discover_loto"].exists, "Loto must be hidden by default on iOS")
 
+        XCTAssertLessThan(kanji.frame.minY, levels.frame.minY, "Kanji by theme hero must appear above Levels")
         XCTAssertLessThan(levels.frame.minY, magazine.frame.minY, "Levels/Lessons must appear above Magazine")
         XCTAssertLessThan(magazine.frame.minY, scenarios.frame.minY, "Magazine must appear above Daily-life situations")
+    }
+
+    func test_tappingKanjiThemesOpensKanjiBrowse() {
+        let app = openDiscover()
+        let kanji = app.buttons["discover_kanji_themes"]
+        XCTAssertTrue(kanji.waitForExistence(timeout: 10))
+        kanji.tap()
+        XCTAssertTrue(app.collectionViews["kanji_browse_grid"].waitForExistence(timeout: 10), "Kanji by theme grid opens")
     }
 
     func test_tappingLevelsOpensTheLevels() {

@@ -37,7 +37,7 @@ final class KanjiBrowsePresenter: KanjiBrowsePresenterInterface {
     func retry() { load() }
 
     func select(_ card: KanjiCardItem) {
-        wireframe.showEntry(card.dictionaryItem)
+        wireframe.showCard(card)
     }
 
     private func load() {
