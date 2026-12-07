@@ -111,7 +111,12 @@ final class KanjiBrowseTests: XCTestCase {
 
     private final class FakeWireframe: KanjiBrowseWireframeInterface {
         var shown: [DictionaryItem] = []
+        var shownCards: [KanjiCardItem] = []
         func showEntry(_ item: DictionaryItem) { shown.append(item) }
+        func showCard(_ card: KanjiCardItem) {
+            shownCards.append(card)
+            shown.append(card.dictionaryItem)
+        }
     }
 
     private func makePresenter(_ interactor: FakeInteractor, _ wireframe: FakeWireframe) -> KanjiBrowsePresenter {
@@ -162,5 +167,104 @@ final class KanjiBrowseTests: XCTestCase {
         let card = sampleGroup().cards[0]
         presenter.select(card)
         XCTAssertEqual(wireframe.shown, [DictionaryItem(kind: .kanji, id: "k1", title: "卵", reading: "たまご", meaning: "trứng")])
+        XCTAssertEqual(wireframe.shownCards, [card])
     }
+
+    // MARK: KanjiThemeSummary & Kanji detail poster header
+
+    func testKanjiThemeSummaryCountsRealThemesAndCardsAndReturnsNilWhenEmpty() throws {
+        XCTAssertNil(KanjiThemeSummary(groups: []))
+        let emptyGroup = KanjiThemeGroup(BJTKanjiGroupDTO(id: "empty", slug: "empty", titleVi: "Trống", dayIndex: 1, members: []))
+        XCTAssertNil(KanjiThemeSummary(groups: [emptyGroup]))
+
+        let g1 = KanjiThemeGroup(BJTKanjiGroupDTO(id: "g1", slug: "an-uong", titleVi: "Ăn uống", dayIndex: 1, members: [
+            BJTKanjiCardDTO(id: "k1", character: "米", position: 1, cardReading: "こめ", glossVi: "gạo"),
+            BJTKanjiCardDTO(id: "k2", character: "水", position: 2, cardReading: "みず", glossVi: "nước"),
+            BJTKanjiCardDTO(id: "k3", character: "茶", position: 3, cardReading: "ちゃ", glossVi: "trà")
+        ]))
+        let g2 = KanjiThemeGroup(BJTKanjiGroupDTO(id: "g2", slug: "dong-vat", titleVi: "Động vật", dayIndex: 2, members: [
+            BJTKanjiCardDTO(id: "k4", character: "猫", position: 1, cardReading: "ねこ", glossVi: "mèo"),
+            BJTKanjiCardDTO(id: "k5", character: "犬", position: 2, cardReading: "いぬ", glossVi: "chó")
+        ]))
+        let summary = try XCTUnwrap(KanjiThemeSummary(groups: [g1, g2], maxSamples: 4))
+        XCTAssertEqual(summary.themeCount, 2)
+        XCTAssertEqual(summary.cardCount, 5)
+        XCTAssertEqual(summary.featuredCard.character, "米")
+        XCTAssertEqual(summary.sampleCharacters, ["猫", "水", "犬", "茶"])
+    }
+
+    func testKanjiDetailPosterHeaderShowsGlossHanVietReadingAndOptionalIllustration() throws {
+        let cardWithURL = KanjiCardItem(BJTKanjiCardDTO(
+            id: "k1", character: "卵", position: 6, cardReading: "たまご", glossVi: "trứng",
+            meaningVi: "NOÃN", onyomi: "ラン", kunyomi: "たまご",
+            illustrationUrl: "https://example.test/egg_3d.png", level: 2, radical: "丶"
+        ))
+        let kanji = KanjiDetail(
+            id: "k1", character: "卵", meaning: "NOÃN", onyomi: ["ラン"], kunyomi: ["たまご"],
+            strokeCount: 7, level: "N2", frequency: 1342, explanation: [], mnemonic: [],
+            words: [], components: [], strokeHash: nil
+        )
+
+        func renderHeader(poster: KanjiPosterContext?) -> [UIView] {
+            let state = DictionaryEntryState(
+                item: cardWithURL.dictionaryItem,
+                kanjiPoster: poster,
+                detail: .loaded(.kanji(kanji)),
+                favorite: .signedOut
+            )
+            let presenter = StaticKanjiEntryPresenter(state: state)
+            let vc = DictionaryEntryViewController()
+            vc.presenter = presenter
+            vc.loadViewIfNeeded()
+            vc.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            vc.view.layoutIfNeeded()
+            func flatten(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(flatten) }
+            return flatten(vc.view)
+        }
+
+        let withPoster = renderHeader(poster: KanjiPosterContext(cardWithURL))
+        XCTAssertNotNil(withPoster.first { $0.accessibilityIdentifier == "entry_kanji_poster_header" })
+        let title = try XCTUnwrap(withPoster.first { $0.accessibilityIdentifier == "entry_title" } as? UILabel)
+        XCTAssertEqual(title.text, "卵")
+        XCTAssertTrue(title.accessibilityLabel?.contains("NOÃN") == true)
+        let reading = try XCTUnwrap(withPoster.first { $0.accessibilityIdentifier == "entry_kanji_reading" } as? UILabel)
+        XCTAssertEqual(reading.text, "たまご")
+        let gloss = try XCTUnwrap(withPoster.first { $0.accessibilityIdentifier == "entry_gloss_vi" } as? UILabel)
+        XCTAssertEqual(gloss.text, "trứng")
+        let hanViet = try XCTUnwrap(withPoster.first { $0.accessibilityIdentifier == "entry_meaning_1" } as? UILabel)
+        XCTAssertTrue(hanViet.text?.contains("NOÃN") == true)
+        XCTAssertNotNil(withPoster.first { $0.accessibilityIdentifier == "entry_kanji_illustration" },
+                        "Illustration view should appear when a validated illustration URL is provided")
+
+        // Without illustration URL (e.g., regular dictionary search or card without asset yet): no illustration box.
+        let withoutPoster = renderHeader(poster: nil)
+        XCTAssertNotNil(withoutPoster.first { $0.accessibilityIdentifier == "entry_kanji_poster_header" })
+        XCTAssertNil(withoutPoster.first { $0.accessibilityIdentifier == "entry_kanji_illustration" })
+        XCTAssertNil(withoutPoster.first { $0.accessibilityIdentifier == "entry_gloss_vi" })
+        let fallbackMeaning = try XCTUnwrap(withoutPoster.first { $0.accessibilityIdentifier == "entry_meaning_1" } as? UILabel)
+        XCTAssertEqual(fallbackMeaning.text, "NOÃN")
+    }
+}
+
+private final class StaticKanjiEntryPresenter: DictionaryEntryPresenterInterface {
+    let state: BehaviorRelay<DictionaryEntryState>
+    let notices = PublishRelay<EntryNotice>()
+    init(state: DictionaryEntryState) { self.state = BehaviorRelay(value: state) }
+    func viewDidLoad() {}
+    func viewWillAppear() {}
+    func retry() {}
+    func retryExamples() {}
+    func retryStroke() {}
+    func toggleFavorite() {}
+    func speak(_ text: String) {}
+    func copy(_ text: String, what: String) {}
+    func share(_ text: String) {}
+    func addToDeck() {}
+    func openKanji(_ reference: KanjiReference) {}
+    func openKanji(character: String) {}
+    func openWord(_ word: String, reading: String?) {}
+    func open(example: CardExample) {}
+    func lookUp(_ text: String) {}
+    func setShowReadings(_ on: Bool) {}
+    func openVoiceSettings() {}
 }

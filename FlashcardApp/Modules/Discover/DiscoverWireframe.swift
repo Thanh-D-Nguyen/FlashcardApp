@@ -24,6 +24,11 @@ extension DiscoverWireframe: DiscoverWireframeInterface {
     func show(_ feature: DiscoverFeature) {
         let activeFlags = flags()
         switch feature {
+        case .kanjiThemes:
+            let browse = KanjiBrowseWireframe(lookUp: { [weak self] text in
+                self?.routeToDictionarySearch(text)
+            }, popsToRootOnLookUp: false)
+            navigationController?.pushWireframe(browse)
         case .loto:
             guard activeFlags.isLotoEnabled else { return }
             navigationController?.pushWireframe(LotoWireframe())
@@ -38,5 +43,24 @@ extension DiscoverWireframe: DiscoverWireframeInterface {
 
     func showMagazineArticle(slug: String, day: MagazineDay?) {
         navigationController?.pushWireframe(MagazineArticleWireframe(slug: slug, day: day, interactor: MagazineInteractor(flags: flags)))
+    }
+
+    /// Switches to the Dictionary tab and searches for selected text without tearing down the Discover stack.
+    private func routeToDictionarySearch(_ text: String) {
+        guard let tabs = viewController.tabBarController,
+              let controllers = tabs.viewControllers,
+              controllers.indices.contains(MainTab.dictionary.rawValue) else { return }
+        tabs.selectedIndex = MainTab.dictionary.rawValue
+        let target = controllers[MainTab.dictionary.rawValue]
+        let nav = target as? UINavigationController
+        if nav?.presentedViewController != nil {
+            nav?.dismiss(animated: false)
+        }
+        nav?.popToRootViewController(animated: false)
+        let root = nav?.viewControllers.first ?? target
+        if let dictionary = root as? DictionaryViewController {
+            dictionary.loadViewIfNeeded()
+            dictionary.presenter.beginSearch(text)
+        }
     }
 }

@@ -33,6 +33,8 @@ struct DictionaryHome: Equatable {
 protocol DictionaryPresenterInterface: AnyObject {
     var state: BehaviorRelay<DictionaryState> { get }
     var home: BehaviorRelay<DictionaryHome> { get }
+    /// Real summary of thematic kanji groups for the home entry card; `nil` until loaded.
+    var kanjiSummary: BehaviorRelay<KanjiThemeSummary?> { get }
     /// Text the screen should put in its search field (from a camera scan, a selected word or the romaji offer).
     var requestedQuery: PublishRelay<String> { get }
     func searchText(_ text: String?, withType type: Int)
@@ -61,6 +63,7 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
 
     let state = BehaviorRelay<DictionaryState>(value: .idle)
     let home = BehaviorRelay<DictionaryHome>(value: DictionaryHome())
+    let kanjiSummary = BehaviorRelay<KanjiThemeSummary?>(value: nil)
     let requestedQuery = PublishRelay<String>()
 
     private struct Request {
@@ -71,21 +74,27 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
 
     private let interactor: DictionaryInteractorInterface
     private let wireframe: DictionaryWireframeInterface
+    private let kanjiBrowse: KanjiBrowseInteractorInterface
     private let proGate: ProFeatureGateProtocol
     private let requests = PublishRelay<Request>()
     private let bag = DisposeBag()
     private let pageRequest = SerialDisposable()
+    private let kanjiSummaryRequest = SerialDisposable()
+    private var hasLoadedKanjiSummary = false
     private var lastKey: (query: String, type: DictionarySearchType)?
     private var lastRawText = ""
 
     init(interactor: DictionaryInteractorInterface,
          wireframe: DictionaryWireframeInterface,
+         kanjiBrowse: KanjiBrowseInteractorInterface = KanjiBrowseInteractor(),
          proGate: ProFeatureGateProtocol = ProFeatureGate.shared,
          debounce: RxTimeInterval = .milliseconds(300)) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.kanjiBrowse = kanjiBrowse
         self.proGate = proGate
         pageRequest.disposed(by: bag)
+        kanjiSummaryRequest.disposed(by: bag)
         requests
             .flatMapLatest { request -> Observable<DictionaryState> in
                 switch request.validity {
@@ -206,6 +215,20 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
 
     func refreshHome() {
         home.accept(DictionaryHome(queries: interactor.recentQueries, items: interactor.recentItems))
+        loadKanjiSummaryIfNeeded()
+    }
+
+    private func loadKanjiSummaryIfNeeded() {
+        guard !hasLoadedKanjiSummary else { return }
+        kanjiSummaryRequest.disposable = kanjiBrowse.groups()
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] groups in
+                guard let self else { return }
+                self.hasLoadedKanjiSummary = true
+                self.kanjiSummary.accept(KanjiThemeSummary(groups: groups))
+            }, onFailure: { _ in
+                // Best effort: stay nil so no count is ever fabricated when offline.
+            })
     }
 
     func deleteRecentQuery(_ query: String) { interactor.removeQuery(query); refreshHome() }

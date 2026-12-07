@@ -33814,6 +33814,98 @@
           }
         }
       }
+    },
+    "%1$lld themes · %2$lld characters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld themes · %2$lld characters"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld chủ đề · %2$lld chữ"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lldテーマ・%2$lld文字"
+          }
+        }
+      }
+    },
+    "Browse illustrated kanji poster cards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse illustrated kanji poster cards"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem lưới thẻ Kanji minh hoạ theo chủ đề"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマ別のイラスト漢字カードを見る"
+          }
+        }
+      }
+    },
+    "Learn kanji with poster-style cards grouped by everyday themes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn kanji with poster-style cards grouped by everyday themes."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Học Kanji qua thẻ poster theo từng chủ đề hằng ngày."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日常のテーマごとにポスター風のカードで漢字を学びます。"
+          }
+        }
+      }
+    },
+    "Poster grid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poster grid"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưới poster"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポスター一覧"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

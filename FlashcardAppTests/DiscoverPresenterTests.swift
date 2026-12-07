@@ -32,8 +32,8 @@ final class DiscoverPresenterTests: XCTestCase {
     }
 
     func test_theHubOffersLearningFeaturesInPriorityOrderWhenFlagIsOff() {
-        let presenter = DiscoverPresenter(wireframe: FakeWireframe())
-        XCTAssertEqual(presenter.features, [.levels, .magazine, .scenarios])
+        let presenter = DiscoverPresenter(wireframe: FakeWireframe(), kanjiBrowse: DiscoverKanjiBrowseStub(result: .just([])))
+        XCTAssertEqual(presenter.features, [.kanjiThemes, .levels, .magazine, .scenarios])
         XCTAssertFalse(presenter.features.contains(.loto))
         XCTAssertFalse(presenter.tags(for: .magazine).contains(MagazineKind.horoscope.title))
         for feature in DiscoverFeature.available {
@@ -49,10 +49,11 @@ final class DiscoverPresenterTests: XCTestCase {
         let wireframe = FakeWireframe()
         let loto = SpyLotoInteractor()
         let magazine = DiscoverMagazineStub(page: MagazinePage(items: [], page: 1, hasMore: false))
+        let kanji = DiscoverKanjiBrowseStub(result: .just([]))
         let presenter = DiscoverPresenter(wireframe: wireframe, flags: enabled, loto: loto, magazine: magazine,
-                                          scheduler: CurrentThreadScheduler.instance)
+                                          kanjiBrowse: kanji, scheduler: CurrentThreadScheduler.instance)
 
-        XCTAssertEqual(presenter.features, [.loto, .levels, .magazine, .scenarios])
+        XCTAssertEqual(presenter.features, [.kanjiThemes, .loto, .levels, .magazine, .scenarios])
         XCTAssertTrue(presenter.tags(for: .magazine).contains(MagazineKind.horoscope.title))
 
         presenter.viewDidLoad()
@@ -66,8 +67,9 @@ final class DiscoverPresenterTests: XCTestCase {
         let wireframe = FakeWireframe()
         let loto = SpyLotoInteractor()
         let magazine = DiscoverMagazineStub(page: MagazinePage(items: [], page: 1, hasMore: false))
+        let kanji = DiscoverKanjiBrowseStub(result: .just([]))
         let presenter = DiscoverPresenter(wireframe: wireframe, flags: .defaultIOS, features: [.loto, .levels],
-                                          loto: loto, magazine: magazine, scheduler: CurrentThreadScheduler.instance)
+                                          loto: loto, magazine: magazine, kanjiBrowse: kanji, scheduler: CurrentThreadScheduler.instance)
 
         presenter.viewDidLoad()
         XCTAssertEqual(loto.loadCalls, 0, "Loto network load must not run while Loto flag is off")
@@ -84,9 +86,18 @@ final class DiscoverPresenterTests: XCTestCase {
 
     func test_choosingAFeatureOpensIt() {
         let wireframe = FakeWireframe()
-        let presenter = DiscoverPresenter(wireframe: wireframe)
+        let presenter = DiscoverPresenter(wireframe: wireframe, kanjiBrowse: DiscoverKanjiBrowseStub(result: .just([])))
         DiscoverFeature.available.forEach(presenter.select)
-        XCTAssertEqual(wireframe.shown, [.levels, .magazine, .scenarios])
+        XCTAssertEqual(wireframe.shown, [.kanjiThemes, .levels, .magazine, .scenarios])
+    }
+
+    func test_selectingKanjiThemesPushesKanjiBrowseFromWireframe() {
+        let nav = UINavigationController()
+        let discoverWireframe = DiscoverWireframe(flags: { .defaultIOS })
+        nav.setViewControllers([discoverWireframe.viewController], animated: false)
+        discoverWireframe.show(.kanjiThemes)
+        XCTAssertEqual(nav.viewControllers.count, 2)
+        XCTAssertTrue(nav.topViewController is KanjiBrowseViewController)
     }
 
     func test_everyFeatureBelongsToASectionAndHasUniqueIdentifier() {
@@ -113,12 +124,14 @@ final class DiscoverPresenterTests: XCTestCase {
         [root] + root.subviews.flatMap { allSubviews(in: $0) }
     }
 
-    private func mountDiscover(flags: FeatureFlags) -> DiscoverViewController {
+    private func mountDiscover(flags: FeatureFlags,
+                               kanjiResult: Single<[KanjiThemeGroup]> = .just([])) -> DiscoverViewController {
         let wireframe = FakeWireframe()
         let loto = SpyLotoInteractor()
         let magazine = DiscoverMagazineStub(page: MagazinePage(items: [], page: 1, hasMore: false))
+        let kanji = DiscoverKanjiBrowseStub(result: kanjiResult)
         let presenter = DiscoverPresenter(wireframe: wireframe, flags: flags, loto: loto, magazine: magazine,
-                                          scheduler: CurrentThreadScheduler.instance)
+                                          kanjiBrowse: kanji, scheduler: CurrentThreadScheduler.instance)
         let vc = DiscoverViewController()
         vc.presenter = presenter
         presenter.view = vc
@@ -129,27 +142,67 @@ final class DiscoverPresenterTests: XCTestCase {
         return vc
     }
 
-    func test_viewHierarchyOmitsLotoAndHoroscopeWhenFlagIsOffAndShowsLearningOrder() {
+    func test_viewHierarchyOmitsLotoAndHoroscopeWhenFlagIsOffAndShowsKanjiHeroFirst() throws {
         let vc = mountDiscover(flags: .defaultIOS)
         let views = allSubviews(in: vc.view)
+        let kanjiCard = try XCTUnwrap(views.compactMap { $0 as? DiscoverKanjiPosterCard }.first)
+        XCTAssertEqual(kanjiCard.accessibilityIdentifier, "discover_kanji_themes")
         let cards = views.compactMap { $0 as? DiscoverFeatureCard }
         XCTAssertEqual(cards.map(\.accessibilityIdentifier), ["discover_levels", "discover_magazine", "discover_scenarios"])
         XCTAssertNil(views.first { $0.accessibilityIdentifier == "discover_loto" })
 
         let labels = views.compactMap { ($0 as? UILabel)?.text }
+        XCTAssertTrue(labels.contains(DiscoverFeature.kanjiThemes.title))
         XCTAssertFalse(labels.contains(DiscoverFeature.loto.title))
         XCTAssertFalse(labels.contains(MagazineKind.horoscope.title))
 
-        // Verify top-to-bottom learning layout with no overlap or collapsed frames.
+        // Without API data, no fabricated count may be shown.
+        let statsLabel = views.first { $0.accessibilityIdentifier == "discover_kanji_stats" } as? UILabel
+        XCTAssertTrue(statsLabel?.isHidden ?? true, "Count badge must stay hidden when no API data is loaded")
+
+        // Verify top-to-bottom learning layout: Kanji poster hero first, then Levels -> Magazine -> Scenarios.
+        let kanjiFrame = kanjiCard.convert(kanjiCard.bounds, to: vc.view)
         let frames = cards.map { $0.convert($0.bounds, to: vc.view) }
+        XCTAssertGreaterThanOrEqual(kanjiFrame.height, Design.HitTarget.minimum)
+        XCTAssertGreaterThan(kanjiFrame.width, 200)
+        XCTAssertLessThan(kanjiFrame.maxY, frames[0].minY, "Kanji poster hero must sit prominently above Levels")
         XCTAssertTrue(frames.allSatisfy { $0.height >= Design.HitTarget.minimum && $0.width > 200 })
         XCTAssertLessThan(frames[0].maxY, frames[1].minY)
         XCTAssertLessThan(frames[1].maxY, frames[2].minY)
     }
 
+    func test_kanjiHeroCardShowsRealCountsAndSamplesOnlyWhenAPIDataArrives() throws {
+        let groups = [
+            KanjiThemeGroup(BJTKanjiGroupDTO(id: "g1", slug: "an-uong", titleVi: "Ăn uống", dayIndex: 1, members: [
+                BJTKanjiCardDTO(id: "k1", character: "米", position: 1, cardReading: "こめ", glossVi: "gạo"),
+                BJTKanjiCardDTO(id: "k2", character: "水", position: 2, cardReading: "みず", glossVi: "nước")
+            ])),
+            KanjiThemeGroup(BJTKanjiGroupDTO(id: "g2", slug: "dong-vat", titleVi: "Động vật", dayIndex: 2, members: [
+                BJTKanjiCardDTO(id: "k3", character: "猫", position: 1, cardReading: "ねこ", glossVi: "mèo")
+            ]))
+        ]
+        let vc = mountDiscover(flags: .defaultIOS, kanjiResult: .just(groups))
+        let views = allSubviews(in: vc.view)
+        let statsLabel = try XCTUnwrap(views.first { $0.accessibilityIdentifier == "discover_kanji_stats" } as? UILabel)
+        XCTAssertFalse(statsLabel.isHidden)
+        XCTAssertEqual(statsLabel.text, String.localizedStringWithFormat(
+            NSLocalizedString("%1$lld themes · %2$lld characters", comment: ""), 2, 3
+        ))
+        let texts = Set(views.compactMap { ($0 as? UILabel)?.text })
+        XCTAssertTrue(texts.contains("米"))
+        XCTAssertTrue(texts.contains("猫"))
+        XCTAssertTrue(texts.contains("水"))
+
+        let offlineVC = mountDiscover(flags: .defaultIOS, kanjiResult: .error(LearnerAPIError.offline))
+        let offlineStats = offlineVC.view.subviews.flatMap { allSubviews(in: $0) }
+            .first { $0.accessibilityIdentifier == "discover_kanji_stats" } as? UILabel
+        XCTAssertTrue(offlineStats?.isHidden ?? true, "Offline error must leave count hidden rather than fabricating numbers")
+    }
+
     func test_viewHierarchyRestoresLotoAndHoroscopeWhenFlagIsEnabled() {
         let vc = mountDiscover(flags: FeatureFlags(isLotoEnabled: true, isMagazineHoroscopeEnabled: true))
         let views = allSubviews(in: vc.view)
+        XCTAssertNotNil(views.first { $0.accessibilityIdentifier == "discover_kanji_themes" })
         let cards = views.compactMap { $0 as? DiscoverFeatureCard }
         XCTAssertEqual(cards.map(\.accessibilityIdentifier), ["discover_loto", "discover_levels", "discover_magazine", "discover_scenarios"])
 
@@ -229,4 +282,10 @@ private final class DiscoverMagazineStub: MagazineInteractorInterface {
     func saveVocabulary(_ words: [MagazineArticle.Vocabulary], target: MagazineSaveTarget) throws -> MagazineSaveOutcome {
         MagazineSaveOutcome(deckID: "", deckName: "", added: [], alreadyPresent: [], cardIDs: [])
     }
+}
+
+private final class DiscoverKanjiBrowseStub: KanjiBrowseInteractorInterface {
+    let result: Single<[KanjiThemeGroup]>
+    init(result: Single<[KanjiThemeGroup]>) { self.result = result }
+    func groups() -> Single<[KanjiThemeGroup]> { result }
 }

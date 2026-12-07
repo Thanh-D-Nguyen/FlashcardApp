@@ -16,14 +16,16 @@ final class DictionaryEntryWireframe: BaseWireframe<DictionaryEntryViewControlle
     private let popsToRootOnLookUp: Bool
 
     /// `lookUp` runs the dictionary search for a text the learner selected inside an entry.
-    init(item: DictionaryItem, lookUp: @escaping (String) -> Void,
+    init(item: DictionaryItem,
+         kanjiPoster: KanjiPosterContext? = nil,
+         lookUp: @escaping (String) -> Void,
          popsToRootOnLookUp: Bool = true,
          interactor: DictionaryEntryInteractorInterface = DictionaryEntryInteractor()) {
         self.lookUp = lookUp
         self.popsToRootOnLookUp = popsToRootOnLookUp
         let controller = DictionaryEntryViewController()
         super.init(viewController: controller)
-        let presenter = DictionaryEntryPresenter(item: item, interactor: interactor, wireframe: self)
+        let presenter = DictionaryEntryPresenter(item: item, kanjiPoster: kanjiPoster, interactor: interactor, wireframe: self)
         controller.presenter = presenter
     }
 }

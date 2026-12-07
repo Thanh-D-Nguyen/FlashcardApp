@@ -6,13 +6,15 @@ import XCTest
 final class DictionaryPresenterTests: XCTestCase {
     private var interactor: SearchInteractorStub!
     private var wireframe: SearchWireframeStub!
+    private var kanjiBrowse: DictionaryKanjiBrowseStub!
     private var presenter: DictionaryPresenter!
 
     override func setUp() {
         super.setUp()
         interactor = SearchInteractorStub()
         wireframe = SearchWireframeStub()
-        presenter = DictionaryPresenter(interactor: interactor, wireframe: wireframe, debounce: .milliseconds(1))
+        kanjiBrowse = DictionaryKanjiBrowseStub()
+        presenter = DictionaryPresenter(interactor: interactor, wireframe: wireframe, kanjiBrowse: kanjiBrowse, debounce: .milliseconds(1))
     }
 
     private func waitForRequest(count: Int = 1, file: StaticString = #filePath, line: UInt = #line) {
@@ -249,6 +251,39 @@ final class DictionaryPresenterTests: XCTestCase {
         presenter.requestedQuery.subscribe(onNext: { requested.append($0) }).disposed(by: bag)
         presenter.beginSearch("  食べる ")
         XCTAssertEqual(requested, ["食べる"])
+    }
+
+    func testRefreshHomeLoadsRealKanjiSummaryAndLeavesNilWhenOffline() {
+        kanjiBrowse.result = .error(LearnerAPIError.offline)
+        presenter.refreshHome()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(presenter.kanjiSummary.value, "Offline failure must keep summary nil")
+
+        let group = KanjiThemeGroup(BJTKanjiGroupDTO(id: "g1", slug: "an-uong", titleVi: "Ăn uống", dayIndex: 1, members: [
+            BJTKanjiCardDTO(id: "k1", character: "米", position: 1, cardReading: "こめ", glossVi: "gạo"),
+            BJTKanjiCardDTO(id: "k2", character: "水", position: 2, cardReading: "みず", glossVi: "nước")
+        ]))
+        kanjiBrowse.result = .just([group])
+        presenter.refreshHome()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(presenter.kanjiSummary.value?.themeCount, 1)
+        XCTAssertEqual(presenter.kanjiSummary.value?.cardCount, 2)
+        XCTAssertEqual(presenter.kanjiSummary.value?.featuredCard.character, "米")
+        XCTAssertEqual(kanjiBrowse.calls, 2)
+
+        // Once loaded, returning to home does not re-fetch unnecessarily.
+        presenter.refreshHome()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(kanjiBrowse.calls, 2)
+    }
+}
+
+private final class DictionaryKanjiBrowseStub: KanjiBrowseInteractorInterface {
+    var calls = 0
+    var result: Single<[KanjiThemeGroup]> = .just([])
+    func groups() -> Single<[KanjiThemeGroup]> {
+        calls += 1
+        return result
     }
 }
 

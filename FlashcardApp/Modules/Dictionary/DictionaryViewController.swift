@@ -18,6 +18,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     private let stateView = StateView()
     private let busy = UIActivityIndicatorView(style: .medium)
     private let preferences: DictionaryPreferencesInterface = UserDefaultsDictionaryPreferences.shared
+    private lazy var kanjiBanner = DictionaryKanjiEntryBannerView { [weak self] in self?.presenter.showKanjiGroups() }
 
     private var sections: [Section] = []
     private var items: [DictionaryItem] = []
@@ -116,6 +117,9 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         kanjiGroups.accessibilityIdentifier = "dictionary_kanji_groups"
         navigationItem.rightBarButtonItems = [saved, scan, handwriting, kanjiGroups]
         tableView.backgroundView = stateView
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: DictionaryViewController, _) in
+            controller.updateHomeHeaderLayout()
+        }
     }
 
     private func subscribe() {
@@ -124,6 +128,11 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
             guard let self else { return }
             self.home = home
             if self.presenter.state.value == .idle { self.render(.idle) }
+        }).disposed(by: disposeBag)
+        presenter.kanjiSummary.observe(on: MainScheduler.instance).subscribe(onNext: { [weak self] summary in
+            guard let self else { return }
+            self.kanjiBanner.configure(summary)
+            if self.presenter.state.value == .idle { self.updateHomeHeaderLayout() }
         }).disposed(by: disposeBag)
         presenter.requestedQuery.observe(on: MainScheduler.instance).subscribe(onNext: { [weak self] text in
             guard let self else { return }
@@ -140,6 +149,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
             voiceButton.accessibilityLabel = NSLocalizedString("Voice search", comment: "")
             voiceButton.accessibilityIdentifier = "dictionary_voice"
         }
+        updateHomeHeaderLayout()
     }
 
     @objc private func openSaved() { presenter.showSaved() }
@@ -184,19 +194,24 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
             sections = (home.queries.isEmpty ? [] : [.queries]) + (home.items.isEmpty ? [] : [.viewed])
             items = []
             footer = .none
+            attachHomeHeader()
             if hasHistory {
                 stateView.isHidden = true
+                stateView.topContentInset = 0
             } else {
                 stateView.isHidden = false
+                stateView.topContentInset = kanjiBanner.frame.height
                 stateView.configure(.call(symbol: "character.book.closed.ja", title: NSLocalizedString("Look up Japanese", comment: ""),
                                           message: NSLocalizedString("Search a word, kanji, grammar point or sentence in Japanese, Vietnamese or romaji.", comment: ""),
                                           actionTitle: NSLocalizedString("Scan text", comment: ""))) { [weak self] in self?.presenter.showScanner(fromNavigationBar: false) }
             }
             tableView.reloadData()
         case .tooShort:
+            detachHomeHeader()
             showMessage(.empty(title: NSLocalizedString("Type a little more", comment: ""),
                                message: NSLocalizedString("Enter at least two letters, or one Japanese character.", comment: "")))
         case .loading:
+            detachHomeHeader()
             if renderedResults != nil, !items.isEmpty {
                 // Rows of the previous query stay visible but dimmed and inert until the new answer arrives.
                 setDimmed(true)
@@ -209,8 +224,10 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
                 stateView.configure(.loading(NSLocalizedString("Searching…", comment: "")))
             }
         case .results(let results):
+            detachHomeHeader()
             apply(results)
         case .empty(let query):
+            detachHomeHeader()
             renderedResults = nil
             let kana = DictionaryQuery(text: query).kanaCandidate
             if let kana {
@@ -222,8 +239,45 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
                                    message: NSLocalizedString("Check the spelling, or try another category.", comment: "")))
             }
         case .error(let message):
+            detachHomeHeader()
             showMessage(.error(message: message, retryTitle: NSLocalizedString("Try again", comment: ""))) { [weak self] in self?.presenter.retry() }
         }
+    }
+
+    private func attachHomeHeader() {
+        let width = max(tableView.bounds.width, view.bounds.width, 320)
+        sizeHomeHeader(width: width)
+        if tableView.tableHeaderView !== kanjiBanner {
+            tableView.tableHeaderView = kanjiBanner
+        }
+    }
+
+    private func detachHomeHeader() {
+        if tableView.tableHeaderView != nil {
+            tableView.tableHeaderView = nil
+        }
+        stateView.topContentInset = 0
+    }
+
+    private func updateHomeHeaderLayout() {
+        guard tableView.tableHeaderView === kanjiBanner else { return }
+        let width = max(tableView.bounds.width, view.bounds.width)
+        guard width > 0 else { return }
+        let previousHeight = kanjiBanner.frame.height
+        let previousWidth = kanjiBanner.frame.width
+        sizeHomeHeader(width: width)
+        if abs(kanjiBanner.frame.height - previousHeight) > 0.5 || abs(kanjiBanner.frame.width - previousWidth) > 0.5 {
+            tableView.tableHeaderView = kanjiBanner
+        }
+        if !stateView.isHidden {
+            stateView.topContentInset = kanjiBanner.frame.height
+        }
+    }
+
+    private func sizeHomeHeader(width: CGFloat) {
+        let target = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
+        let height = kanjiBanner.systemLayoutSizeFitting(target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        kanjiBanner.frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
     }
 
     private func showMessage(_ state: StateView.State, onAction: (() -> Void)? = nil) {

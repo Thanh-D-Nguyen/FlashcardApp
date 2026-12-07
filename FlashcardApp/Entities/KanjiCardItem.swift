@@ -83,3 +83,64 @@ struct KanjiCardItem: Equatable {
         return url
     }
 }
+
+/// Real summary of the thematic kanji catalogue returned by `GET /content/kanji/groups`.
+/// Returns `nil` when there are no non-empty groups so entry cards never fabricate counts.
+struct KanjiThemeSummary: Equatable {
+    let themeCount: Int
+    let cardCount: Int
+    let featuredCard: KanjiCardItem
+    /// Up to `maxSamples` additional real characters from the loaded groups, spread across themes.
+    let sampleCharacters: [String]
+
+    init?(groups: [KanjiThemeGroup], maxSamples: Int = 4) {
+        let nonEmpty = groups.filter { !$0.cards.isEmpty }
+        let totalCards = nonEmpty.reduce(0) { $0 + $1.cards.count }
+        guard let firstCard = nonEmpty.first?.cards.first, totalCards > 0 else { return nil }
+        themeCount = nonEmpty.count
+        cardCount = totalCards
+        featuredCard = firstCard
+
+        var samples: [String] = []
+        var seen: Set<String> = [firstCard.character]
+        let maxPerGroup = nonEmpty.map(\.cards.count).max() ?? 0
+        for index in 0..<maxPerGroup where samples.count < maxSamples {
+            for group in nonEmpty where index < group.cards.count {
+                let character = group.cards[index].character
+                guard !character.isEmpty, seen.insert(character).inserted else { continue }
+                samples.append(character)
+                if samples.count == maxSamples { break }
+            }
+        }
+        sampleCharacters = samples
+    }
+}
+
+/// Poster-card metadata carried from `KanjiBrowse` into `DictionaryEntry`, preserving fields
+/// (`glossVi`, `cardReading`, `illustrationURL`, `radical`) that `GET /kanji/{id}` does not return.
+struct KanjiPosterContext: Equatable {
+    let reading: String?
+    let glossVi: String?
+    let meaningVi: String?
+    let illustrationURL: URL?
+    let radical: String?
+
+    init(_ card: KanjiCardItem) {
+        self.init(reading: card.reading, glossVi: card.glossVi, meaningVi: card.meaningVi,
+                  illustrationURL: card.illustrationURL, radical: card.radical)
+    }
+
+    init(reading: String? = nil, glossVi: String? = nil, meaningVi: String? = nil,
+         illustrationURL: URL? = nil, radical: String? = nil) {
+        self.reading = Self.clean(reading)
+        self.glossVi = Self.clean(glossVi)
+        self.meaningVi = Self.clean(meaningVi)
+        self.illustrationURL = illustrationURL
+        self.radical = Self.clean(radical)
+    }
+
+    private static func clean(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+}

@@ -4,6 +4,7 @@ import Foundation
 /// added here when it is built, and only then does it appear. To add one: a case here, its entry in
 /// `DiscoverWireframe.show(_:)`, and its strings. Nothing else in Discover changes.
 enum DiscoverFeature: CaseIterable, Equatable {
+    case kanjiThemes
     case loto
     case levels
     case magazine
@@ -24,7 +25,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
 
     var section: Section {
         switch self {
-        case .loto: return .featured
+        case .kanjiThemes, .loto: return .featured
         case .levels, .magazine, .scenarios: return .study
         }
     }
@@ -41,12 +42,13 @@ enum DiscoverFeature: CaseIterable, Equatable {
     func isAvailable(flags: FeatureFlags) -> Bool {
         switch self {
         case .loto: return flags.isLotoEnabled
-        case .levels, .magazine, .scenarios: return true
+        case .kanjiThemes, .levels, .magazine, .scenarios: return true
         }
     }
 
     var title: String {
         switch self {
+        case .kanjiThemes: return NSLocalizedString("Kanji by theme", comment: "")
         case .loto: return NSLocalizedString("Loto picks", comment: "Discover: Loto number sets")
         case .levels: return NSLocalizedString("BJT levels", comment: "Discover: the BJT levels")
         case .magazine: return NSLocalizedString("Magazine", comment: "Name of the daily reading feed")
@@ -56,6 +58,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
 
     var subtitle: String {
         switch self {
+        case .kanjiThemes: return NSLocalizedString("Learn kanji with poster-style cards grouped by everyday themes.", comment: "Discover: Kanji by theme poster card description")
         case .loto: return NSLocalizedString("Numbers for the next Loto 6 and Loto 7 draws, with a countdown and the reasons behind them.", comment: "Discover: Loto description")
         case .levels: return NSLocalizedString("Content to study by BJT level, J1 to J5", comment: "Discover: BJT levels description")
         case .magazine: return NSLocalizedString("A short daily read: vocabulary, weather, workplace phrases and a quick quiz.", comment: "Discover: Magazine description")
@@ -68,6 +71,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
 
     func tags(flags: FeatureFlags) -> [String] {
         switch self {
+        case .kanjiThemes: return []
         case .loto: return [LotoGame.loto6.title, LotoGame.loto7.title]
         case .levels:
             return [
@@ -84,6 +88,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
     /// SF Symbol that stands for the feature.
     var symbol: String {
         switch self {
+        case .kanjiThemes: return "square.grid.2x2.fill"
         case .loto: return "circle.hexagongrid.fill"
         case .levels: return "graduationcap.fill"
         case .magazine: return "newspaper.fill"
@@ -96,6 +101,7 @@ enum DiscoverFeature: CaseIterable, Equatable {
 
     var accessibilityIdentifier: String {
         switch self {
+        case .kanjiThemes: return "discover_kanji_themes"
         case .loto: return "discover_loto"
         case .levels: return "discover_levels"
         case .magazine: return "discover_magazine"

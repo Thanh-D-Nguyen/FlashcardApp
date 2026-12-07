@@ -178,3 +178,195 @@ final class DictionaryHistoryHeader: UITableViewHeaderFooterView {
         content = view
     }
 }
+
+/// Prominent poster-styled entry card shown on the Dictionary home (idle) screen so learners can discover
+/// "Kanji by theme" by label rather than relying only on the top-right grid icon.
+final class DictionaryKanjiEntryBannerView: UIView {
+    let card: DictionaryKanjiEntryCard
+
+    init(onTap: @escaping () -> Void) {
+        card = DictionaryKanjiEntryCard(onTap: onTap)
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        card.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(card)
+        NSLayoutConstraint.activate([
+            card.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
+            card.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.s),
+            card.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.gutter),
+            card.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.gutter)
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(_ summary: KanjiThemeSummary?) {
+        card.configure(summary)
+    }
+}
+
+final class DictionaryKanjiEntryCard: UIControl {
+    private let rowStack = UIStackView()
+    private let glyphTile = UIView()
+    private let glyphLabel = UILabel()
+    private let textStack = UIStackView()
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let samplesLabel = UILabel()
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+    private let topRow = UIStackView()
+    private let spacer = UIView()
+    private var glyphWidthConstraint: NSLayoutConstraint?
+
+    init(onTap: @escaping () -> Void) {
+        super.init(frame: .zero)
+        setupUI()
+        configure(nil)
+        addAction(UIAction { _ in onTap() }, for: .touchUpInside)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func setupUI() {
+        backgroundColor = KanjiPosterPalette.surface
+        layer.cornerRadius = Design.Radius.card
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1
+        observeAdaptiveBorder { Design.Color.border }
+        clipsToBounds = true
+
+        glyphTile.backgroundColor = KanjiPosterPalette.tileFill
+        glyphTile.layer.cornerRadius = Design.Radius.chip
+        glyphTile.layer.cornerCurve = .continuous
+        glyphTile.layer.borderWidth = 1
+        glyphTile.layer.borderColor = KanjiPosterPalette.border.withAlphaComponent(0.6).cgColor
+        glyphTile.isUserInteractionEnabled = false
+        glyphTile.setContentHuggingPriority(.required, for: .horizontal)
+        glyphTile.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        glyphLabel.font = Design.TextRole.mincho(size: 30, style: .title1, maximum: 44)
+        glyphLabel.adjustsFontForContentSizeCategory = true
+        glyphLabel.textColor = KanjiPosterPalette.ink
+        glyphLabel.textAlignment = .center
+        glyphLabel.translatesAutoresizingMaskIntoConstraints = false
+        glyphTile.addSubview(glyphLabel)
+
+        titleLabel.font = Design.TextRole.weighted(.headline, weight: .bold)
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.textColor = KanjiPosterPalette.ink
+        titleLabel.numberOfLines = 0
+        titleLabel.text = NSLocalizedString("Kanji by theme", comment: "")
+
+        subtitleLabel.font = .preferredFont(forTextStyle: .footnote)
+        subtitleLabel.adjustsFontForContentSizeCategory = true
+        subtitleLabel.textColor = KanjiPosterPalette.secondaryInk
+        subtitleLabel.numberOfLines = 0
+
+        samplesLabel.font = Design.TextRole.weighted(.caption1, weight: .semibold)
+        samplesLabel.adjustsFontForContentSizeCategory = true
+        samplesLabel.textColor = KanjiPosterPalette.glossCrimson
+        samplesLabel.numberOfLines = 0
+        samplesLabel.isHidden = true
+
+        textStack.axis = .vertical
+        textStack.spacing = 2
+        textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        textStack.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+        [titleLabel, subtitleLabel, samplesLabel].forEach(textStack.addArrangedSubview)
+
+        chevron.tintColor = KanjiPosterPalette.secondaryInk
+        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
+        chevron.setContentHuggingPriority(.required, for: .horizontal)
+        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        topRow.axis = .horizontal
+        topRow.alignment = .center
+        topRow.spacing = Design.Spacing.m
+
+        rowStack.spacing = Design.Spacing.m
+        rowStack.isUserInteractionEnabled = false
+        rowStack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rowStack)
+
+        let tileWidth = glyphTile.widthAnchor.constraint(equalToConstant: 56)
+        glyphWidthConstraint = tileWidth
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum),
+            tileWidth,
+            glyphTile.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
+            glyphTile.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
+            glyphLabel.centerXAnchor.constraint(equalTo: glyphTile.centerXAnchor),
+            glyphLabel.centerYAnchor.constraint(equalTo: glyphTile.centerYAnchor),
+            glyphLabel.leadingAnchor.constraint(greaterThanOrEqualTo: glyphTile.leadingAnchor, constant: Design.Spacing.xs),
+            glyphLabel.trailingAnchor.constraint(lessThanOrEqualTo: glyphTile.trailingAnchor, constant: -Design.Spacing.xs),
+            rowStack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
+            rowStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.m),
+            rowStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.m),
+            rowStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
+        ])
+
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        accessibilityIdentifier = "dictionary_kanji_entry_card"
+        accessibilityLabel = NSLocalizedString("Kanji by theme", comment: "")
+        accessibilityHint = NSLocalizedString("Browse illustrated kanji poster cards", comment: "Dictionary home: Kanji by theme entry subtitle")
+
+        updateLayoutForContentSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (card: DictionaryKanjiEntryCard, _) in
+            card.updateLayoutForContentSize()
+        }
+    }
+
+    func configure(_ summary: KanjiThemeSummary?) {
+        let fallbackSubtitle = NSLocalizedString("Browse illustrated kanji poster cards", comment: "Dictionary home: Kanji by theme entry subtitle")
+        guard let summary else {
+            glyphLabel.text = "漢"
+            subtitleLabel.text = fallbackSubtitle
+            samplesLabel.text = nil
+            samplesLabel.isHidden = true
+            accessibilityValue = nil
+            return
+        }
+        glyphLabel.text = summary.featuredCard.character
+        let statsText = String.localizedStringWithFormat(
+            NSLocalizedString("%1$lld themes · %2$lld characters", comment: "Kanji by theme catalogue count"),
+            summary.themeCount, summary.cardCount
+        )
+        let samples = ([summary.featuredCard.character] + summary.sampleCharacters).joined(separator: " · ")
+        subtitleLabel.text = samples
+        samplesLabel.text = statsText
+        samplesLabel.isHidden = false
+        accessibilityValue = "\(statsText). \(samples)"
+    }
+
+    private func updateLayoutForContentSize() {
+        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        glyphWidthConstraint?.isActive = !isAX
+        rowStack.arrangedSubviews.forEach { rowStack.removeArrangedSubview($0); $0.removeFromSuperview() }
+        topRow.arrangedSubviews.forEach { topRow.removeArrangedSubview($0); $0.removeFromSuperview() }
+        if isAX {
+            rowStack.axis = .vertical
+            rowStack.alignment = .fill
+            [glyphTile, spacer, chevron].forEach(topRow.addArrangedSubview)
+            rowStack.addArrangedSubview(topRow)
+            rowStack.addArrangedSubview(textStack)
+        } else {
+            rowStack.axis = .horizontal
+            rowStack.alignment = .center
+            [glyphTile, textStack, chevron].forEach(rowStack.addArrangedSubview)
+        }
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            backgroundColor = isHighlighted
+                ? Design.Color.highlight.blended(over: KanjiPosterPalette.surface)
+                : KanjiPosterPalette.surface
+            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            if isHighlighted { UISelectionFeedbackGenerator().selectionChanged() }
+            UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+                self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.98, y: 0.98) : .identity
+            }
+        }
+    }
+}

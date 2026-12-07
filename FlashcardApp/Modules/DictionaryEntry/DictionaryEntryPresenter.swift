@@ -27,6 +27,8 @@ enum FavoriteState: Equatable {
 
 struct DictionaryEntryState: Equatable {
     var item: DictionaryItem
+    /// Optional poster metadata passed when opened from the thematic kanji grid.
+    var kanjiPoster: KanjiPosterContext? = nil
     var detail: Loadable<EntryDetail> = .loading
     var kanji: Loadable<[KanjiReference]> = .idle
     var examples: Loadable<[CardExample]> = .idle
@@ -90,6 +92,7 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
     private var signedInWhenFavoriteWasRead: Bool?
 
     init(item: DictionaryItem,
+         kanjiPoster: KanjiPosterContext? = nil,
          interactor: DictionaryEntryInteractorInterface,
          wireframe: DictionaryEntryWireframeInterface,
          speech: SpeechServiceInterface = SystemSpeechService.shared,
@@ -103,7 +106,7 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
         self.preferences = preferences
         self.japaneseVoiceAvailable = japaneseVoiceAvailable
         self.pasteboard = pasteboard
-        var initial = DictionaryEntryState(item: item)
+        var initial = DictionaryEntryState(item: item, kanjiPoster: kanjiPoster)
         initial.showReadings = preferences.showReadings
         initial.favorite = item.kind.bookmarkType == nil ? .unavailable : .checking
         state = BehaviorRelay(value: initial)
