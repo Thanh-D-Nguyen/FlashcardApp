@@ -83,6 +83,53 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertTrue(interactor.deckChoices().isEmpty)
     }
 
+    func test_featuredCardStaysTheSameUntilTheStudyDayChangesAndUsesThePreferredDeck() throws {
+        let deck = try addDeck("preferred", cards: 2)
+        deck.cards[0].frontText = "会議"
+        deck.cards[0].backText = "cuộc họp"
+        deck.cards[1].frontText = "tàu điện"
+        deck.cards[1].backText = "電車"
+        try decks.update(deck)
+        let otherDeck = try addDeck("other", cards: 1)
+        otherDeck.cards[0].frontText = "学校"
+        try decks.update(otherDeck)
+        interactor.selectDeck(id: deck.id, ownerKey: owner)
+
+        let nextDay = TodayBusinessDay.range(containing: now, calendar: calendar).upperBound
+        func featured(at date: Date) throws -> TodayFeaturedCard {
+            try XCTUnwrap(interactor.reloadSnapshot(ownerKey: owner, now: date).featuredCard)
+        }
+        let original = try featured(at: now)
+        deck.cards.reverse()
+        try decks.update(deck)
+        XCTAssertEqual(try featured(at: nextDay.addingTimeInterval(-1)), original)
+        let next = try featured(at: nextDay)
+        XCTAssertEqual(Set([original.headword, next.headword]), ["会議", "電車"])
+        XCTAssertEqual(Set([original.meaning, next.meaning]), ["cuộc họp", "tàu điện"])
+        XCTAssertEqual(original.deckName, deck.name)
+        XCTAssertEqual(next.deckName, deck.name)
+    }
+
+    func test_featuredCardHidesWithoutUsableJapaneseTextAndFallsBackToAnotherSavedDeck() throws {
+        let deck = try addDeck("non-japanese")
+        interactor.selectDeck(id: deck.id, ownerKey: owner)
+        XCTAssertNil(try interactor.reloadSnapshot(ownerKey: owner, now: now).featuredCard)
+
+        let japanese = try addDeck("japanese", cards: 2)
+        japanese.cards[0].frontText = "予定"
+        japanese.cards[0].backText = " "
+        japanese.cards[1].frontText = "猫"
+        japanese.cards[1].frontExtraText = "ねこ"
+        japanese.cards[1].backText = "mèo"
+        japanese.cards[1].imageUrl = "https://example.org/cat.jpg"
+        try decks.update(japanese)
+
+        let card = try XCTUnwrap(interactor.reloadSnapshot(ownerKey: owner, now: now).featuredCard)
+        XCTAssertEqual(card.headword, "猫")
+        XCTAssertEqual(card.headwordExtra, "ねこ")
+        XCTAssertEqual(card.card.imageReference, "https://example.org/cat.jpg")
+    }
+
     func test_aDeckThatWasNeverStudiedIsPractisedWithItsFirstCards() throws {
         try addDeck("d", cards: 3)
         let plan = try plan()

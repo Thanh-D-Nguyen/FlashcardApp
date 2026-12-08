@@ -22,18 +22,19 @@ enum TodayStreakStripBuilder {
 
     /// Builds the 7 dots for the current week ONLY when real per-day history exists on this device.
     /// Returns `nil` when there is no per-day history so the UI never displays fake dots.
-    static func weekDots(streak: AccountStreak, studiedDaysInWeek: Set<Date>, now: Date,
+    static func weekDots(streak: AccountStreak?, studiedDaysInWeek: Set<Date>, now: Date,
                          calendar: Calendar, locale: Locale = AppLanguage.current.locale) -> [TodayWeekDayDot]? {
-        guard !studiedDaysInWeek.isEmpty else { return nil }
         let weekStart = currentWeekStart(for: now, calendar: calendar)
         let todayStart = calendar.startOfDay(for: now)
-        let normalizedStudied = Set(studiedDaysInWeek.map { calendar.startOfDay(for: $0) })
-        let streakEnd = streak.countsToday
+        let normalizedStudied = Set(studiedDaysInWeek.filter { $0 >= weekStart && $0 <= now }
+            .map { calendar.startOfDay(for: $0) })
+        guard !normalizedStudied.isEmpty else { return nil }
+        let streakEnd = streak?.countsToday == true
             ? todayStart
             : (calendar.date(byAdding: .day, value: -1, to: todayStart) ?? todayStart)
-        let streakStart = streak.days > 0
-            ? (calendar.date(byAdding: .day, value: -(streak.days - 1), to: streakEnd) ?? streakEnd)
-            : nil
+        let streakStart = streak.flatMap {
+            $0.days > 0 ? calendar.date(byAdding: .day, value: -($0.days - 1), to: streakEnd) : nil
+        }
 
         let shortFormatter = DateFormatter()
         shortFormatter.locale = locale
@@ -56,7 +57,7 @@ enum TodayStreakStripBuilder {
             let isStudied: Bool
             if isFuture {
                 isStudied = false
-            } else if isToday {
+            } else if isToday, let streak {
                 isStudied = streak.countsToday
             } else {
                 isStudied = inServerStreak || normalizedStudied.contains(dayStart)
@@ -293,7 +294,7 @@ final class TodayStreakView: UIView {
     }
 }
 
-private final class TodayStreakDotView: UIView {
+final class TodayStreakDotView: UIView {
     private let circle = UIView()
     private let check = UIImageView(image: UIImage(systemName: "checkmark"))
     private let dayLabel = UILabel()

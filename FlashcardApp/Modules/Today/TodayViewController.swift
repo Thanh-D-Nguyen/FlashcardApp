@@ -1,7 +1,6 @@
 import UIKit
 
-/// Today: one focused hero with real FSRS due count and a single primary CTA, one unified daily metric
-/// (daily goal ring + real account streak), a slim Day Journey rail, and the bottom ad banner.
+/// The review hero, daily goal and slim Day Journey rail stay above optional rows from saved study data.
 final class TodayViewController: BaseViewController, TodayViewInterface {
     var presenter: TodayPresenterInterface!
 
@@ -10,6 +9,9 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
     private let focusHeroView = TodayFocusHeroView()
     private let dailyGoalView = TodayDailyGoalView()
     private let dayLineView = TodayDayLineView(style: .slim)
+    private let featuredWordView = TodaySupplementRow(identifier: "today_featured_word", titleRole: .headword)
+    private let weekView = TodayWeekView()
+    private let resumeView = TodaySupplementRow(identifier: "today_resume_card", titleRole: .title)
     private let failureView = TodayFailureView()
     private let toast = NoticeToastView()
     private var refreshObservers: [NSObjectProtocol] = []
@@ -75,26 +77,22 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
 
     func setupUI() {
         view.backgroundColor = Design.Color.background
-        navigationItem.largeTitleDisplayMode = .always
+        navigationItem.largeTitleDisplayMode = .never
         title = NSLocalizedString("Today", comment: "Tab and screen title")
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.alwaysBounceVertical = true
         scrollView.accessibilityIdentifier = "today_screen"
         stack.axis = .vertical
-        stack.spacing = Design.Spacing.m
+        stack.spacing = Design.Spacing.s
         stack.translatesAutoresizingMaskIntoConstraints = false
         scrollView.addSubview(stack)
         view.addSubview(scrollView)
 
-        focusHeroView.isHidden = true
-        dailyGoalView.isHidden = true
-        dayLineView.isHidden = true
-        failureView.isHidden = true
-
-        [focusHeroView, failureView, dailyGoalView, dayLineView].forEach(stack.addArrangedSubview)
-        stack.setCustomSpacing(Design.Spacing.l, after: focusHeroView)
-        stack.setCustomSpacing(Design.Spacing.l, after: dayLineView)
+        [focusHeroView, failureView, dailyGoalView, dayLineView, featuredWordView, weekView, resumeView].forEach {
+            $0.isHidden = true
+            stack.addArrangedSubview($0)
+        }
+        stack.setCustomSpacing(Design.Spacing.m, after: dayLineView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.topAnchor),
@@ -102,7 +100,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             stack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor, constant: Design.Spacing.s),
-            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -Design.Spacing.xl),
+            stack.bottomAnchor.constraint(equalTo: scrollView.contentLayoutGuide.bottomAnchor, constant: -Design.Spacing.s),
             stack.leadingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.leadingAnchor, constant: Design.Spacing.gutter),
             stack.trailingAnchor.constraint(equalTo: scrollView.frameLayoutGuide.trailingAnchor, constant: -Design.Spacing.gutter)
         ])
@@ -119,6 +117,8 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             self?.presenter.selectDayStation(id)
             self?.presenter.startDayStation(id)
         }
+        featuredWordView.addAction(UIAction { [weak self] _ in self?.presenter.openFeaturedCard() }, for: .primaryActionTriggered)
+        resumeView.addAction(UIAction { [weak self] _ in self?.presenter.openResume() }, for: .primaryActionTriggered)
         failureView.onRetry = { [weak self] in self?.presenter.retry() }
     }
 
@@ -159,6 +159,28 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             dayLineView.isHidden = !hasJourney
             if let journey = state.dayJourney {
                 dayLineView.configure(journey)
+            }
+        }
+
+        if previous?.featuredCard != state.featuredCard {
+            featuredWordView.isHidden = state.featuredCard == nil
+            if let card = state.featuredCard {
+                featuredWordView.configure(heading: NSLocalizedString("Word of the day", comment: "Title of the featured vocabulary card"),
+                                           title: card.headword, detail: card.meaning, imageReference: card.card.imageReference)
+            } else {
+                featuredWordView.clearPicture()
+            }
+        }
+
+        if previous?.weekDots != state.weekDots {
+            weekView.isHidden = state.weekDots == nil
+            if let dots = state.weekDots { weekView.configure(dots) }
+        }
+
+        if previous?.resumeCard != state.resumeCard {
+            resumeView.isHidden = state.resumeCard == nil
+            if let resume = state.resumeCard {
+                resumeView.configure(heading: resume.eyebrow, title: resume.title, detail: resume.detail)
             }
         }
     }
@@ -243,14 +265,13 @@ final class TodayFocusHeroView: UIView {
         let content = UIStackView(arrangedSubviews: [headerRow, headlineLabel, subtitleLabel, primaryButton, secondaryButton])
         content.axis = .vertical
         content.spacing = Design.Spacing.s
-        content.setCustomSpacing(Design.Spacing.m, after: subtitleLabel)
         content.setCustomSpacing(Design.Spacing.xs, after: primaryButton)
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
 
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.l),
-            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.l),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.m),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.m),
             content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
             content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l)
         ])

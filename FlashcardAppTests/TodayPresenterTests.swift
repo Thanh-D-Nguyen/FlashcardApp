@@ -1097,6 +1097,25 @@ final class TodayFocusTests: XCTestCase {
         XCTAssertNil(goal.streakBadgeText)
     }
 
+    func test_inProgressLessonHasItsOwnResumeRowAndDoesNotDuplicateThePrimaryAction() throws {
+        let interactor = FakeTodayInteractor()
+        interactor.result = .success(TodayPlan(kind: .doneToday, deckID: "d1", cardCount: 3))
+        let wireframe = FakeTodayWireframe()
+        let view = SpyTodayView()
+        let lessons = FakeLessonSlots()
+        lessons.slot = .continueLesson(slug: "j5-03", title: "Giới thiệu bản thân", levelCode: "J5", answered: 1, total: 3)
+        let presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, lessons: lessons)
+        presenter.view = view
+        presenter.viewWillAppear()
+
+        let state = try XCTUnwrap(view.renders.last)
+        XCTAssertEqual(state.resumeCard?.slug, "j5-03")
+        XCTAssertEqual(state.focusHero?.primaryAction, .study(deckID: "d1", cardIDs: nil))
+        XCTAssertNil(state.focusHero?.secondaryAction)
+        presenter.openResume()
+        XCTAssertEqual(wireframe.lessonsOpened.map(\.slug), ["j5-03"])
+    }
+
     func test_nothingDueWithNoLessonFallsBackToLevelsSuggestionAndNeverShowsFakeFailureZeros() throws {
         let plan = TodayPlan(kind: .nothingDue, deckID: "d1", deckName: "N5", cardCount: 10, skill: .selfRecall)
         let interactor = FakeTodayInteractor()

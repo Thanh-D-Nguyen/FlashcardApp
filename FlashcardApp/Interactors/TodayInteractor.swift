@@ -7,18 +7,32 @@ struct TodayDeckChoice: Equatable {
     let cardCount: Int
 }
 
+/// A Japanese card from a saved deck, with the original wording on each side.
+struct TodayFeaturedCard: Equatable {
+    let card: StudyCard
+    let deckName: String
+    let japaneseOnFront: Bool
+
+    var headword: String { japaneseOnFront ? card.front : card.back }
+    var meaning: String { japaneseOnFront ? card.back : card.front }
+    var headwordExtra: String { japaneseOnFront ? card.reading : card.note }
+    var meaningExtra: String { japaneseOnFront ? card.note : card.reading }
+}
+
 /// A single consistent read of the local data Today needs on reload, avoiding repeated Realm scans.
 struct TodayReloadSnapshot {
     let plan: TodayPlan
     let deckChoices: [TodayDeckChoice]
     let studiedDaysInCurrentWeek: Set<Date>
     let weakSkill: LearnerWeakSkill?
+    let featuredCard: TodayFeaturedCard?
 }
 
 protocol TodayInteractorInterface: AnyObject {
     /// What Today offers this learner now. Throws when the saved progress cannot be read: the learner is told, never shown zeros.
     func plan(ownerKey: String, now: Date) throws -> TodayPlan
     func deckChoices() -> [TodayDeckChoice]
+    func imageCredit(for card: TodayFeaturedCard) -> String?
     func selectDeck(id: String, ownerKey: String)
     func budgetMinutes(ownerKey: String) -> Int
     func setBudgetMinutes(_ minutes: Int, ownerKey: String)
@@ -31,6 +45,7 @@ protocol TodayInteractorInterface: AnyObject {
 }
 
 extension TodayInteractorInterface {
+    func imageCredit(for card: TodayFeaturedCard) -> String? { nil }
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date> { [] }
     func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? { nil }
     func reloadSnapshot(ownerKey: String, now: Date) throws -> TodayReloadSnapshot {
@@ -38,7 +53,8 @@ extension TodayInteractorInterface {
         let choices = deckChoices()
         let weak = weakSkill(ownerKey: ownerKey, now: now)
         let latest = try plan(ownerKey: ownerKey, now: now)
-        return TodayReloadSnapshot(plan: latest, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays, weakSkill: weak)
+        return TodayReloadSnapshot(plan: latest, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays,
+                                   weakSkill: weak, featuredCard: nil)
     }
 }
 
@@ -88,34 +104,23 @@ final class TodayInteractor: TodayInteractorInterface, StudyOverviewProviding {
         let day = TodayBusinessDay.range(containing: now, calendar: calendar)
         let recent = calendar.date(byAdding: .day, value: -30, to: now) ?? day.lowerBound
         let weekStart = TodayStreakStripBuilder.currentWeekStart(for: now, calendar: calendar)
-        let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
-        let todayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? weekEnd
-        let upperBound = min(weekEnd, todayEnd)
-
         let earliest = min(recent, weekStart)
         let allAttempts = schedules.attempts(ownerKey: ownerKey, answeredSince: earliest)
         let recentAttempts = allAttempts.filter { $0.answeredAt >= recent }
         let attemptsToday = recentAttempts.filter { day.contains($0.answeredAt) && $0.answeredAt <= now }
 
-        var studiedDays: Set<Date> = []
-        for attempt in allAttempts where attempt.answeredAt >= weekStart && attempt.answeredAt < upperBound {
-            studiedDays.insert(calendar.startOfDay(for: attempt.answeredAt))
-        }
-        for lesson in lessonProgress.allProgress(ownerKey: ownerKey) {
-            if let done = lesson.completedAt, done >= weekStart, done < upperBound {
-                studiedDays.insert(calendar.startOfDay(for: done))
-            }
-        }
-
+        let studiedDays = studiedDaysInWeek(from: allAttempts, ownerKey: ownerKey, weekStart: weekStart, now: now)
+        let selectedDeckID = preferences.selectedDeckID(ownerKey: ownerKey)
         let weak = LearnerWeakSkill.infer(from: recentAttempts.filter { $0.answeredAt <= now })
         let todayPlan = TodayPlanner.plan(decks: todayDecks,
-                                          selectedDeckID: preferences.selectedDeckID(ownerKey: ownerKey),
+                                          selectedDeckID: selectedDeckID,
                                           mode: studyPreferences.mode,
                                           schedules: schedules.schedules(ownerKey: ownerKey),
                                           attemptsToday: attemptsToday,
                                           budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
                                           now: now, dueBefore: day.upperBound, recentAttempts: recentAttempts)
-        return TodayReloadSnapshot(plan: todayPlan, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays, weakSkill: weak)
+        return TodayReloadSnapshot(plan: todayPlan, deckChoices: choices, studiedDaysInCurrentWeek: studiedDays, weakSkill: weak,
+                                   featuredCard: featuredCard(in: allDecks, preferredDeckID: selectedDeckID, now: now))
     }
 
     func plan(ownerKey: String, now: Date) throws -> TodayPlan {
@@ -164,6 +169,10 @@ final class TodayInteractor: TodayInteractorInterface, StudyOverviewProviding {
             reviewDoneToday: today.contains { $0.kind == .doneToday } && today.allSatisfy { $0.dueCount == 0 })
     }
 
+    func imageCredit(for card: TodayFeaturedCard) -> String? {
+        CardImageStore.shared.attribution(for: card.card.imageReference)?.creditLine
+    }
+
     func deckChoices() -> [TodayDeckChoice] {
         decks.getAll().map { TodayDeckChoice(id: $0.id, name: $0.name, cardCount: $0.cards.count) }
     }
@@ -182,20 +191,49 @@ final class TodayInteractor: TodayInteractorInterface, StudyOverviewProviding {
 
     func studiedDaysInCurrentWeek(ownerKey: String, now: Date) -> Set<Date> {
         let weekStart = TodayStreakStripBuilder.currentWeekStart(for: now, calendar: calendar)
-        let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart.addingTimeInterval(7 * 86_400)
-        let todayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? weekEnd
-        let upperBound = min(weekEnd, todayEnd)
+        let attempts = schedules.attempts(ownerKey: ownerKey, answeredSince: weekStart)
+        return studiedDaysInWeek(from: attempts, ownerKey: ownerKey, weekStart: weekStart, now: now)
+    }
 
+    private func studiedDaysInWeek(from attempts: [ReviewAttempt], ownerKey: String, weekStart: Date, now: Date) -> Set<Date> {
         var days: Set<Date> = []
-        for attempt in schedules.attempts(ownerKey: ownerKey, answeredSince: weekStart) where attempt.answeredAt < upperBound {
+        for attempt in attempts where attempt.answeredAt >= weekStart && attempt.answeredAt <= now {
             days.insert(calendar.startOfDay(for: attempt.answeredAt))
         }
         for lesson in lessonProgress.allProgress(ownerKey: ownerKey) {
-            if let done = lesson.completedAt, done >= weekStart, done < upperBound {
+            // The first saved answer records startedAt; later answers have no individual timestamps.
+            if !lesson.answers.isEmpty, lesson.startedAt >= weekStart, lesson.startedAt <= now {
+                days.insert(calendar.startOfDay(for: lesson.startedAt))
+            }
+            if let done = lesson.completedAt, done >= weekStart, done <= now {
                 days.insert(calendar.startOfDay(for: done))
             }
         }
         return days
+    }
+
+    private func featuredCard(in decks: [DeskEntity], preferredDeckID: String?, now: Date) -> TodayFeaturedCard? {
+        func candidates(from deck: DeskEntity) -> [TodayFeaturedCard] {
+            deck.cards.compactMap { entity in
+                let card = StudyCard(entity: entity)
+                guard !card.front.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      !card.back.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      JapaneseText.containsJapanese(card.front) || JapaneseText.containsJapanese(card.back) else { return nil }
+                let japaneseOnFront = JapaneseText.japaneseIsOnFront(
+                    front: card.front, back: card.back, deckHasJapaneseOnFront: deck.sortingLanguage != .opposite
+                )
+                return TodayFeaturedCard(card: card, deckName: deck.name, japaneseOnFront: japaneseOnFront)
+            }.sorted { $0.card.id < $1.card.id }
+        }
+
+        let preferred = decks.first { $0.id == preferredDeckID }.map(candidates) ?? []
+        let available = preferred.isEmpty ? decks.sorted { $0.id < $1.id }.flatMap(candidates) : preferred
+        guard !available.isEmpty else { return nil }
+
+        // Stable across reloads and deck reordering; advances at the same 04:00 boundary as Today.
+        let day = TodayBusinessDay.date(for: now, calendar: calendar)
+        let ordinal = calendar.ordinality(of: .day, in: .era, for: day) ?? 1
+        return available[ordinal % available.count]
     }
 
     func weakSkill(ownerKey: String, now: Date) -> LearnerWeakSkill? {

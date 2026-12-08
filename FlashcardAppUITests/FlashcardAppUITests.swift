@@ -1265,6 +1265,61 @@ final class FlashcardAppUITests: XCTestCase {
         app.buttons["card_style_done"].tap()
     }
 
+    func testTodayOpensASavedWordAndShowsTheRecordedStudyDay() {
+        let app = makeApp()
+        app.launchArguments.append("-disableAds")
+        app.launch()
+        openCards(app)
+        let name = "Nihongo \(UUID().uuidString.prefix(4))"
+        addTeardownBlock { self.deleteDeckIfPresent(named: name, orNamed: name) }
+        openNewDeckEditor(app)
+        let nameField = app.textViews["deck_name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText(name)
+        fillCard(app, index: 0, front: "会議", back: "cuộc họp")
+        fillCard(app, index: 1, front: "資料", back: "tài liệu")
+        app.buttons["save_deck"].tap()
+        XCTAssertTrue(deckRow(app, named: name).waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["tab_levels"].tap()
+        let primary = app.buttons["today_primary"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        let chooser = app.buttons["today_deck_row"]
+        if !chooser.exists || !chooser.label.hasSuffix(name) {
+            (chooser.exists ? chooser : primary).tap()
+            let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5))
+            choice.tap()
+        }
+        primary.tap()
+        XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 5))
+        app.buttons["study_primary"].tap()
+        app.buttons["study_rate_remembered"].tap()
+        XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "today-after-real-review")
+
+        let word = app.buttons["today_featured_word"]
+        XCTAssertTrue(word.isHittable)
+        let headword = word.label.contains("会議") ? "会議" : "資料"
+        let meaning = headword == "会議" ? "cuộc họp" : "tài liệu"
+        XCTAssertTrue(word.label.contains(headword) && word.label.contains(meaning))
+        let week = app.otherElements["today_week"]
+        XCTAssertTrue(week.isHittable)
+        XCTAssertEqual(week.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "Đã học")).count, 1)
+        XCTAssertFalse(app.buttons["today_resume_card"].exists)
+
+        word.tap()
+        let detail = app.scrollViews["today_featured_detail"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        XCTAssertTrue(detail.staticTexts[headword].exists)
+        XCTAssertTrue(detail.staticTexts[meaning].exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(primary.isHittable)
+    }
+
     /// Today offers the deck the learner studies, starts a session on it, then shows what was saved; the session length can be
     /// changed and the levels are one tap away. Real UI, real Realm.
     func testTodayStartsASessionAndShowsWhatWasSavedAndTheSessionLengthCanBeChanged() {
