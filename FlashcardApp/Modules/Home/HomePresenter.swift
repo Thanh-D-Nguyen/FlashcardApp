@@ -47,6 +47,12 @@ struct HomeRow {
     var onyomi: String? = nil
     var kunyomi: String? = nil
     var explanations: [String] = []
+    var illustrationURL: URL?
+
+    var studyMeaning: String? {
+        guard let text = meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return text
+    }
 }
 
 protocol HomePresenterInterface: AnyObject {
@@ -72,6 +78,14 @@ protocol HomePresenterInterface: AnyObject {
     /// Level screen only: whether the level has structured lessons to open.
     var canShowLessons: Bool { get }
     func showLessons()
+    var hasKanjiGrid: Bool { get }
+    var usesKanjiGrid: Bool { get }
+    var kanjiQuery: String { get }
+    var isSelectingKanji: Bool { get }
+    var selectedKanjiIDs: Set<String> { get }
+    func searchKanji(_ query: String)
+    func toggleKanjiSelection()
+    func previewKanjiGroup()
 }
 
 final class HomePresenter: HomePresenterInterface {
@@ -82,6 +96,19 @@ final class HomePresenter: HomePresenterInterface {
     private var levels: [BJTLevelDTO] = []
     private var offset = 0
     private var hasLoaded = false
+    private var kanjiCatalog: [HomeRow] = []
+    private var kanjiOffset = 0
+    private var kanjiHasLoaded = false
+    private var kanjiHasMore = false
+    private let artworkRequest = SerialDisposable()
+    private var artwork: [UUID: KanjiCardItem]?
+    private var isLoadingArtwork = false
+    private(set) var kanjiQuery = ""
+    private(set) var selectedKanjiIDs = Set<String>()
+    private(set) var isSelectingKanji = false
+    var hasKanjiGrid: Bool { level?.code == "J4" }
+    var usesKanjiGrid: Bool { hasKanjiGrid && kind == .kanji }
+
 
     private(set) var rows: [HomeRow] = []
     private(set) var isLoading = false
@@ -120,9 +147,13 @@ final class HomePresenter: HomePresenterInterface {
         self.level = level
     }
 
-    deinit { request.dispose() }
+    deinit {
+        request.dispose()
+        artworkRequest.dispose()
+    }
 
     func viewDidLoad() {
+        loadArtworkIfNeeded()
         guard !hasLoaded, !isLoading, errorMessage == nil else { return }
         load()
     }
@@ -138,6 +169,15 @@ final class HomePresenter: HomePresenterInterface {
             wireframe.showLevel(levels[index], kind: kind)
         } else if let level {
             let row = rows[index]
+            if usesKanjiGrid && isSelectingKanji {
+                if selectedKanjiIDs.remove(row.id) == nil,
+                   selectedKanjiIDs.count < J4KanjiStudyGroup.limit,
+                   row.studyMeaning != nil, UUID(uuidString: row.id) != nil {
+                    selectedKanjiIDs.insert(row.id)
+                }
+                onChange?()
+                return
+            }
             let fallbackExplanations: [String]
             if row.explanations.isEmpty, row.meaning == nil, !row.detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 fallbackExplanations = [row.detail]
@@ -165,11 +205,18 @@ final class HomePresenter: HomePresenterInterface {
         guard isContent, kind != self.kind else { return }
         cancelLoading()
         self.kind = kind
+        errorMessage = nil
         rows = []
-        offset = 0
-        hasLoaded = false
-        canLoadMore = false
-        load()
+        offset = usesKanjiGrid ? kanjiOffset : 0
+        hasLoaded = usesKanjiGrid && kanjiHasLoaded
+        canLoadMore = usesKanjiGrid && kanjiHasMore
+        if hasLoaded {
+            applyKanjiQuery()
+            onChange?()
+        } else {
+            load()
+        }
+        loadArtworkIfNeeded()
     }
 
     func loadMore() {
@@ -184,7 +231,76 @@ final class HomePresenter: HomePresenterInterface {
 
     func cancelLoading() {
         request.disposable = Disposables.create()
+        artworkRequest.disposable = Disposables.create()
+        isLoadingArtwork = false
         isLoading = false
+    }
+
+    func searchKanji(_ query: String) {
+        guard usesKanjiGrid, query != kanjiQuery else { return }
+        kanjiQuery = query
+        applyKanjiQuery()
+        onChange?()
+    }
+
+    func toggleKanjiSelection() {
+        guard usesKanjiGrid else { return }
+        isSelectingKanji.toggle()
+        selectedKanjiIDs.removeAll()
+        onChange?()
+    }
+
+    func previewKanjiGroup() {
+        guard usesKanjiGrid, isSelectingKanji, !selectedKanjiIDs.isEmpty else { return }
+        let selection = kanjiCatalog.filter { selectedKanjiIDs.contains($0.id) }.map(withArtwork)
+        wireframe.showKanjiPreview(selection, save: { [weak self] in
+            let outcome = try J4KanjiStudyGroup.save(selection)
+            self?.toggleKanjiSelection()
+            return outcome
+        })
+    }
+
+    private func loadArtworkIfNeeded() {
+        guard usesKanjiGrid, artwork == nil, !isLoadingArtwork else { return }
+        isLoadingArtwork = true
+        artworkRequest.disposable = interactor.kanjiArt()
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] cards in
+                guard let self else { return }
+                self.isLoadingArtwork = false
+                var indexed: [UUID: KanjiCardItem] = [:]
+                for card in cards {
+                    if let id = UUID(uuidString: card.id), indexed[id] == nil { indexed[id] = card }
+                }
+                self.artwork = indexed
+                guard self.usesKanjiGrid else { return }
+                self.applyKanjiQuery()
+                self.onChange?()
+            }, onFailure: { [weak self] _ in
+                self?.isLoadingArtwork = false
+            })
+    }
+
+    private func withArtwork(_ row: HomeRow) -> HomeRow {
+        guard let id = UUID(uuidString: row.id), let card = artwork?[id],
+              card.character.unicodeScalars.elementsEqual(row.title.unicodeScalars) else { return row }
+        var result = row
+        result.illustrationURL = card.illustrationURL
+        return result
+    }
+
+    private func applyKanjiQuery() {
+        let query = kanjiQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        let locale = AppLanguage.vietnamese.locale
+        // Foundation treats đ separately from d even with diacritic-insensitive matching.
+        func searchable(_ text: String) -> String {
+            text.folding(options: options, locale: locale).replacingOccurrences(of: "đ", with: "d")
+        }
+        let needle = searchable(query)
+        rows = kanjiCatalog.filter { row in
+            query.isEmpty || [row.title, row.meaning, row.reading].compactMap { $0 }.contains { searchable($0).contains(needle) }
+        }.map(withArtwork)
     }
 
     private func load() {
@@ -196,10 +312,19 @@ final class HomePresenter: HomePresenterInterface {
                 .observe(on: MainScheduler.instance)
                 .subscribe(onSuccess: { [weak self] items in
                     guard let self else { return }
-                    self.rows = self.rows + items
                     self.offset += items.count
                     self.canLoadMore = items.count == 30
                     self.hasLoaded = true
+                    if self.usesKanjiGrid {
+                        var ids = Set(self.kanjiCatalog.map(\.id))
+                        self.kanjiCatalog.append(contentsOf: items.filter { ids.insert($0.id).inserted })
+                        self.kanjiOffset = self.offset
+                        self.kanjiHasLoaded = true
+                        self.kanjiHasMore = self.canLoadMore
+                        self.applyKanjiQuery()
+                    } else {
+                        self.rows.append(contentsOf: items)
+                    }
                     self.finishLoading()
                 }, onFailure: { [weak self] _ in self?.failedLoading() })
         } else {

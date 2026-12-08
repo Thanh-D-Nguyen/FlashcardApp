@@ -33,6 +33,7 @@ enum LanguageSortingType: Int {
 
 class DeskEntity {
     var id: String
+    var clientDeckKey = ""
     var name: String
     var description: String
     var imageNamed: String

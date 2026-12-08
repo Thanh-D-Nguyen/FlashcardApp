@@ -39,6 +39,14 @@ struct LevelEntry: Equatable {
                               reading: combinedReading, meaning: Self.clean(shortMeaning), level: levelCode)
     }
 
+    func writingQuestion(canCheck: (String) -> Bool) -> KanjiWritingQuestion? {
+        guard kind == .kanji, levelCode == "J4", title.count == 1, let character = title.first,
+              KanjiWritingQuestions.isKanji(character), let meaning = Self.clean(shortMeaning),
+              canCheck(title) else { return nil }
+        return KanjiWritingQuestion(cardID: id, target: title, maskedWord: "□",
+                                    reading: dictionaryItem?.reading ?? reading ?? "", meaning: meaning)
+    }
+
     /// Plain summary for Copy and Share actions.
     var summaryText: String {
         var lines: [String] = []
@@ -115,6 +123,7 @@ struct LevelEntryDetailState: Equatable {
     let canSpeak: Bool
     let canOpenDictionary: Bool
     let lessonsButtonTitle: String?
+    let canPractiseWriting: Bool
 }
 
 protocol LevelEntryDetailViewInterface: AnyObject {
@@ -129,6 +138,7 @@ protocol LevelEntryDetailPresenterInterface: AnyObject {
     func speak()
     func openDictionaryEntry()
     func openLessons()
+    func practiseWriting()
     func copySummary()
     func share()
     func openSystemSettings()
@@ -141,6 +151,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
     private let hasJapaneseVoice: () -> Bool
     private let copyToPasteboard: (String) -> Void
     weak var view: LevelEntryDetailViewInterface?
+    private var writingQuestion: KanjiWritingQuestion?
 
     init(entry: LevelEntry,
          wireframe: LevelEntryDetailWireframeInterface,
@@ -156,6 +167,21 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
 
     func viewDidLoad() {
         view?.render(Self.makeState(for: entry))
+        guard entry.levelCode == "J4", entry.kind == .kanji else { return }
+        let entry = self.entry
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let question = entry.writingQuestion(canCheck: KanjiWritingQuestions.hasTemplate) else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.writingQuestion = question
+                self.view?.render(Self.makeState(for: entry, canPractiseWriting: true))
+            }
+        }
+    }
+
+    func practiseWriting() {
+        guard let writingQuestion else { return }
+        wireframe.showWriting(writingQuestion)
     }
 
     func viewWillDisappear() {
@@ -194,7 +220,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
         wireframe.openSystemSettings()
     }
 
-    static func makeState(for entry: LevelEntry) -> LevelEntryDetailState {
+    static func makeState(for entry: LevelEntry, canPractiseWriting: Bool = false) -> LevelEntryDetailState {
         let shortMeaning = entry.shortMeaning?.trimmingCharacters(in: .whitespacesAndNewlines)
         let nonEmptyShort = (shortMeaning?.isEmpty == false) ? shortMeaning : nil
         let reading = entry.reading?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -234,7 +260,8 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
             hasBodyContent: hasBody,
             canSpeak: entry.spokenText != nil,
             canOpenDictionary: entry.dictionaryItem != nil,
-            lessonsButtonTitle: lessonsTitle
+            lessonsButtonTitle: lessonsTitle,
+            canPractiseWriting: canPractiseWriting
         )
     }
 }

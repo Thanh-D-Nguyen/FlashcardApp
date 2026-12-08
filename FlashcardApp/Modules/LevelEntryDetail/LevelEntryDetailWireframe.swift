@@ -3,6 +3,7 @@ import UIKit
 protocol LevelEntryDetailWireframeInterface: AnyObject {
     func showDictionaryEntry(_ item: DictionaryItem)
     func showLessons()
+    func showWriting(_ question: KanjiWritingQuestion)
     func share(_ text: String)
     func openSystemSettings()
 }
@@ -30,6 +31,10 @@ final class LevelEntryDetailWireframe: BaseWireframe<LevelEntryDetailViewControl
     func showLessons() {
         guard let level else { return }
         navigationController?.pushWireframe(LessonListWireframe(level: level))
+    }
+
+    func showWriting(_ question: KanjiWritingQuestion) {
+        navigationController?.pushViewController(KanjiWritingWireframe.make(questions: [question]), animated: true)
     }
 
     func share(_ text: String) {

@@ -3,9 +3,12 @@ import UIKit
 /// Builds the practice for a deck: only kanji the stroke templates can check are asked.
 enum KanjiWritingWireframe {
     static func make(cards: [StudyCard]) -> KanjiWritingViewController {
-        let known = Set((try? HandwritingTemplateStore.load())?.templates.compactMap(\.character) ?? [])
-        let presenter = KanjiWritingPresenter(questions: KanjiWritingQuestions.make(from: cards, canCheck: known.contains),
-                                              recognizer: StrokeTemplateRecognizer())
+        make(questions: KanjiWritingQuestions.make(from: cards, canCheck: KanjiWritingQuestions.hasTemplate))
+    }
+
+    static func make(questions: [KanjiWritingQuestion]) -> KanjiWritingViewController {
+        let presenter = KanjiWritingPresenter(questions: questions,
+                                              recognizer: StrokeTemplateRecognizer(loadStore: { try KanjiWritingQuestions.bundledTemplates.get() }))
         let controller = KanjiWritingViewController()
         controller.presenter = presenter
         presenter.view = controller

@@ -33,6 +33,7 @@ extension RDesk {
     func toEntity() -> DeskEntity {
         let desk = DeskEntity()
         desk.id = id
+        desk.clientDeckKey = clientDeckKey
         desk.name = name
         desk.description = desc
         desk.imageNamed = imageNamed
