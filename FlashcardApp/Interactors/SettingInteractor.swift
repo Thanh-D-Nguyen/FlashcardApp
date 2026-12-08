@@ -523,7 +523,8 @@ final class DailyStudyReminder {
     }
 
     static func requests(hour: Int, soundEnabled: Bool, snapshot: StudySnapshot?, now: Date = Date(),
-                         calendar: Calendar = .current) -> [UNNotificationRequest] {
+                         calendar: Calendar = .current, ownerKey: String = "") -> [UNNotificationRequest] {
+        let snapshot = snapshot.flatMap { $0.ownerKey == nil || $0.ownerKey == ownerKey ? $0 : nil }
         let start = calendar.startOfDay(for: now)
         let next = calendar.nextDate(after: now, matching: DateComponents(hour: hour, minute: 0, second: 0),
                                      matchingPolicy: .nextTime, repeatedTimePolicy: .first)
@@ -532,10 +533,15 @@ final class DailyStudyReminder {
         return (startOffset..<(startOffset + daysToSchedule)).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: offset, to: start),
                   let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day) else { return nil }
+            if let snapshot, snapshot.generatedAt <= now, snapshot.ownerKey == ownerKey,
+               snapshot.reviewCompletedTimeZone == calendar.timeZone.identifier,
+               TodayBusinessDay.range(containing: fire, calendar: calendar).contains(snapshot.generatedAt) {
+                return nil
+            }
             let count = snapshot?.display(at: fire, calendar: calendar)?.dueToday
             let content = UNMutableNotificationContent()
             content.title = NSLocalizedString("Time to study Japanese", comment: "Daily study reminder title")
-            if let count {
+            if let count, count > 0 {
                 content.body = String(format: NSLocalizedString("You have %lld cards due today", comment: "Daily reminder with due count"),
                                       locale: AppLanguage.current.locale, count)
             } else {
@@ -563,7 +569,7 @@ final class DailyStudyReminder {
                   completion: @escaping (Error?) -> Void) {
         enqueue(completion: completion) {
             await self.update(Self.requests(hour: hour, soundEnabled: soundEnabled, snapshot: store.load(),
-                                            now: self.now(), calendar: self.calendar()))
+                                            now: self.now(), calendar: self.calendar(), ownerKey: AuthSession.shared.currentUser?.id ?? ""))
         }
     }
 
@@ -907,7 +913,7 @@ final class DailyStudyReminder {
             let desired: [UNNotificationRequest]
             if Self.canSchedule(enabled: preferences.isNotificationEnabled, authorization: authorization) {
                 desired = Self.requests(hour: preferences.reminderHour, soundEnabled: preferences.isSoundEnabled,
-                                        snapshot: store.load(), now: self.now(), calendar: self.calendar())
+                                        snapshot: store.load(), now: self.now(), calendar: self.calendar(), ownerKey: AuthSession.shared.currentUser?.id ?? "")
             } else {
                 desired = []
             }

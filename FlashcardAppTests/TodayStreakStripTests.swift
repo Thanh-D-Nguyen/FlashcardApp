@@ -90,8 +90,8 @@ final class TodayStreakStripTests: XCTestCase {
         let interactor = TodayInteractor(decks: decks, schedules: history, lessonProgress: lessons, preferences: prefs, calendar: calendar)
 
         // Monday review attempt for owner "u1"
-        let monday = dayOffset(0).addingTimeInterval(3600)
-        let tuesday = dayOffset(1).addingTimeInterval(3600)
+        let monday = dayOffset(0).addingTimeInterval(5 * 3_600)
+        let tuesday = dayOffset(1).addingTimeInterval(5 * 3_600)
         let lastWeek = dayOffset(-2)
         let attemptMon = ReviewAttempt(id: "a1", cardID: "c1", result: .remembered, hints: [], contentVersion: "v1", answeredAt: monday)
         let attemptOld = ReviewAttempt(id: "a2", cardID: "c1", result: .remembered, hints: [], contentVersion: "v1", answeredAt: lastWeek)
@@ -113,7 +113,7 @@ final class TodayStreakStripTests: XCTestCase {
         let partial = LessonProgressSubject(slug: "j5-02", lessonId: "l2", levelCode: "J5", sortOrder: 2,
                                             contentVersion: "v1", activityIds: ["a1", "a2"])
         try lessons.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: partial,
-                                 ownerKey: "u1", at: dayOffset(2).addingTimeInterval(3600))
+                                 ownerKey: "u1", at: dayOffset(2).addingTimeInterval(5 * 3_600))
 
         let studied = interactor.studiedDaysInCurrentWeek(ownerKey: "u1", now: thursday)
         XCTAssertEqual(studied, Set([dayOffset(0), dayOffset(1), dayOffset(2)]))

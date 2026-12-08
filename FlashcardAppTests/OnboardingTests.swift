@@ -1,3 +1,4 @@
+import RealmSwift
 import RxSwift
 import UIKit
 import UserNotifications
@@ -85,6 +86,7 @@ private final class EmptyOnboardingSnapshotStore: StudySnapshotStoring {
 private final class StubOnboardingLessonAPI: BJTLessonAPIInterface {
     var lessonsResult: Single<[BJTLessonSummaryDTO]> = .just([])
     private(set) var requestedLevelCodes: [String] = []
+    private(set) var requestedSlugs: [String] = []
 
     func lessons(levelCode: String) -> Single<[BJTLessonSummaryDTO]> {
         requestedLevelCodes.append(levelCode)
@@ -96,7 +98,8 @@ private final class StubOnboardingLessonAPI: BJTLessonAPIInterface {
     }
 
     func lessonPayload(slug: String) -> Single<BJTLessonPayload> {
-        .error(LearnerAPIError.offline)
+        requestedSlugs.append(slug)
+        return .error(LearnerAPIError.offline)
     }
 }
 
@@ -123,7 +126,7 @@ private final class SpyOnboardingView: OnboardingViewInterface {
 private final class StubStartUpOnboardingInteractor: StartUpInteractorInterface {
     var showsOnboarding = false
 
-    func prepareDatabase(onComplete: @escaping () -> Void, onError: @escaping (AppError) -> Void) {
+    func prepareDatabase(onComplete: @escaping () -> Void, onError: @escaping (FlashcardApp.AppError) -> Void) {
         onComplete()
     }
 
@@ -176,7 +179,7 @@ final class OnboardingTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeInteractor(ownerKey: String = "") -> OnboardingInteractor {
+    private func makeInteractor(ownerKey: String = "", canAccessLesson: @escaping (String) -> Bool = { _ in true }) -> OnboardingInteractor {
         OnboardingInteractor(
             preferences: preferences,
             todayPreferences: todayPreferences,
@@ -184,7 +187,8 @@ final class OnboardingTests: XCTestCase {
             studyDataChecker: studyDataChecker,
             reminderService: reminderService,
             lessonAPI: lessonAPI,
-            ownerKeyProvider: { ownerKey }
+            ownerKeyProvider: { ownerKey },
+            canAccessLesson: canAccessLesson
         )
     }
 
@@ -378,7 +382,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(preferences.reminderHour, 8, "Chosen hour is still saved for later")
         XCTAssertEqual(view.lastState?.step, .summary, "Denied permission must still advance to Step 4")
         XCTAssertEqual(view.lastState?.draft.reminderState, .denied(hour: 8))
-        XCTAssertEqual(view.lastState?.startDestination, .lessonList(levelCode: "J5"))
+        XCTAssertEqual(view.lastState?.startDestination, .createDeck)
     }
 
     func test_presenter_step3AlreadyAuthorized_schedulesWithoutPromptingAgain() {
@@ -420,6 +424,54 @@ final class OnboardingTests: XCTestCase {
             wireframe.finishedDestinations,
             [.studyDeck(deckID: "deck-1", deckName: "N5 Core", cardCount: 12)]
         )
+    }
+
+    func test_lockedExamLevelFallsBackToAFreeLessonAndCanRetryOffline() {
+        reminderService.status = .denied
+        let presenter = makePresenter(interactor: makeInteractor(canAccessLesson: { $0 == "J5" }))
+        presenter.viewDidLoad()
+        presenter.selectGoal(.exam)
+        presenter.continueFromCurrentStep()
+        presenter.selectLevel(.n4)
+        presenter.continueFromCurrentStep()
+        presenter.continueFromCurrentStep()
+        XCTAssertEqual(lessonAPI.requestedSlugs, ["j5-w02-l04"])
+        XCTAssertTrue(lessonAPI.requestedLevelCodes.isEmpty)
+        XCTAssertEqual(view.lastState?.startDestination, .createDeck)
+        presenter.retryStarter()
+        XCTAssertEqual(lessonAPI.requestedSlugs, ["j5-w02-l04", "j5-w02-l04"])
+    }
+
+    func test_travelIsAvailableWithoutALessonRequest() {
+        reminderService.status = .denied
+        let presenter = makePresenter()
+        presenter.viewDidLoad()
+        presenter.selectGoal(.travel)
+        presenter.continueFromCurrentStep()
+        presenter.selectLevel(.n4)
+        presenter.continueFromCurrentStep()
+        presenter.continueFromCurrentStep()
+        XCTAssertEqual(view.lastState?.startDestination, .travelStarter)
+        XCTAssertTrue(lessonAPI.requestedSlugs.isEmpty)
+        XCTAssertTrue(lessonAPI.requestedLevelCodes.isEmpty)
+    }
+
+    func test_travelStarterPersistsFiveRealCardsAndReusesTheDeck() throws {
+        let oldRealm = RealmService.shared.realm
+        RealmService.shared.realm = try Realm(configuration: Realm.Configuration(
+            inMemoryIdentifier: "onboarding-travel-\(UUID())", objectTypes: RealmService.storedTypes))
+        defer { RealmService.shared.realm = oldRealm }
+        let decks = DeskManagement(ownerKey: { "" })
+        let interactor = OnboardingInteractor(preferences: preferences, todayPreferences: todayPreferences,
+                                             dayJourneyStore: dayJourneyStore, studyDataChecker: studyDataChecker,
+                                             reminderService: reminderService, lessonAPI: lessonAPI,
+                                             ownerKeyProvider: { "" }, decks: decks)
+        let id = try interactor.prepareTravelStarter(language: .english)
+        let deck = try XCTUnwrap(decks.desk(withId: id))
+        XCTAssertEqual(deck.cards.map(\.frontText), ["まもなく", "お出口", "税込", "袋", "会計"])
+        XCTAssertEqual(deck.cards.first?.backText, "shortly")
+        XCTAssertEqual(try interactor.prepareTravelStarter(language: .english), id)
+        XCTAssertEqual(decks.getAll().count, 1)
     }
 
     // MARK: - Skip At Every Step Never Shows Again

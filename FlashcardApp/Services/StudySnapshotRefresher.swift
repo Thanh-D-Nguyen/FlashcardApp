@@ -16,7 +16,7 @@ enum StudySnapshotBuilder {
     /// `completed`: Day Journey stops done today (stored marks plus what the study data shows). Nothing here is estimated: a stop that cannot
     /// be shown as done is not done.
     static func make(overview: StudyOverview, streak: AccountStreak?, completed: Set<DayStationID>, now: Date,
-                     calendar: Calendar, language: AppLanguage) -> StudySnapshot {
+                     calendar: Calendar, language: AppLanguage, ownerKey: String? = nil) -> StudySnapshot {
         var done = completed
         if overview.reviewDoneToday { done.insert(.workPM) }
         let stations = DayJourneyAssembler.snapshotStations(on: now, calendar: calendar, completed: done)
@@ -26,7 +26,9 @@ enum StudySnapshotBuilder {
         return StudySnapshot(generatedAt: now, language: language.rawValue, dueToday: overview.counts.today,
                              dueTomorrow: overview.counts.tomorrow, reviewedToday: overview.reviewedToday,
                              streakDays: streak?.days ?? 0, streakCountsToday: streak?.countsToday ?? false,
-                             lastStudyDate: overview.lastStudyDate, stations: stations, tomorrowStations: tomorrow)
+                             lastStudyDate: overview.lastStudyDate, stations: stations, tomorrowStations: tomorrow,
+                             reviewCompletedTimeZone: overview.reviewDoneToday || overview.dailyTargetReached ? calendar.timeZone.identifier : nil,
+                             ownerKey: ownerKey)
     }
 
     /// Same content on the same learner day: nothing to write and no reason to wake the widget.
@@ -34,6 +36,7 @@ enum StudySnapshotBuilder {
         var left = a
         left.generatedAt = b.generatedAt
         return left == b && calendar.isDate(a.generatedAt, inSameDayAs: b.generatedAt)
+            && TodayBusinessDay.range(containing: b.generatedAt, calendar: calendar).contains(a.generatedAt)
     }
 }
 
@@ -137,7 +140,7 @@ final class StudySnapshotRefresher {
             let completed = journeyStore.completedStations(ownerKey: owner, on: date, calendar: calendar)
                 .union(lessons.completedToday(ownerKey: owner, now: date, calendar: calendar) ? [.workAM] : [])
             let snapshot = StudySnapshotBuilder.make(overview: overview, streak: streak.streak, completed: completed,
-                                                     now: date, calendar: calendar, language: language())
+                                                     now: date, calendar: calendar, language: language(), ownerKey: owner)
             let previous = store.load()
             if previous.map({ StudySnapshotBuilder.isEquivalent($0, snapshot, calendar: calendar) }) != true {
                 if store.save(snapshot) { reloadWidgets() }

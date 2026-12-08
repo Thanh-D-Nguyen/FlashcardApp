@@ -1265,6 +1265,48 @@ final class FlashcardAppUITests: XCTestCase {
         app.buttons["card_style_done"].tap()
     }
 
+    func testOnboardingStartsRealSessionAndSavesAnswers() {
+        let app = makeApp()
+        app.launchArguments += ["-ResetOnboarding", "-disableAds"]
+        app.launch()
+        let primary = app.buttons["onboarding_primary_button"]
+        let scroll = app.scrollViews["onboarding_scroll_view"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 15))
+        let travel = app.buttons["onboarding_goal_travel"]
+        if !travel.isHittable { scroll.swipeUp() }
+        travel.tap()
+        primary.tap()
+        let level = app.buttons["onboarding_level_n4"]
+        XCTAssertTrue(level.waitForExistence(timeout: 5))
+        level.tap()
+        primary.tap()
+
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        primary.tap()
+        let deny = prompt.buttons.matching(NSPredicate(format: "label IN %@", ["Don’t Allow", "Don't Allow", "Không cho phép"])).firstMatch
+        if deny.waitForExistence(timeout: 4) { deny.tap() }
+        XCTAssertTrue(app.otherElements["onboarding_first_session_card"].waitForExistence(timeout: 8))
+        let travelStarter = app.staticTexts["Thẻ nhập môn du lịch"].exists
+        app.buttons["onboarding_primary_button"].tap()
+        let card = app.buttons["study_card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        if travelStarter { XCTAssertTrue(card.label.contains("まもなく")) }
+        let summary = app.otherElements["study_summary"]
+        var answers = 0
+        while !summary.exists && answers < 5 {
+            app.buttons["study_primary"].tap()
+            app.buttons["study_rate_remembered"].tap()
+            XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
+            answers += 1
+            app.buttons["study_primary"].tap()
+        }
+        XCTAssertTrue(summary.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(answers, 0)
+        if travelStarter { XCTAssertEqual(answers, 5) }
+        XCTAssertTrue(app.staticTexts["study_saved"].label.contains("\(answers)"))
+        attachScreenshot(app, name: "onboarding-first-session-summary")
+    }
+
     func testTodayOpensASavedWordAndShowsTheRecordedStudyDay() {
         let app = makeApp()
         app.launchArguments.append("-disableAds")
@@ -1368,20 +1410,42 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertTrue(progress.waitForExistence(timeout: 5))
         let reviewedBefore = Int(progress.label.components(separatedBy: "/").first?.components(separatedBy: CharacterSet.decimalDigits.inverted).last(where: { !$0.isEmpty }) ?? "") ?? 0
 
-        // Start, flip and rate the first card, leave: Today now counts what was saved, and nothing is due.
+        // A saved answer survives termination, and the run resumes on the next unanswered card.
         primary.tap()
         XCTAssertTrue(app.buttons["study_card"].waitForExistence(timeout: 5))
         app.buttons["study_primary"].tap()
         app.buttons["study_rate_remembered"].tap()
         XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["today_primary"].waitForExistence(timeout: 5))
-        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        XCTAssertEqual(primary.label, "Tiếp tục ôn")
         XCTAssertTrue(progress.label.contains("\(reviewedBefore + 1)/30"), "Daily goal reflects the saved attempt: \(progress.label)")
-        XCTAssertEqual(app.staticTexts["today_focus_headline"].label, "Đã xong hôm nay", "Done for today after rating")
-        XCTAssertTrue(app.buttons["today_secondary"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["today_secondary"].label.contains("Luyện thêm"), "Done for today, with practice as a choice")
-        attachScreenshot(app, name: "today-done")
+        primary.tap()
+        let resumed = app.buttons["study_card"]
+        XCTAssertTrue(resumed.waitForExistence(timeout: 5))
+        XCTAssertTrue(resumed.label.contains("cat"), "The next unreviewed card is shown")
+        app.buttons["study_primary"].tap()
+        app.buttons["study_rate_review"].tap()
+        XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
+        app.buttons["study_primary"].tap()
+        XCTAssertTrue(app.otherElements["study_summary"].waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "today-resumed-summary")
+        let done = app.buttons["study_done"]
+        for _ in 0..<3 where !done.isHittable { app.swipeUp() }
+        done.tap()
+        XCTAssertTrue(primary.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(primary.label, "Tiếp tục ôn", "A finished session is not offered again")
+        XCTAssertTrue(progress.label.contains("\(reviewedBefore + 2)/30"), "Both saved answers appear in the daily total")
+        let week = app.buttons["today_week_open"]
+        for _ in 0..<3 where !week.isHittable { app.swipeUp() }
+        XCTAssertTrue(week.isHittable)
+        week.tap()
+        XCTAssertTrue(app.staticTexts["Thẻ đã ôn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Bài đã hoàn tất"].exists)
+        XCTAssertTrue(app.staticTexts["today_exam_estimate"].exists)
+        attachScreenshot(app, name: "today-weekly-progress")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Levels are reachable from Discover, and the Today tab returns to Today.
         openLevels(app)

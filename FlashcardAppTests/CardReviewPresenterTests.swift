@@ -494,6 +494,7 @@ private final class StubReviewPresenter: CardReviewPresenterInterface {
     func speakCurrent() {}
     func reloadBatch() {}
     func close() {}
+    func returnToToday() {}
 }
 
 /// What the learner sees of the multiple-choice question (K-07): options before the answer, the four ratings after, and a tap that only

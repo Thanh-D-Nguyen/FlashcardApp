@@ -300,6 +300,19 @@ final class TodayPresenterTests: XCTestCase {
         XCTAssertEqual(state.rows?.sessionLength, String.localizedStringWithFormat(text("%lld minutes"), 3))
     }
 
+    func test_budgetChooserStartsOneShortSessionWithoutChangingTheSavedBudget() throws {
+        let plan = duePlan(kind: .returning, due: 21, session: 12)
+        start(plan)
+        presenter.changeBudget()
+        try XCTUnwrap(wireframe.shortReviewSelection)()
+        XCTAssertEqual(state.focusHero?.primaryAction, .study(deckID: "deck", cardIDs: Array(plan.sessionCardIDs.prefix(5))))
+        presenter.focusPrimaryAction()
+        XCTAssertEqual(wireframe.studies.last?.cardIDs, Array(plan.sessionCardIDs.prefix(5)))
+        XCTAssertTrue(interactor.budgetsSet.isEmpty)
+        presenter.viewWillAppear()
+        XCTAssertEqual(state.focusHero?.primaryAction, .study(deckID: "deck", cardIDs: plan.sessionCardIDs))
+    }
+
     func test_refreshingReadsTheRealPlanAgainSoAnOpenScreenDoesNotGoStale() {
         start(TodayPlan(kind: .noDeck))
         interactor.result = .success(duePlan(due: 5, session: 5))
@@ -350,6 +363,7 @@ private final class FakeTodayWireframe: TodayWireframeInterface {
     var createFlows: [() -> Void] = []
     var deckChoosers: [(choices: [TodayDeckChoice], selectedID: String?, select: (String) -> Void)] = []
     var budgetChoosers: [(current: Int, select: (Int) -> Void)] = []
+    var shortReviewSelection: (() -> Void)?
     var levelsOpened = 0
     var scenariosOpened = 0
     var lifeLessons: [(cityID: String, lesson: LifeLesson)] = []
@@ -366,6 +380,10 @@ private final class FakeTodayWireframe: TodayWireframeInterface {
         deckChoosers.append((choices, selectedID, onSelect))
     }
     func showBudgetChooser(current: Int, onSelect: @escaping (Int) -> Void) { budgetChoosers.append((current, onSelect)) }
+    func showBudgetChooser(current: Int, offersShortReview: Bool, onShortReview: @escaping () -> Void, onSelect: @escaping (Int) -> Void) {
+        shortReviewSelection = offersShortReview ? onShortReview : nil
+        showBudgetChooser(current: current, onSelect: onSelect)
+    }
     func showLevels() { levelsOpened += 1 }
     var lessonsOpened: [(slug: String, title: String)] = []
     func showLesson(slug: String, title: String) { lessonsOpened.append((slug, title)) }
@@ -998,6 +1016,18 @@ private final class SpyNoticeView: TodayViewInterface {
 /// single daily goal ring + streak (no fake streak), and slim Day Journey rail without XP/Quest/LifeHub/Radar/Scenario/Levels.
 final class TodayFocusTests: XCTestCase {
     private func text(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+
+    func test_shortReviewKeepsTheFirstFiveDueCardsAndTheUsualBudget() {
+        let ids = (1...12).map { "card-\($0)" }
+        let plan = TodayPlan(kind: .returning, deckID: "deck", dueCount: 23, sessionCardIDs: ids, budgetMinutes: 10)
+        let short = TodayPresenter.makeFocusHero(plan: plan, lessonSlot: nil, shortReview: true)
+        XCTAssertEqual(short.primaryAction, .study(deckID: "deck", cardIDs: Array(ids.prefix(5))))
+        XCTAssertEqual(TodayPresenter.makeFocusHero(plan: plan, lessonSlot: nil).primaryAction,
+                       .study(deckID: "deck", cardIDs: ids))
+        let fewer = TodayPlan(kind: .due, deckID: "deck", dueCount: 2, sessionCardIDs: Array(ids.prefix(2)))
+        XCTAssertEqual(TodayPresenter.makeFocusHero(plan: fewer, lessonSlot: nil, shortReview: true).primaryAction,
+                       .study(deckID: "deck", cardIDs: Array(ids.prefix(2))))
+    }
 
     func test_focusEstimateFormulaUsesEightSecondsPerCardRoundedUpWithMinOne() {
         XCTAssertEqual(TodayFocusEstimate.secondsPerCard, 8)
