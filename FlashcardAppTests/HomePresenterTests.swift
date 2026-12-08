@@ -355,6 +355,81 @@ final class HomePresenterTests: XCTestCase {
         XCTAssertEqual(repository.getAll().first?.cards.count, 1)
     }
 
+    func testLayoutIsRememberedPerKindAndGrammarStaysList() throws {
+        let suite = "HomePresenterTests.layout.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = LevelLayoutPreferences(defaults: defaults)
+        XCTAssertEqual(preferences.layout(for: .kanji), .grid)
+        XCTAssertEqual(preferences.layout(for: .vocabulary), .list)
+        XCTAssertEqual(preferences.layout(for: .grammar), .list)
+
+        let presenter = HomePresenter(interactor: LevelHomeInteractorStub(), wireframe: LevelHomeWireframeSpy(),
+                                      level: level, kind: .kanji, layouts: preferences)
+        XCTAssertTrue(presenter.canToggleLayout)
+        XCTAssertTrue(presenter.usesGrid)
+        presenter.toggleLayout()
+        XCTAssertEqual(presenter.layout, .list)
+        XCTAssertFalse(presenter.usesGrid)
+        presenter.selectKind(.vocabulary)
+        XCTAssertEqual(presenter.layout, .list, "Vocabulary keeps its own choice")
+        presenter.toggleLayout()
+        XCTAssertTrue(presenter.usesGrid)
+        presenter.selectKind(.grammar)
+        XCTAssertFalse(presenter.canToggleLayout)
+        XCTAssertFalse(presenter.usesGrid)
+        presenter.toggleLayout()
+        XCTAssertEqual(defaults.string(forKey: LevelLayoutPreferences.key(for: .vocabulary)), "grid")
+
+        let reopened = HomePresenter(interactor: LevelHomeInteractorStub(), wireframe: LevelHomeWireframeSpy(),
+                                     level: level, kind: .kanji, layouts: LevelLayoutPreferences(defaults: defaults))
+        XCTAssertEqual(reopened.layout, .list)
+        reopened.selectKind(.vocabulary)
+        XCTAssertEqual(reopened.layout, .grid)
+        defaults.set("bogus", forKey: LevelLayoutPreferences.key(for: .kanji))
+        XCTAssertEqual(preferences.layout(for: .kanji), .grid, "Unknown stored values fall back to the default")
+    }
+
+    func testJ4ListLayoutHidesKanjiToolsAndClearsSearchAndSelection() throws {
+        let suite = "HomePresenterTests.j4layout.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let interactor = LevelHomeInteractorStub()
+        let wireframe = LevelHomeWireframeSpy()
+        let presenter = HomePresenter(interactor: interactor, wireframe: wireframe, level: j4, kind: .kanji,
+                                      layouts: LevelLayoutPreferences(defaults: defaults))
+        presenter.viewDidLoad()
+        let rows = (0..<3).map { HomeRow(id: UUID().uuidString, title: "会", subtitle: "", detail: "", meaning: "HỘI \($0)") }
+        interactor.pages[0].onNext(rows)
+        XCTAssertTrue(presenter.showsKanjiTools)
+        presenter.searchKanji("1")
+        presenter.toggleKanjiSelection()
+        presenter.selectRow(at: 0)
+        XCTAssertEqual(presenter.selectedKanjiIDs.count, 1)
+
+        presenter.toggleLayout()
+        XCTAssertFalse(presenter.showsKanjiTools)
+        XCTAssertFalse(presenter.isSelectingKanji)
+        XCTAssertTrue(presenter.selectedKanjiIDs.isEmpty)
+        XCTAssertEqual(presenter.kanjiQuery, "")
+        XCTAssertEqual(presenter.rows.map(\.id), rows.map(\.id))
+        presenter.selectRow(at: 2)
+        XCTAssertEqual(wireframe.openedEntry?.id, rows[2].id, "A list row opens the entry detail")
+        XCTAssertEqual(interactor.offsets, [0], "Switching layout reuses loaded pages")
+    }
+
+    func testApiIllustrationWinsOverGroupArtwork() {
+        let interactor = LevelHomeInteractorStub()
+        let id = UUID().uuidString
+        let api = URL(string: "https://example.com/api.webp")
+        interactor.art = [KanjiCardItem(.init(id: id.lowercased(), character: "会", position: 0,
+                                              illustrationUrl: "https://example.com/group.webp"))]
+        let presenter = HomePresenter(interactor: interactor, wireframe: LevelHomeWireframeSpy(), level: j4, kind: .kanji)
+        presenter.viewDidLoad()
+        interactor.pages[0].onNext([HomeRow(id: id, title: "会", subtitle: "", detail: "", illustrationURL: api)])
+        XCTAssertEqual(presenter.rows.first?.illustrationURL, api)
+    }
+
     private var j4: BJTLevelDTO {
         BJTLevelDTO(code: "J4", nameVi: "J4", descriptionVi: "", vocabCount: 60, kanjiCount: 167, grammarCount: 20)
     }

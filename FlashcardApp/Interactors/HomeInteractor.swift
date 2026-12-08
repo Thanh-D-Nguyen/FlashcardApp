@@ -103,7 +103,8 @@ final class HomeInteractor: HomeInteractorInterface {
                                    subtitle: [item.reading, summary].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
                                    detail: detail,
                                    reading: item.reading.flatMap { $0.isEmpty ? nil : $0 }, meaning: summary,
-                                   explanations: meanings.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                                   explanations: meanings.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
+                                   illustrationURL: KanjiCardItem.validatedIllustrationURL(item.imageUrl))
                 }
             }
         case .kanji:
@@ -117,7 +118,8 @@ final class HomeInteractor: HomeInteractorInterface {
                                    meaning: item.meaningVi.flatMap { $0.isEmpty ? nil : $0 },
                                    isGlyph: true,
                                    onyomi: item.onyomi.flatMap { $0.isEmpty ? nil : $0 },
-                                   kunyomi: item.kunyomi.flatMap { $0.isEmpty ? nil : $0 })
+                                   kunyomi: item.kunyomi.flatMap { $0.isEmpty ? nil : $0 },
+                                   illustrationURL: KanjiCardItem.validatedIllustrationURL(item.illustrationUrl))
                 }
             }
         case .grammar:

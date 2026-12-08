@@ -7,6 +7,7 @@ final class HomeViewController: BaseViewController {
     private let stateView = StateView()
     private let kindControl = UISegmentedControl(items: HomeContentKind.allCases.map(\.title))
     private let totalLabel = UILabel()
+    private let layoutButton = UIButton(type: .system)
     private let lessonsButton = LevelLessonsRowControl()
     private let headerView = UIView()
     private var sections: [Section] = []
@@ -20,7 +21,8 @@ final class HomeViewController: BaseViewController {
     private var gridIDs: [String] = []
     private var gridColumns = 2
     private var gridIsVisible = false
-    private var gridAnchor: GridAnchor?
+    private var renderedKind: HomeContentKind?
+    private var gridAnchors: [HomeContentKind: GridAnchor] = [:]
     private var unfilteredAnchor: GridAnchor?
     private var appliedQuery = ""
     private var prefetchers: [IndexPath: (id: UUID, task: ImagePrefetcher)] = [:]
@@ -154,7 +156,17 @@ final class HomeViewController: BaseViewController {
             lessonsButton.addAction(UIAction { [weak self] _ in self?.presenter.showLessons() }, for: .touchUpInside)
             stack.addArrangedSubview(lessonsButton)
         }
-        [kindControl, totalLabel].forEach(stack.addArrangedSubview)
+        totalLabel.numberOfLines = 0
+        layoutButton.accessibilityIdentifier = "level_content_layout"
+        layoutButton.setContentHuggingPriority(.required, for: .horizontal)
+        layoutButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        layoutButton.contentHorizontalAlignment = .trailing
+        layoutButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        layoutButton.addAction(UIAction { [weak self] _ in self?.presenter.toggleLayout() }, for: .primaryActionTriggered)
+        let summaryRow = UIStackView(arrangedSubviews: [totalLabel, layoutButton])
+        summaryRow.alignment = .center
+        summaryRow.spacing = Design.Spacing.s
+        [kindControl, summaryRow].forEach(stack.addArrangedSubview)
         kanjiTools.axis = .vertical
         kanjiTools.spacing = Design.Spacing.s
         kanjiSearch.placeholder = NSLocalizedString("Search Kanji", comment: "Search loaded J4 kanji")
@@ -201,16 +213,22 @@ final class HomeViewController: BaseViewController {
     // MARK: Rendering
 
     private func render() {
-        let showingGrid = presenter.usesKanjiGrid
-        let changedKind = gridIsVisible != showingGrid
-        if gridIsVisible { gridAnchor = currentGridAnchor() }
-        if showingGrid, appliedQuery != presenter.kanjiQuery {
+        let showingGrid = presenter.usesGrid
+        let searching = presenter.showsKanjiTools
+        let kind = presenter.kind
+        let changedKind = gridIsVisible != showingGrid || renderedKind != kind
+        // Grid positions are remembered per kind by item id, so returning to a tab restores its place.
+        if gridIsVisible, let renderedKind { gridAnchors[renderedKind] = currentGridAnchor() }
+        var gridAnchor = showingGrid ? gridAnchors[kind] : nil
+        if searching, appliedQuery != presenter.kanjiQuery {
             if appliedQuery.isEmpty { unfilteredAnchor = gridAnchor }
             gridAnchor = presenter.kanjiQuery.isEmpty ? unfilteredAnchor : nil
+            gridAnchors[kind] = gridAnchor
             appliedQuery = presenter.kanjiQuery
         }
-        if changedKind && !showingGrid { kanjiSearch.resignFirstResponder() }
+        if !searching { kanjiSearch.resignFirstResponder() }
         gridIsVisible = showingGrid
+        renderedKind = kind
         gridColumns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 2
         gridIDs = showingGrid ? presenter.rows.map(\.id) : []
         stopKanjiPrefetching()
@@ -234,7 +252,7 @@ final class HomeViewController: BaseViewController {
                              tableView.contentSize.height - tableView.bounds.height + tableView.adjustedContentInset.bottom)
             let y = tableView.rectForRow(at: path).minY + gridAnchor.offsetWithinRow - tableView.adjustedContentInset.top
             tableView.setContentOffset(CGPoint(x: 0, y: min(bottom, y)), animated: false)
-        } else if changedKind || showingGrid && !appliedQuery.isEmpty {
+        } else if changedKind || searching && !appliedQuery.isEmpty {
             tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
         }
         view.setNeedsLayout()
@@ -250,8 +268,8 @@ final class HomeViewController: BaseViewController {
     }
 
     private func renderKanjiTools() {
-        kanjiTools.isHidden = !gridIsVisible
-        guard gridIsVisible else { return }
+        kanjiTools.isHidden = !presenter.showsKanjiTools
+        guard presenter.showsKanjiTools else { return }
         kanjiSearchScope.isHidden = !presenter.canLoadMore
         kanjiSearchScope.text = NSLocalizedString("Search covers loaded kanji. Load more to include the next page.", comment: "")
         let selecting = presenter.isSelectingKanji
@@ -283,7 +301,32 @@ final class HomeViewController: BaseViewController {
             totalLabel.text = nil
         }
         totalLabel.isHidden = totalLabel.text == nil
+        renderLayoutButton()
         updateKindMenu(refresh: true)
+    }
+
+    /// Names the layout a tap switches to, with its symbol; hidden for grammar, which has no grid.
+    private func renderLayoutButton() {
+        layoutButton.isHidden = !presenter.canToggleLayout
+        guard presenter.canToggleLayout else { return }
+        let target: LevelContentLayout = presenter.layout == .grid ? .list : .grid
+        let title = target == .grid ? NSLocalizedString("Grid", comment: "Switch level content to picture tiles")
+            : NSLocalizedString("List", comment: "Switch level content to compact rows")
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = title
+        configuration.image = UIImage(systemName: target == .grid ? "square.grid.2x2" : "list.bullet")
+        configuration.imagePadding = Design.Spacing.xs
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline)
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFont.preferredFont(forTextStyle: .subheadline)
+            return attributes
+        }
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.s, leading: Design.Spacing.s,
+                                                              bottom: Design.Spacing.s, trailing: 0)
+        layoutButton.configuration = configuration
+        layoutButton.accessibilityLabel = title
+        layoutButton.accessibilityHint = NSLocalizedString("Changes how kanji and vocabulary are shown", comment: "")
     }
 
     private func updateKindMenu(refresh: Bool = false) {
@@ -303,7 +346,7 @@ final class HomeViewController: BaseViewController {
             }
         }
         var menuItems: [UIMenuElement] = actions
-        if presenter.usesKanjiGrid {
+        if presenter.showsKanjiTools {
             let selecting = presenter.isSelectingKanji
             let selectionAction = UIAction(title: selecting
                 ? NSLocalizedString("Cancel", comment: "")
@@ -327,7 +370,7 @@ final class HomeViewController: BaseViewController {
     /// Full-area state while there is nothing to list yet.
     private var screenState: StateView.State? {
         guard presenter.rows.isEmpty else { return nil }
-        if gridIsVisible, !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if presenter.showsKanjiTools, !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return nil
         }
         if presenter.isLoading { return .loading(NSLocalizedString("Loading…", comment: "")) }
@@ -337,7 +380,7 @@ final class HomeViewController: BaseViewController {
 
     /// Footer row once rows exist: loading more, failed page (tap to retry) or "load more".
     private var statusText: String? {
-        let filteredEmpty = gridIsVisible && presenter.rows.isEmpty && !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let filteredEmpty = presenter.showsKanjiTools && presenter.rows.isEmpty && !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard !presenter.rows.isEmpty || filteredEmpty else { return nil }
         if presenter.isLoading { return NSLocalizedString("Loading…", comment: "") }
         if let message = presenter.errorMessage { return String(format: NSLocalizedString("%@\nTap to retry.", comment: ""), message) }
@@ -614,6 +657,8 @@ private final class J4KanjiTile: UIButton {
         picture.addSubview(art)
         glyph.apply(.title)
         glyph.adjustsFontForContentSizeCategory = true
+        glyph.adjustsFontSizeToFitWidth = true
+        glyph.minimumScaleFactor = 0.5
         glyph.textAlignment = .center
         glyph.accessibilityLanguage = "ja-JP"
         glyph.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .systemFont(ofSize: 22, weight: .semibold))
@@ -625,6 +670,9 @@ private final class J4KanjiTile: UIButton {
         placeholder.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 38, weight: .semibold))
         placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textAlignment = .center
+        placeholder.adjustsFontSizeToFitWidth = true
+        placeholder.minimumScaleFactor = 0.35
+        placeholder.accessibilityLanguage = "ja-JP"
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         picture.addSubview(placeholder)
 
@@ -651,6 +699,9 @@ private final class J4KanjiTile: UIButton {
             glyph.leadingAnchor.constraint(equalTo: picture.leadingAnchor, constant: Design.Spacing.xs),
             glyph.bottomAnchor.constraint(equalTo: picture.bottomAnchor, constant: -Design.Spacing.xs),
             glyph.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            glyph.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor, constant: -Design.Spacing.xs),
+            placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: picture.leadingAnchor, constant: Design.Spacing.s),
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor, constant: -Design.Spacing.s),
             art.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
             art.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
             art.topAnchor.constraint(equalTo: picture.topAnchor),

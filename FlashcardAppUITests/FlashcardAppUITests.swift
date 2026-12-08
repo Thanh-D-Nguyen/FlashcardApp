@@ -77,8 +77,67 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    func testLevelLayoutsSwitchIndependentlyAndSurviveRelaunch() {
+        let app = makeApp()
+        let layout = app.buttons["level_content_layout"]
+        let content = app.tables["level_content"]
+
+        func openJ4Kanji() {
+            openLevels(app)
+            let levels = app.tables["home_levels"]
+            let kanji = app.buttons["home_kind_J4_kanji"]
+            XCTAssertTrue(kanji.waitForExistence(timeout: 20))
+            for _ in 0..<3 where !kanji.isHittable { levels.swipeUp() }
+            kanji.tap()
+            XCTAssertTrue(layout.waitForExistence(timeout: 10))
+        }
+
+        app.launch()
+        openJ4Kanji()
+        if layout.label == "Lưới" { layout.tap() }
+        let kanjiID = "home_row_e40805a8-02cd-4fde-a535-8aafc5236067"
+        let firstTile = content.buttons[kanjiID]
+        let secondTile = content.buttons["home_row_96fdfafd-206a-4da9-ab4f-f3bff49835b9"]
+        XCTAssertTrue(firstTile.waitForExistence(timeout: 15))
+        XCTAssertEqual(firstTile.frame.minY, secondTile.frame.minY, accuracy: 1)
+        attachScreenshot(app, name: "grid-toggle-kanji-grid")
+
+        layout.tap()
+        let firstRow = content.cells[kanjiID]
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+        XCTAssertTrue(firstRow.label.contains("HỘI"))
+        XCTAssertTrue(firstRow.label.contains("カイ"))
+        XCTAssertFalse(firstTile.exists)
+        attachScreenshot(app, name: "grid-toggle-kanji-list")
+        firstRow.tap()
+        XCTAssertTrue(app.scrollViews["level_entry_detail"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let vocabulary = app.segmentedControls["level_content_kind"].buttons["Từ vựng"]
+        vocabulary.tap()
+        if layout.label == "Danh sách" { layout.tap() }
+        let vocabularyID = "home_row_d5e13c40-fad5-4042-a364-b22e66b8b9b9"
+        XCTAssertTrue(content.cells[vocabularyID].waitForExistence(timeout: 15))
+        attachScreenshot(app, name: "grid-toggle-vocabulary-list")
+        layout.tap()
+        XCTAssertTrue(content.buttons[vocabularyID].waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "grid-toggle-vocabulary-grid")
+        XCTAssertFalse(content.cells[vocabularyID].exists)
+
+        app.terminate()
+        app.launch()
+        openJ4Kanji()
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 15))
+        vocabulary.tap()
+        XCTAssertTrue(content.buttons[vocabularyID].waitForExistence(timeout: 15))
+        layout.tap()
+        app.segmentedControls["level_content_kind"].buttons["Kanji"].tap()
+        layout.tap()
+    }
+
     func testJ4KanjiGridSearchWritingAndRecall() {
         let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.level.kanjiLayout", "grid"]
         app.launch()
         openLevels(app)
         let levels = app.tables["home_levels"]

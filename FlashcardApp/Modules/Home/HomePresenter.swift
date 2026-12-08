@@ -21,6 +21,41 @@ enum HomeContentKind: Int, CaseIterable {
     }
 }
 
+/// How a level shows its kanji or vocabulary: picture tiles or compact text rows.
+enum LevelContentLayout: String {
+    case grid, list
+}
+
+/// The learner's layout choice for each content kind, kept on this device only.
+struct LevelLayoutPreferences {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    static func key(for kind: HomeContentKind) -> String {
+        switch kind {
+        case .vocabulary: return "com.flashcardapp.level.vocabularyLayout"
+        case .kanji: return "com.flashcardapp.level.kanjiLayout"
+        case .grammar: return "com.flashcardapp.level.grammarLayout"
+        }
+    }
+
+    static func supportsGrid(_ kind: HomeContentKind) -> Bool { kind != .grammar }
+
+    func layout(for kind: HomeContentKind) -> LevelContentLayout {
+        guard Self.supportsGrid(kind) else { return .list }
+        if let stored = defaults.string(forKey: Self.key(for: kind)).flatMap(LevelContentLayout.init(rawValue:)) {
+            return stored
+        }
+        return kind == .kanji ? .grid : .list
+    }
+
+    func setLayout(_ layout: LevelContentLayout, for kind: HomeContentKind) {
+        guard Self.supportsGrid(kind) else { return }
+        defaults.set(layout.rawValue, forKey: Self.key(for: kind))
+    }
+}
+
 struct HomeCount: Equatable {
     let value: Int
     let label: String
@@ -79,7 +114,16 @@ protocol HomePresenterInterface: AnyObject {
     var canShowLessons: Bool { get }
     func showLessons()
     var hasKanjiGrid: Bool { get }
+    /// J4 kanji: pages are kept as a searchable catalogue across tab switches.
     var usesKanjiGrid: Bool { get }
+    /// Level screen, kanji or vocabulary: the grid/list switch is offered.
+    var canToggleLayout: Bool { get }
+    var layout: LevelContentLayout { get }
+    /// Content is drawn as picture tiles.
+    var usesGrid: Bool { get }
+    /// J4 kanji grid: search and study-group selection are shown.
+    var showsKanjiTools: Bool { get }
+    func toggleLayout()
     var kanjiQuery: String { get }
     var isSelectingKanji: Bool { get }
     var selectedKanjiIDs: Set<String> { get }
@@ -108,6 +152,11 @@ final class HomePresenter: HomePresenterInterface {
     private(set) var isSelectingKanji = false
     var hasKanjiGrid: Bool { level?.code == "J4" }
     var usesKanjiGrid: Bool { hasKanjiGrid && kind == .kanji }
+    private let layouts: LevelLayoutPreferences
+    var canToggleLayout: Bool { isContent && LevelLayoutPreferences.supportsGrid(kind) }
+    var layout: LevelContentLayout { isContent ? layouts.layout(for: kind) : .list }
+    var usesGrid: Bool { canToggleLayout && layout == .grid }
+    var showsKanjiTools: Bool { usesKanjiGrid && usesGrid }
 
 
     private(set) var rows: [HomeRow] = []
@@ -140,8 +189,9 @@ final class HomePresenter: HomePresenterInterface {
     }
 
     init(interactor: HomeInteractorInterface, wireframe: HomeWireframeInterface, level: BJTLevelDTO? = nil,
-         kind: HomeContentKind = .vocabulary) {
+         kind: HomeContentKind = .vocabulary, layouts: LevelLayoutPreferences = LevelLayoutPreferences()) {
         self.kind = kind
+        self.layouts = layouts
         self.interactor = interactor
         self.wireframe = wireframe
         self.level = level
@@ -219,6 +269,21 @@ final class HomePresenter: HomePresenterInterface {
         loadArtworkIfNeeded()
     }
 
+    func toggleLayout() {
+        guard canToggleLayout else { return }
+        layouts.setLayout(layout == .grid ? .list : .grid, for: kind)
+        if usesKanjiGrid, !usesGrid {
+            // Search and group selection live in the grid; the list always shows every loaded kanji.
+            isSelectingKanji = false
+            selectedKanjiIDs.removeAll()
+            if !kanjiQuery.isEmpty {
+                kanjiQuery = ""
+                applyKanjiQuery()
+            }
+        }
+        onChange?()
+    }
+
     func loadMore() {
         guard canLoadMore, !isLoading, errorMessage == nil else { return }
         load()
@@ -282,7 +347,7 @@ final class HomePresenter: HomePresenterInterface {
     }
 
     private func withArtwork(_ row: HomeRow) -> HomeRow {
-        guard let id = UUID(uuidString: row.id), let card = artwork?[id],
+        guard row.illustrationURL == nil, let id = UUID(uuidString: row.id), let card = artwork?[id],
               card.character.unicodeScalars.elementsEqual(row.title.unicodeScalars) else { return row }
         var result = row
         result.illustrationURL = card.illustrationURL

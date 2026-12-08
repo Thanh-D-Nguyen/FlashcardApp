@@ -138,6 +138,40 @@ final class LevelAPITests: XCTestCase {
         }
     }
 
+    func testLevelContentMapsOptionalImagesWithoutLosingText() {
+        let interactor = HomeInteractor(api: api)
+        stubPage("kanji", json: #"""
+        [
+          {"id":"38ebde58-b3c7-4935-ae49-9c72cf634f64","character":"日","meaningVi":"NHẬT","onyomi":"ニチ","illustrationUrl":"https://example.com/sun.webp"},
+          {"id":"1","character":"月","illustrationUrl":null},
+          {"id":"2","character":"水"}
+        ]
+        """#, offset: 0)
+        success(interactor.content(code: "J5", kind: .kanji, offset: 0)) { rows in
+            XCTAssertEqual(rows.map(\.title), ["日", "月", "水"])
+            XCTAssertEqual(rows[0].illustrationURL?.absoluteString, "https://example.com/sun.webp")
+            XCTAssertEqual(rows[0].meaning, "NHẬT")
+            XCTAssertEqual(rows[0].reading, "ニチ")
+            XCTAssertNil(rows[1].illustrationURL)
+            XCTAssertNil(rows[2].illustrationURL)
+        }
+        stubPage("vocabulary", json: #"""
+        [
+          {"id":"de165483-5065-45c3-a4be-f2607727c587","headword":"お弁当","reading":"おべんとう","shortMeaningVi":"cơm hộp","imageUrl":"https://example.com/bento.webp","senses":[]},
+          {"id":"1","headword":"月","imageUrl":"file:///invalid","senses":[]},
+          {"id":"2","headword":"水","senses":[]}
+        ]
+        """#, offset: 0)
+        success(interactor.content(code: "J5", kind: .vocabulary, offset: 0)) { rows in
+            XCTAssertEqual(rows.map(\.title), ["お弁当", "月", "水"])
+            XCTAssertEqual(rows[0].illustrationURL?.absoluteString, "https://example.com/bento.webp")
+            XCTAssertEqual(rows[0].meaning, "cơm hộp")
+            XCTAssertEqual(rows[0].reading, "おべんとう")
+            XCTAssertNil(rows[1].illustrationURL)
+            XCTAssertNil(rows[2].illustrationURL)
+        }
+    }
+
     func testVocabularyCanUseSensesWhenShortMeaningIsNull() {
         LevelURLProtocol.handler = { stub in
             stub.respond(#"[{"id":"de165483-5065-45c3-a4be-f2607727c587","headword":"お弁当","reading":null,"shortMeaningVi":null,"senses":[{"meaningVi":"cơm hộp"}]}]"#)
