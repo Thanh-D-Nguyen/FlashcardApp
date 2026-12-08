@@ -124,6 +124,19 @@ final class PaywallPresenterTests: XCTestCase {
         }
     }
 
+    func test_paywallAdvertisesOnlyAvailableProBenefits() {
+        let service = ProEntitlementService(client: MockProStoreClient(), store: InMemoryProEntitlementStore(), now: { self.fixedNow })
+        let presenter = PaywallPresenter(interactor: PaywallInteractor(service: service), wireframe: PaywallWireframeSpy())
+
+        let benefits = presenter.stateRelay.value.benefits
+        XCTAssertEqual(benefits.map(\.title), [
+            NSLocalizedString("J4–J1 Lessons", comment: ""),
+            NSLocalizedString("Unlimited Scan, Voice & Handwriting", comment: ""),
+            NSLocalizedString("Ad-Free Learning", comment: "")
+        ])
+        XCTAssertEqual(benefits.first?.detail, NSLocalizedString("Unlock structured J4 to J1 lessons.", comment: ""))
+    }
+
     func test_paywallLoadsProductsSelectsYearlyFirstAndComputesRealSavings() async {
         let client = MockProStoreClient()
         client.productsResult = .success(makeStoreProducts())
