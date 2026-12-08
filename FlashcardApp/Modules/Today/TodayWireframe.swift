@@ -11,6 +11,7 @@ protocol TodayWireframeInterface: AnyObject {
     func showScenarios()
     /// One structured lesson, opened from the lesson slot.
     func showLesson(slug: String, title: String)
+    func showFeaturedCard(_ card: TodayFeaturedCard, imageCredit: String?)
     /// One Daily Radar card, read in the app.
     func showRadarCard(_ item: DailyRadarItem)
     /// Deck chooser for saving words/expressions from a Radar or Life card.
@@ -23,6 +24,8 @@ protocol TodayWireframeInterface: AnyObject {
 }
 
 extension TodayWireframeInterface {
+    func showFeaturedCard(_ card: TodayFeaturedCard, imageCredit: String?) {}
+
     func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
         showStudy(deckId: deckId, cardIDs: cardIDs)
     }
@@ -121,8 +124,14 @@ extension TodayWireframe: TodayWireframeInterface {
         navigationController?.pushWireframe(ScenarioListWireframe())
     }
 
+    func showFeaturedCard(_ card: TodayFeaturedCard, imageCredit: String?) {
+        let detail = TodayFeaturedCardViewController(featured: card, imageCredit: imageCredit)
+        navigationController?.pushViewController(detail, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
     func showLesson(slug: String, title: String) {
-        navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title))
+        navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title),
+                                            animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showLifeLesson(cityID: String, lesson: LifeLesson) {

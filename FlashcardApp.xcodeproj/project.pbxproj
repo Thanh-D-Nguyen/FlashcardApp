@@ -77,6 +77,7 @@
 		E1A261126000000000000004 /* TodayQuestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000003 /* TodayQuestView.swift */; };
 		E1A26112600000000000000A /* TodayRadarCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000009 /* TodayRadarCardView.swift */; };
 		E1A26112600000000000000C /* TodayResumeCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000B /* TodayResumeCardView.swift */; };
+		84D9184797BB4514915F52E1 /* TodaySupplementViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAA7EF168AFE4FC1860D8B16 /* TodaySupplementViews.swift */; };
 		E1A26112600000000000000E /* TodayDayJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000D /* TodayDayJourney.swift */; };
 		E1A261126000000000000010 /* TodayDayJourneyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A26112600000000000000F /* TodayDayJourneyView.swift */; };
 		E1A261126000000000000012 /* TodayDayJourneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A261126000000000000011 /* TodayDayJourneyTests.swift */; };
@@ -940,6 +941,7 @@
 		E1A261126000000000000003 /* TodayQuestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayQuestView.swift; sourceTree = "<group>"; };
 		E1A261126000000000000009 /* TodayRadarCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayRadarCardView.swift; sourceTree = "<group>"; };
 		E1A26112600000000000000B /* TodayResumeCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayResumeCardView.swift; sourceTree = "<group>"; };
+		BAA7EF168AFE4FC1860D8B16 /* TodaySupplementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodaySupplementViews.swift; sourceTree = "<group>"; };
 		E1A26112600000000000000D /* TodayDayJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourney.swift; sourceTree = "<group>"; };
 		E1A26112600000000000000F /* TodayDayJourneyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourneyView.swift; sourceTree = "<group>"; };
 		E1A261126000000000000011 /* TodayDayJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDayJourneyTests.swift; sourceTree = "<group>"; };
@@ -1136,6 +1138,7 @@
 				E1A261126000000000000003 /* TodayQuestView.swift */,
 				E1A261126000000000000009 /* TodayRadarCardView.swift */,
 				E1A26112600000000000000B /* TodayResumeCardView.swift */,
+				BAA7EF168AFE4FC1860D8B16 /* TodaySupplementViews.swift */,
 				E1A26112600000000000000D /* TodayDayJourney.swift */,
 				E1A26112600000000000000F /* TodayDayJourneyView.swift */,
 				FB8030FB904C4B0DAFA10DCD /* TodayWireframe.swift */,
@@ -2604,6 +2607,7 @@
 				E1A261126000000000000004 /* TodayQuestView.swift in Sources */,
 				E1A26112600000000000000A /* TodayRadarCardView.swift in Sources */,
 				E1A26112600000000000000C /* TodayResumeCardView.swift in Sources */,
+				84D9184797BB4514915F52E1 /* TodaySupplementViews.swift in Sources */,
 				E1A26112600000000000000E /* TodayDayJourney.swift in Sources */,
 				E1A261126000000000000010 /* TodayDayJourneyView.swift in Sources */,
 				82AB31DD4A9E08CD1177E116 /* CardStudyWireframe.swift in Sources */,

@@ -99,14 +99,40 @@ final class TodayStreakStripTests: XCTestCase {
         try history.save(attemptMon, ownerKey: "u1")
         try history.save(attemptOld, ownerKey: "u1")
         try history.save(attemptOther, ownerKey: "u2")
+        // A future timestamp even on the same calendar day is not observed study.
+        let futureToday = ReviewAttempt(id: "future", cardID: "c1", result: .remembered, hints: [],
+                                        contentVersion: "v1", answeredAt: thursday.addingTimeInterval(60))
+        try history.save(futureToday, ownerKey: "u1")
 
         // Tuesday completed lesson for owner "u1"
         let subject = LessonProgressSubject(slug: "j5-01", lessonId: "l1", levelCode: "J5", sortOrder: 1, contentVersion: "v1", activityIds: ["act1"])
         _ = try lessons.recordAnswer(LessonAnswer(activityId: "act1", optionKey: "A"), for: subject, ownerKey: "u1", at: tuesday)
         _ = try lessons.markCompleted(for: subject, ownerKey: "u1", at: tuesday)
 
+        // A first saved answer also proves study on Wednesday, even with work left in the lesson.
+        let partial = LessonProgressSubject(slug: "j5-02", lessonId: "l2", levelCode: "J5", sortOrder: 2,
+                                            contentVersion: "v1", activityIds: ["a1", "a2"])
+        try lessons.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: partial,
+                                 ownerKey: "u1", at: dayOffset(2).addingTimeInterval(3600))
+
         let studied = interactor.studiedDaysInCurrentWeek(ownerKey: "u1", now: thursday)
-        XCTAssertEqual(studied, Set([dayOffset(0), dayOffset(1)]))
+        XCTAssertEqual(studied, Set([dayOffset(0), dayOffset(1), dayOffset(2)]))
+        let snapshot = try interactor.reloadSnapshot(ownerKey: "u1", now: thursday)
+        XCTAssertEqual(snapshot.studiedDaysInCurrentWeek, studied)
+    }
+
+    func test_localWeekDotsShowGuestsRecordedDaysIncludingTodayAndHideAnEmptyWeek() throws {
+        func dots(_ days: Set<Date>) -> [TodayWeekDayDot]? {
+            TodayStreakStripBuilder.weekDots(streak: nil, studiedDaysInWeek: days, now: thursday,
+                                             calendar: calendar, locale: Locale(identifier: "en"))
+        }
+        XCTAssertNil(dots([]))
+        XCTAssertNil(dots([dayOffset(-1), dayOffset(4)]))
+
+        let current = try XCTUnwrap(dots([dayOffset(-1), dayOffset(0), dayOffset(3), dayOffset(4)]))
+        XCTAssertEqual(current.map(\.isStudied), [true, false, false, true, false, false, false])
+        XCTAssertEqual(current.map(\.isToday), [false, false, false, true, false, false, false])
+        XCTAssertEqual(current.map(\.isFuture), [false, false, false, false, true, true, true])
     }
 
     func test_weekDotsIncludeAllServerStreakDaysAndNeverMarkTodayStudiedWhenAccountCountsTodayIsFalse() throws {

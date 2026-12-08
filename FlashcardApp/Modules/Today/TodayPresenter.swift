@@ -173,6 +173,8 @@ struct TodayViewState: Equatable {
     var focusHero: TodayFocusHero?
     /// Single daily metric combining daily review ring (reviewed/target) and real account streak. `nil` when `.failed`.
     var dailyGoal: TodayDailyGoal?
+    var featuredCard: TodayFeaturedCard?
+    var weekDots: [TodayWeekDayDot]?
 }
 
 protocol TodayViewInterface: AnyObject {
@@ -199,6 +201,7 @@ protocol TodayPresenterInterface: AnyObject {
     func openLessonSlot()
     /// Tapping the pinned Resume card opens the exact in-progress lesson where the learner left off.
     func openResume()
+    func openFeaturedCard()
     /// The Daily Radar card was tapped.
     func openRadar()
     /// Speaks the Daily Radar card's Japanese expression aloud.
@@ -262,6 +265,7 @@ final class TodayPresenter {
     private var cachedLessonSlot: TodayLessonSlot?
     private var cachedLessonCompletedToday = false
     private var cachedStudiedDays: Set<Date> = []
+    private var featuredCard: TodayFeaturedCard?
     private var cachedDeckChoices: [TodayDeckChoice] = []
     private var cachedWeakSkill: LearnerWeakSkill?
     private var selectedStationID: DayStationID?
@@ -323,6 +327,7 @@ final class TodayPresenter {
         cachedLessonCompletedToday = lessons?.completedToday(ownerKey: owner, now: date, calendar: cal) ?? false
         do {
             let snapshot = try interactor.reloadSnapshot(ownerKey: owner, now: date)
+            featuredCard = snapshot.featuredCard
             cachedStudiedDays = snapshot.studiedDaysInCurrentWeek
             cachedDeckChoices = snapshot.deckChoices
             cachedWeakSkill = snapshot.weakSkill
@@ -339,6 +344,7 @@ final class TodayPresenter {
             cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
             reviewProgress = DayJourneyReviewProgress()
             plan = nil
+            featuredCard = nil
             publish(TodayViewState(phase: .failed, subtitle: "", hero: nil, rows: nil, progress: nil,
                                    failureTitle: NSLocalizedString("Couldn't read your progress", comment: ""),
                                    failureMessage: NSLocalizedString("The study data on this device couldn't be opened. Your data is not deleted.", comment: "")))
@@ -362,7 +368,9 @@ final class TodayPresenter {
         let studiedDays = cachedStudiedDays
         state.life = life?.section
         state.lessonCard = lessonSlot.map(Self.lessonCard)
-        state.resumeCard = lessonSlot.flatMap { Self.resumeCard(from: $0, locale: language().locale) }
+        state.resumeCard = nil
+        state.featuredCard = nil
+        state.weekDots = nil
         state.streak = streak?.streak.map { Self.streakText($0, studiedDaysInWeek: studiedDays, now: date, calendar: cal) }
         state.radar = radarItem.flatMap { Self.radarCard($0, on: date, calendar: cal) }
         state.quest = TodayQuestAssembler.make(
@@ -395,6 +403,10 @@ final class TodayPresenter {
             lastJourneyDay = journeyDay
             lastJourneyOwner = owner
             state.dayJourney = journey
+            state.featuredCard = featuredCard
+            state.weekDots = TodayStreakStripBuilder.weekDots(streak: nil, studiedDaysInWeek: studiedDays,
+                                                              now: date, calendar: cal, locale: language().locale)
+            state.resumeCard = lessonSlot.flatMap { Self.resumeCard(from: $0, locale: language().locale) }
             state.focusHero = plan.map { Self.makeFocusHero(plan: $0, lessonSlot: lessonSlot, locale: language().locale) }
             state.dailyGoal = plan.map { Self.makeDailyGoal(plan: $0, streak: streak?.streak, locale: language().locale) }
         } else {
@@ -518,7 +530,7 @@ final class TodayPresenter {
             eyebrow: text("CONTINUE LESSON"),
             levelCode: levelCode,
             title: resolvedTitle,
-            detail: String.localizedStringWithFormat(text("%lld of %lld answered"), clampedAnswered, total),
+            detail: String(format: text("%lld of %lld answered"), locale: locale, clampedAnswered, total),
             percent: percent,
             percentText: percentText,
             progressFraction: fraction,
@@ -617,20 +629,21 @@ final class TodayPresenter {
             let statusLine = plan.kind == .doneToday && reviewedToday > 0
                 ? String(format: text("Reviewed %lld cards today."), locale: locale, reviewedToday)
                 : text("No cards due today.")
-            let subtitle = "\(statusLine)\n\(nextHint)"
             let practiceIDs = plan.practiceCardIDs.isEmpty ? nil : plan.practiceCardIDs
+            let practiceAction: TodayFocusAction = .study(deckID: deckID, cardIDs: practiceIDs)
+            let hasResume = lessonSlot.flatMap { resumeCard(from: $0, locale: locale) } != nil
             return TodayFocusHero(
                 eyebrow: eyebrow,
                 headline: text("All done for today"),
-                subtitle: subtitle,
+                subtitle: hasResume ? statusLine : "\(statusLine)\n\(nextHint)",
                 isDoneForToday: true,
                 dueCount: 0,
                 estimatedMinutes: nil,
                 deckName: deckName,
-                primaryCTATitle: nextCTA,
-                primaryAction: nextAction,
-                secondaryCTATitle: text("Practise more"),
-                secondaryAction: .study(deckID: deckID, cardIDs: practiceIDs)
+                primaryCTATitle: hasResume ? text("Practise more") : nextCTA,
+                primaryAction: hasResume ? practiceAction : nextAction,
+                secondaryCTATitle: hasResume ? nil : text("Practise more"),
+                secondaryAction: hasResume ? nil : practiceAction
             )
 
         case .chooseDeck:
@@ -650,6 +663,7 @@ final class TodayPresenter {
 
         case .noDeck:
             let (_, nextCTA, nextAction) = nextLessonSuggestion(from: lessonSlot)
+            let hasResume = lessonSlot.flatMap { resumeCard(from: $0, locale: locale) } != nil
             return TodayFocusHero(
                 eyebrow: eyebrow,
                 headline: text("Start with your own deck"),
@@ -660,8 +674,8 @@ final class TodayPresenter {
                 deckName: nil,
                 primaryCTATitle: text("Create a deck"),
                 primaryAction: .createDeck,
-                secondaryCTATitle: nextCTA,
-                secondaryAction: nextAction
+                secondaryCTATitle: hasResume ? nil : nextCTA,
+                secondaryAction: hasResume ? nil : nextAction
             )
         }
     }
@@ -802,6 +816,11 @@ extension TodayPresenter: TodayPresenterInterface {
     func openResume() {
         guard let resume = state?.resumeCard else { return }
         wireframe.showLesson(slug: resume.slug, title: resume.lessonTitle)
+    }
+
+    func openFeaturedCard() {
+        guard let card = state?.featuredCard else { return }
+        wireframe.showFeaturedCard(card, imageCredit: interactor.imageCredit(for: card))
     }
 
     func openRadar() {
