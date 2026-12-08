@@ -125,7 +125,9 @@ protocol OnboardingInteractorInterface: AnyObject {
     func configureReminderAfterHourSelection(hour: Int, completion: @escaping (OnboardingReminderState) -> Void)
     func markOnboardingCompleted()
     func firstLocalDeck() -> OnboardingLocalDeckSummary?
-    func fetchFirstLesson(levelCode: String) -> Single<BJTLessonSummaryDTO?>
+    func fetchStarterLesson(goal: OnboardingGoal?, levelCode: String, language: AppLanguage) -> Single<OnboardingStartDestination?>
+    func prepareTravelStarter(language: AppLanguage) throws -> String
+    func savedDraft() -> OnboardingDraft
 }
 
 final class OnboardingInteractor: OnboardingInteractorInterface {
@@ -136,6 +138,9 @@ final class OnboardingInteractor: OnboardingInteractorInterface {
     private let reminderService: OnboardingReminderServiceInterface
     private let lessonAPI: BJTLessonAPIInterface
     private let ownerKeyProvider: () -> String
+    private let lessonReader: LessonReaderInteractorInterface
+    private let canAccessLesson: (String) -> Bool
+    private let decks: DeskRepositoryInterface
 
     init(preferences: UserPreferencesInterface = UserDefaultsPreferences.shared,
          todayPreferences: TodayPreferencesInterface = UserDefaultsTodayPreferences.shared,
@@ -143,7 +148,10 @@ final class OnboardingInteractor: OnboardingInteractorInterface {
          studyDataChecker: OnboardingStudyDataChecking = RealmOnboardingStudyDataChecker(),
          reminderService: OnboardingReminderServiceInterface = SystemOnboardingReminderService(),
          lessonAPI: BJTLessonAPIInterface = BJTLessonAPI.shared,
-         ownerKeyProvider: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" }) {
+         ownerKeyProvider: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" },
+         lessonReader: LessonReaderInteractorInterface? = nil,
+         canAccessLesson: @escaping (String) -> Bool = { ProFeatureGate.shared.canAccessLesson(levelCode: $0) },
+         decks: DeskRepositoryInterface = DeskManagement.shared) {
         self.preferences = preferences
         self.todayPreferences = todayPreferences
         self.dayJourneyStore = dayJourneyStore
@@ -151,6 +159,9 @@ final class OnboardingInteractor: OnboardingInteractorInterface {
         self.reminderService = reminderService
         self.lessonAPI = lessonAPI
         self.ownerKeyProvider = ownerKeyProvider
+        self.lessonReader = lessonReader ?? LessonReaderInteractor(api: lessonAPI)
+        self.canAccessLesson = canAccessLesson
+        self.decks = decks
     }
 
     func shouldShowOnboarding() -> Bool {
@@ -224,10 +235,64 @@ final class OnboardingInteractor: OnboardingInteractorInterface {
         studyDataChecker.firstNonEmptyLocalDeck()
     }
 
-    func fetchFirstLesson(levelCode: String) -> Single<BJTLessonSummaryDTO?> {
-        lessonAPI.lessons(levelCode: levelCode).map { lessons in
-            lessons.sorted { $0.sortOrder < $1.sortOrder }.first
+    func savedDraft() -> OnboardingDraft {
+        var draft = OnboardingDraft()
+        draft.goal = preferences.studyGoal.flatMap(OnboardingGoal.init(rawValue:))
+        draft.level = preferences.studyLevel.flatMap(OnboardingLevel.init(rawValue:))
+        draft.dailyMinutes = preferences.dailyGoalMinutes.flatMap(OnboardingDailyMinutes.init(rawValue:)) ?? .ten
+        draft.reminderHour = preferences.reminderHour
+        return draft
+    }
+
+    func fetchStarterLesson(goal: OnboardingGoal?, levelCode: String, language: AppLanguage) -> Single<OnboardingStartDestination?> {
+        let level = canAccessLesson(levelCode) ? levelCode : "J5"
+        if level == "J5" {
+            let slug = goal == .lifeAndWork ? "j5-02-office-daily" : "j5-w02-l04"
+            return lessonReader.lesson(slug: slug).map { result in
+                let lesson = result.lesson
+                guard lesson.slug == slug, lesson.levelCode == level, !lesson.lessonContent.activities.isEmpty else { return nil }
+                return Self.destination(slug: lesson.slug, vi: lesson.titleVi, ja: lesson.titleJa, level: level, language: language)
+            }
         }
+        return lessonAPI.lessons(levelCode: level).map { lessons in
+            guard let lesson = lessons.filter({ $0.activityCount > 0 }).min(by: { $0.sortOrder < $1.sortOrder }) else { return nil }
+            return Self.destination(slug: lesson.slug, vi: lesson.titleVi, ja: lesson.titleJa, level: level, language: language)
+        }
+    }
+
+    private static func destination(slug: String, vi: String, ja: String, level: String,
+                                    language: AppLanguage) -> OnboardingStartDestination? {
+        guard BJTLessonAPI.isValid(slug: slug) else { return nil }
+        let candidates = language == .vietnamese ? [vi, ja] : [ja, vi]
+        let name = candidates.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? slug
+        return .lessonReader(slug: slug, title: name, levelCode: level)
+    }
+
+    func prepareTravelStarter(language: AppLanguage) throws -> String {
+        let deckID = "starter:travel:\(ownerKeyProvider())"
+        if let existing = decks.desk(withId: deckID), !existing.cards.isEmpty { return existing.id }
+        // Preserve an empty deck the learner edited and create a fresh UUID if its deterministic starter ID is occupied.
+        let newID = decks.desk(withId: deckID) == nil ? deckID : UUID().uuidString
+        let now = Date()
+        let transit = DayJourneyPhraseBook.lesson(for: .commute, now: now).vocabulary
+        let shopping = SampleLifeContent.lessons(now: now).first { $0.topic == .shopping }?.vocabulary ?? []
+        let selected = transit + shopping.filter { ["sample:shopping:bag", "sample:shopping:taxin", "sample:shopping:checkout"].contains($0.id) }
+        guard selected.count == 5 else { throw AppError.entityNotFound(NSLocalizedString("Travel starter cards", comment: "")) }
+        let deck = DeskEntity()
+        deck.id = newID
+        deck.name = NSLocalizedString("Travel starter cards", comment: "")
+        deck.sortingLanguage = .normal
+        deck.date = now
+        deck.cards = selected.map { word in
+            let card = CardEntity()
+            card.id = "\(newID):\(word.id)"
+            card.frontText = word.japanese
+            card.frontExtraText = word.reading
+            card.backText = word.meaning.resolved(language)
+            return card
+        }
+        try decks.add(deck)
+        return newID
     }
 
     private func scheduleAndFinish(hour: Int,

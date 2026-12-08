@@ -112,6 +112,7 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
         focusHeroView.onPrimary = { [weak self] in self?.presenter.focusPrimaryAction() }
         focusHeroView.onSecondary = { [weak self] in self?.presenter.focusSecondaryAction() }
         focusHeroView.onChangeDeck = { [weak self] in self?.presenter.changeDeck() }
+        weekView.onOpen = { [weak self] in self?.presenter.openWeeklyProgress() }
         dailyGoalView.onChangeBudget = { [weak self] in self?.presenter.changeBudget() }
         dayLineView.onSelectStation = { [weak self] id in
             self?.presenter.selectDayStation(id)
@@ -172,10 +173,8 @@ final class TodayViewController: BaseViewController, TodayViewInterface {
             }
         }
 
-        if previous?.weekDots != state.weekDots {
-            weekView.isHidden = state.weekDots == nil
-            if let dots = state.weekDots { weekView.configure(dots) }
-        }
+        weekView.isHidden = state.phase != .loaded
+        if previous?.weekDots != state.weekDots || previous == nil { weekView.configure(state.weekDots ?? []) }
 
         if previous?.resumeCard != state.resumeCard {
             resumeView.isHidden = state.resumeCard == nil
@@ -346,7 +345,7 @@ final class TodayFocusHeroView: UIView {
         primary.baseForegroundColor = Design.Color.heroDeep
         let symbolName: String
         switch hero.primaryAction {
-        case .study: symbolName = "play.fill"
+        case .study, .tryLearning, .resumeReview: symbolName = "play.fill"
         case .createDeck: symbolName = "plus"
         case .chooseDeck, .openLesson, .openLevels: symbolName = "arrow.right"
         }

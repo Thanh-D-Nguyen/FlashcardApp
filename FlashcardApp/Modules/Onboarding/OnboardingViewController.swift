@@ -356,7 +356,9 @@ extension OnboardingViewController: OnboardingViewInterface {
         let title: String
         let symbol: String?
         if state.step == .summary {
-            title = NSLocalizedString("Start learning now", comment: "Onboarding step 4 primary button")
+            title = state.startDestination == .createDeck && !state.isLoadingStarter
+                ? NSLocalizedString("Create a deck", comment: "")
+                : NSLocalizedString("Start learning now", comment: "Onboarding step 4 primary button")
             symbol = "arrow.right"
         } else {
             title = NSLocalizedString("Continue", comment: "Onboarding primary continue button")
@@ -367,7 +369,7 @@ extension OnboardingViewController: OnboardingViewInterface {
         if symbol != nil {
             config.imagePlacement = .trailing
         }
-        config.showsActivityIndicator = state.isRequestingPermission
+        config.showsActivityIndicator = state.isRequestingPermission || (state.step == .summary && state.isLoadingStarter)
         primaryButton.configuration = config
         primaryButton.isEnabled = state.canContinue && !state.isRequestingPermission
 
@@ -660,6 +662,15 @@ extension OnboardingViewController: OnboardingViewInterface {
         previewDetail.text = state.startPreviewDetail
 
         [previewEyebrow, previewTitle, previewDetail].forEach(previewStack.addArrangedSubview)
+        previewDetail.isHidden = state.startPreviewDetail.isEmpty
+        if state.startDestination == .createDeck && !state.isLoadingStarter {
+            let retry = UIButton(configuration: .plain())
+            retry.configuration?.title = NSLocalizedString("Try again", comment: "")
+            retry.accessibilityIdentifier = "onboarding_retry_starter"
+            retry.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+            retry.addAction(UIAction { [weak self] _ in self?.presenter.retryStarter() }, for: .primaryActionTriggered)
+            previewStack.addArrangedSubview(retry)
+        }
         stepBodyStack.addArrangedSubview(firstSessionCard)
     }
 

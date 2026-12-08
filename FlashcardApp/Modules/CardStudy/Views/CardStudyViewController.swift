@@ -181,7 +181,8 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         examplesView.onRestoreOriginal = { [weak self] id in self?.presenter.restoreOriginalExample(id: id) }
         examplesView.onRestoreRemoved = { [weak self] in self?.presenter.restoreRemovedExamples() }
         summaryView.onRestart = { [weak self] in self?.presenter.restart() }
-        summaryView.onDone = { [weak self] in self?.navigationController?.popViewController(animated: true) }
+        summaryView.onDone = { [weak self] in self?.presenter.returnToToday() }
+        summaryView.onReviewMissed = { [weak self] in self?.presenter.reviewMissed() }
         ratingView.isHidden = true
         failureView.isHidden = true
         ratingView.onRate = { [weak self] rating in self?.presenter.rate(rating) }

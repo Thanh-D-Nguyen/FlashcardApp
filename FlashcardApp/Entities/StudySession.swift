@@ -82,6 +82,8 @@ enum ReviewResult: String, Equatable {
     case typedCorrect
     case typedIncorrect
 
+    var needsMorePractice: Bool { self == .incorrect || self == .typedIncorrect || self == .needsReview }
+
     var skill: ReviewSkill {
         switch self {
         case .correct, .incorrect: return .recognition

@@ -6,6 +6,12 @@ protocol TodayWireframeInterface: AnyObject {
     /// The whole flow for a new deck (type it or generate it); `onFinish` runs when a deck may have been made or the flow was left.
     func showCreateDeck(onFinish: @escaping () -> Void)
     func showDeckChooser(_ choices: [TodayDeckChoice], selectedID: String?, onSelect: @escaping (String) -> Void)
+    func showPlannedStudy(deckID: String, cardIDs: [String]?, reportsDueCount: Bool)
+    func resumeReview(_ checkpoint: StudyCheckpoint)
+    func showTrialOnboarding()
+    func showWeeklyProgress(_ progress: TodayWeeklyProgress, decks: [TodayDeckChoice], plan: TodayExamPlan?,
+                            now: Date, calendar: Calendar, estimate: @escaping (TodayExamPlan) -> Int?, save: @escaping (TodayExamPlan?) -> Void)
+    func showBudgetChooser(current: Int, offersShortReview: Bool, onShortReview: @escaping () -> Void, onSelect: @escaping (Int) -> Void)
     func showBudgetChooser(current: Int, onSelect: @escaping (Int) -> Void)
     func showLevels()
     func showScenarios()
@@ -24,6 +30,14 @@ protocol TodayWireframeInterface: AnyObject {
 }
 
 extension TodayWireframeInterface {
+    func showPlannedStudy(deckID: String, cardIDs: [String]?, reportsDueCount: Bool) { showStudy(deckId: deckID, cardIDs: cardIDs) }
+    func resumeReview(_ checkpoint: StudyCheckpoint) {}
+    func showTrialOnboarding() {}
+    func showWeeklyProgress(_ progress: TodayWeeklyProgress, decks: [TodayDeckChoice], plan: TodayExamPlan?,
+                            now: Date, calendar: Calendar, estimate: @escaping (TodayExamPlan) -> Int?, save: @escaping (TodayExamPlan?) -> Void) {}
+    func showBudgetChooser(current: Int, offersShortReview: Bool, onShortReview: @escaping () -> Void, onSelect: @escaping (Int) -> Void) {
+        showBudgetChooser(current: current, onSelect: onSelect)
+    }
     func showFeaturedCard(_ card: TodayFeaturedCard, imageCredit: String?) {}
 
     func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
@@ -104,9 +118,55 @@ extension TodayWireframe: TodayWireframeInterface {
         present(sheet)
     }
 
+    func showPlannedStudy(deckID: String, cardIDs: [String]?, reportsDueCount: Bool) {
+        navigationController?.pushWireframe(CardStudyWireframe(deckId: deckID, cardIDs: cardIDs, resumeEnabled: true,
+                                                                reportsDueCount: reportsDueCount),
+                                            animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func resumeReview(_ checkpoint: StudyCheckpoint) {
+        navigationController?.pushWireframe(CardStudyWireframe(deckId: checkpoint.deckID, checkpoint: checkpoint, resumeEnabled: true),
+                                            animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func showTrialOnboarding() {
+        navigationController?.pushWireframe(OnboardingWireframe(isTrial: true), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func showWeeklyProgress(_ progress: TodayWeeklyProgress, decks: [TodayDeckChoice], plan: TodayExamPlan?,
+                            now: Date, calendar: Calendar, estimate: @escaping (TodayExamPlan) -> Int?, save: @escaping (TodayExamPlan?) -> Void) {
+        let screen = TodayWeeklyProgressViewController(progress: progress, decks: decks, plan: plan, now: now,
+                                                        calendar: calendar, estimate: estimate, save: save)
+        navigationController?.pushViewController(screen, animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    static func returnToToday(from controller: UIViewController) {
+        guard let navigation = controller.navigationController,
+              let tabs = controller.tabBarController as? MainTabbarController,
+              let today = tabs.viewControllers?[MainTab.today.rawValue] as? UINavigationController else {
+            controller.navigationController?.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+            return
+        }
+        if navigation === today {
+            today.popToRootViewController(animated: !UIAccessibility.isReduceMotionEnabled)
+        } else {
+            navigation.popViewController(animated: false)
+            today.popToRootViewController(animated: false)
+            tabs.selectedIndex = MainTab.today.rawValue
+        }
+    }
+
     func showBudgetChooser(current: Int, onSelect: @escaping (Int) -> Void) {
+        showBudgetChooser(current: current, offersShortReview: false, onShortReview: {}, onSelect: onSelect)
+    }
+
+    func showBudgetChooser(current: Int, offersShortReview: Bool, onShortReview: @escaping () -> Void, onSelect: @escaping (Int) -> Void) {
         let sheet = UIAlertController(title: NSLocalizedString("Session length", comment: ""),
                                       message: NSLocalizedString("Time is an estimate, not a countdown.", comment: ""), preferredStyle: .actionSheet)
+        if offersShortReview {
+            let title = String(format: NSLocalizedString("Review %lld cards", comment: ""), locale: AppLanguage.current.locale, 5)
+            sheet.addAction(UIAlertAction(title: title, style: .default) { _ in onShortReview() })
+        }
         for minutes in TodayBudget.allowedMinutes {
             let mark = minutes == current ? "✓ " : ""
             sheet.addAction(UIAlertAction(title: mark + String.localizedStringWithFormat(NSLocalizedString("%lld minutes", comment: ""), minutes),

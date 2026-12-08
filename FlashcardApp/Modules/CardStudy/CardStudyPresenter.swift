@@ -46,6 +46,9 @@ struct StudySummary: Equatable {
     /// Saved self-ratings; they are never added to the quiz score.
     var selfRated = 0
     var toReview: [StudyReviewedCard] = []
+    var nextDue: Date?
+    var remainingDue: Int?
+    var offersWidget = false
 }
 
 /// Saving of the question on screen and of the session so far.
@@ -147,6 +150,8 @@ protocol CardStudyPresenterInterface: AnyObject {
     func restoreRemovedExamples()
     func chooseStyle()
     func restart()
+    func reviewMissed()
+    func returnToToday()
     func edit()
     /// Practice writing the deck's kanji (no effect on the schedule).
     func writeKanji()
@@ -191,6 +196,18 @@ final class CardStudyPresenter {
     /// The server's sentences for the card on screen. Prefetched when the card appears, shown once its answer is.
     private var lookup: (cardId: String, term: String, state: ServerSentences)?
     private let lookupRequest = SerialDisposable()
+    private let checkpointStore: StudyCheckpointStore?
+    private let reportsDueCount: Bool
+    private let scheduleStore: ReviewScheduleStoreInterface?
+    private let remainingDue: ((String) -> Int?)?
+    private let widgetInvitation: StudyWidgetInvitation?
+    private var checkpoint: StudyCheckpoint?
+    private var restoredAttempts: [ReviewAttempt] = []
+    private var runCards: [StudyCard] = []
+    private var runID = UUID().uuidString
+    private var offersWidget = false
+    private var completedDueCount: Int?
+    private var retryingMissed = false
     private var onFirstSavedAttempt: (() -> Void)?
 
     init(deckId: String,
@@ -204,7 +221,13 @@ final class CardStudyPresenter {
          exampleStore: CardExampleStoreInterface = RealmCardExampleStore(),
          reviewHistory: ReviewHistoryStoreInterface = RealmReviewHistoryStore(),
          ownerKey: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" },
-         onFirstSavedAttempt: (() -> Void)? = nil) {
+         onFirstSavedAttempt: (() -> Void)? = nil,
+         checkpointStore: StudyCheckpointStore? = nil,
+         checkpoint: StudyCheckpoint? = nil,
+         reportsDueCount: Bool = false,
+         scheduleStore: ReviewScheduleStoreInterface? = nil,
+         remainingDue: ((String) -> Int?)? = nil,
+         widgetInvitation: StudyWidgetInvitation? = nil) {
         self.deckId = deckId
         self.cardIDs = cardIDs
         self.interactor = interactor
@@ -217,6 +240,12 @@ final class CardStudyPresenter {
         self.reviewHistory = reviewHistory
         self.ownerKey = ownerKey
         self.onFirstSavedAttempt = onFirstSavedAttempt
+        self.checkpointStore = checkpointStore
+        self.checkpoint = checkpoint
+        self.reportsDueCount = checkpoint?.reportsDueCount ?? reportsDueCount
+        self.scheduleStore = scheduleStore
+        self.remainingDue = remainingDue
+        self.widgetInvitation = widgetInvitation
     }
 
     // MARK: Loading
@@ -244,15 +273,38 @@ final class CardStudyPresenter {
         } else {
             cards = wholeDeck
         }
-        let changed = deck == nil || session.cards != cards
-        if !changed, sessionEnded || ownerKey() != sessionOwner { return endSessionForAccountChange() }
+        let firstLoad = deck == nil
+        if firstLoad { sessionOwner = ownerKey() }
+        if !firstLoad, sessionEnded || ownerKey() != sessionOwner { return endSessionForAccountChange() }
+        if let checkpoint, firstLoad || (!session.isFinished && session.current != nil) {
+            guard isCurrent(checkpoint) else { return endSessionForStaleCheckpoint() }
+        }
+        let changed = firstLoad || runCards != cards
         deck = entity
         if changed {
             // A planned session keeps the order it was planned in (oldest due first).
             // The quiz of a planned session draws its wrong answers from the whole deck, so it is a quiz even for one due card.
-            session = StudySession(cards: cards, quizPool: cardIDs == nil ? nil : wholeDeck, mode: isKanjiRecall ? .flip : preferences.mode,
-                                   shuffled: cardIDs == nil && preferences.isShuffled, random: random)
-            startRun()
+            runCards = cards
+            let resume = firstLoad ? checkpoint : nil
+            // A restored run reconciles the history before showing any card.
+            startRun(resuming: resume)
+            if let resume {
+                var claimed = resume
+                claimed.revision = UUID().uuidString
+                checkpointStore?.save(claimed, owner: sessionOwner, replacing: resume)
+                checkpoint = claimed
+                restoredAttempts = resume.savedAttempts(in: reviewHistory.attempts(ownerKey: sessionOwner, cardId: nil))
+            }
+            let pending = resume.map { $0.pendingIDs(cards: cards, saved: restoredAttempts) }
+            let pendingSet = pending.map(Set.init)
+            let active = pendingSet.map { ids in cards.filter { ids.contains($0.id) } } ?? cards
+            let mode = resume.flatMap { StudyMode(rawValue: $0.mode) } ?? preferences.mode
+            session = StudySession(cards: active, quizPool: cardIDs == nil ? nil : wholeDeck,
+                                   mode: isKanjiRecall ? .flip : mode,
+                                   shuffled: resume == nil && cardIDs == nil && preferences.isShuffled,
+                                   random: random)
+            if resume == nil { beginCheckpoint() }
+            if active.isEmpty, resume != nil { completeRun() }
             preloadCredits(for: cards)
         }
         publish(.none)
@@ -277,11 +329,39 @@ final class CardStudyPresenter {
     }
 
     /// Starts counting a new run: the owner is fixed and nothing is saved or pending yet.
-    private func startRun() {
-        sessionOwner = ownerKey()
+    private func startRun(resuming resume: StudyCheckpoint? = nil) {
+        if resume == nil, let checkpoint { checkpointStore?.clear(checkpoint, owner: sessionOwner) }
+        checkpoint = resume
+        runID = resume?.id ?? UUID().uuidString
+        restoredAttempts = []
+        offersWidget = false
+        completedDueCount = nil
         savedAttemptIds = []
         unsavedAttempt = nil
         sessionEnded = false
+    }
+
+    private func beginCheckpoint() {
+        guard let checkpointStore, !session.cards.isEmpty else { return }
+        let ids = session.order.map { session.cards[$0].id }
+        let checkpoint = StudyCheckpoint(id: runID, deckID: deckId, startedAt: Date(), mode: session.mode.rawValue,
+                                         cardIDs: ids, remainingIDs: ids, reportsDueCount: reportsDueCount && !retryingMissed)
+        self.checkpoint = checkpoint
+        checkpointStore.save(checkpoint, owner: sessionOwner)
+    }
+
+    private func updateCheckpoint() {
+        guard let previous = checkpoint, ownerKey() == sessionOwner else { return }
+        var checkpoint = previous
+        checkpoint.remainingIDs = session.order.dropFirst(session.position).map { session.cards[$0].id }
+        self.checkpoint = checkpoint
+        checkpointStore?.save(checkpoint, owner: sessionOwner, replacing: previous)
+    }
+
+    private func completeRun() {
+        if let checkpoint { checkpointStore?.clear(checkpoint, owner: sessionOwner) }
+        if reportsDueCount, !retryingMissed { completedDueCount = remainingDue?(sessionOwner) }
+        offersWidget = widgetInvitation?.recordFinishedSession(id: runID, saved: savedAttemptIds.count + restoredAttempts.count) ?? false
     }
 
     // MARK: Saving
@@ -295,8 +375,12 @@ final class CardStudyPresenter {
     /// kept, not hidden: the session waits on this attempt until it is saved or the learner leaves.
     private func save(_ attempt: ReviewAttempt) {
         guard ownerKey() == sessionOwner else { return endSessionForAccountChange() }
+        if let checkpoint, !isCurrent(checkpoint) { return endSessionForStaleCheckpoint() }
         do {
-            let inserted = try reviewHistory.save(attempt, ownerKey: sessionOwner)
+            let saved = checkpoint == nil ? attempt : ReviewAttempt(
+                id: runID + "/" + attempt.id, cardID: attempt.cardID, result: attempt.result,
+                hints: attempt.hints, contentVersion: attempt.contentVersion, answeredAt: attempt.answeredAt)
+            let inserted = try reviewHistory.save(saved, ownerKey: sessionOwner)
             savedAttemptIds.insert(attempt.id)
             if unsavedAttempt?.id == attempt.id { unsavedAttempt = nil }
             if inserted {
@@ -318,8 +402,29 @@ final class CardStudyPresenter {
         wireframe.endSession(message: NSLocalizedString("The account changed, so this session ended. Your saved results are kept.", comment: ""))
     }
 
+    private func isCurrent(_ checkpoint: StudyCheckpoint) -> Bool {
+        checkpointStore?.active(owner: sessionOwner, now: Date(), calendar: .autoupdatingCurrent).contains(checkpoint) == true
+    }
+
+    private func endSessionForStaleCheckpoint() {
+        sessionEnded = true
+        speech.stop()
+        wireframe.endSession(message: NSLocalizedString("This study session is no longer active. Your saved results are kept.", comment: ""))
+    }
+
     /// False while an attempt waits to be saved or after the session ended: nothing may change the session then.
-    private var canChange: Bool { unsavedAttempt == nil && !sessionEnded }
+    private var canChange: Bool {
+        guard !sessionEnded else { return false }
+        guard ownerKey() == sessionOwner else {
+            endSessionForAccountChange()
+            return false
+        }
+        if let checkpoint, !session.isFinished, session.current != nil, !isCurrent(checkpoint) {
+            endSessionForStaleCheckpoint()
+            return false
+        }
+        return unsavedAttempt == nil
+    }
 
     private var saveStatus: StudyReviewState.Save {
         guard let attempt = session.currentAttempt else { return .none }
@@ -328,17 +433,23 @@ final class CardStudyPresenter {
     }
 
     private func makeSummary() -> StudySummary {
-        let saved = session.attempts.filter { savedAttemptIds.contains($0.id) }
+        let saved = restoredAttempts + session.attempts.filter { savedAttemptIds.contains($0.id) }
         // Checked answers: a pick among options and a typed reading are both marked right or wrong by the app, never by the learner.
         let quiz = saved.filter { $0.skill == .recognition || $0.skill == .typedRecall }
         let toReview = saved.compactMap { attempt -> StudyReviewedCard? in
-            guard attempt.result == .incorrect || attempt.result == .typedIncorrect || attempt.result == .needsReview,
-                  let card = session.cards.first(where: { $0.id == attempt.cardID }) else { return nil }
+            guard attempt.result.needsMorePractice,
+                  let card = runCards.first(where: { $0.id == attempt.cardID && $0.contentVersion == attempt.contentVersion }) else { return nil }
             return StudyReviewedCard(front: card.front, back: card.back, result: attempt.result)
         }
-        return StudySummary(total: session.count, answered: quiz.count, correct: quiz.filter { $0.result == .correct || $0.result == .typedCorrect }.count,
+        let results = Dictionary(grouping: saved, by: \.cardID)
+        let nextDue = session.isFinished || session.current == nil ? scheduleStore?.schedules(ownerKey: sessionOwner)
+            .filter { item in results[item.cardID]?.contains {
+                $0.skill == item.skill && $0.contentVersion == item.state.contentVersion
+            } == true }.map(\.state.due).min() : nil
+        return StudySummary(total: max(checkpoint?.cardIDs.count ?? session.count, saved.count), answered: quiz.count, correct: quiz.filter { $0.result == .correct || $0.result == .typedCorrect }.count,
                             mode: session.mode, saved: saved.count, incorrect: quiz.filter { $0.result == .incorrect || $0.result == .typedIncorrect }.count,
-                            selfRated: saved.filter { $0.skill == .selfRecall }.count, toReview: toReview)
+                            selfRated: saved.filter { $0.skill == .selfRecall }.count, toReview: toReview,
+                            nextDue: nextDue, remainingDue: completedDueCount, offersWidget: offersWidget)
     }
 
     // MARK: State
@@ -364,8 +475,12 @@ final class CardStudyPresenter {
     private func makeState(deck: DeskEntity) -> CardStudyState {
         let current = session.current
         let finished = session.isFinished || current == nil
+        let savedCount = savedAttemptIds.count + restoredAttempts.count
+        let total = max(checkpoint?.cardIDs.count ?? session.count, savedCount)
+        let plannedPosition = current.flatMap { card in checkpoint?.cardIDs.firstIndex(of: card.id) }
+        let position = finished ? total : min((plannedPosition ?? session.position) + 1, total)
         let progressText = String(format: NSLocalizedString("%1$lld of %2$lld", comment: "Study progress: position of total"),
-                                  min(session.position + 1, max(session.count, 1)), session.count)
+                                  locale: AppLanguage.current.locale, position, total)
         let card = current.map {
             let revealsHints = !isKanjiRecall || session.isFlipped
             let image = revealsHints ? $0.imageReference : ""
@@ -381,7 +496,7 @@ final class CardStudyPresenter {
         }
         let (title, enabled) = primary(finished: finished)
         let review = StudyReviewState(
-            savedCount: savedAttemptIds.count, total: session.count,
+            savedCount: savedCount, total: total,
             canRate: !finished && session.mode == .flip && session.isFlipped && session.currentAttempt == nil && unsavedAttempt == nil,
             save: saveStatus, usedReadingHint: !session.currentHints.isDisjoint(with: [.reading]))
         return CardStudyState(
@@ -397,7 +512,7 @@ final class CardStudyPresenter {
             autoSpeak: !isKanjiRecall && preferences.autoSpeak,
             deckHasImages: session.cards.contains { !$0.imageReference.isEmpty },
             progressText: progressText,
-            progress: session.count == 0 ? 0 : Float(savedAttemptIds.count) / Float(session.count),
+            progress: total == 0 ? 0 : Float(savedCount) / Float(total),
             card: card,
             style: CardStyle.style(forSlug: preferences.cardStyleSlug),
             examples: finished ? .hidden : examplesPanel(),
@@ -530,27 +645,29 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
     func previous() {
         guard session.canGoBack, canChange else { return }
         session.goBack()
+        updateCheckpoint()
         publish(.backward)
     }
 
     func next() {
         // An unsaved answer is not left behind, and quiz answers are final: the learner must answer before moving on.
-        guard canChange else { return }
+        guard canChange, !session.isFinished else { return }
         if session.mode == .quiz, session.selectedOption == nil { return }
         if session.mode == .type, session.typedAnswer == nil { return }
         session.advance()
+        if session.isFinished { completeRun() } else { updateCheckpoint() }
         publish(.forward)
     }
 
     func select(option: String) {
-        guard !sessionEnded else { return }
+        guard canChange else { return }
         session.select(option: option)
         persistCurrentAttempt()
         publish(.none)
     }
 
     func submit(typed: String) {
-        guard !sessionEnded else { return }
+        guard canChange else { return }
         session.submit(typed: typed)
         persistCurrentAttempt()
         publish(.none)
@@ -585,6 +702,7 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
         preferences.mode = mode
         session.setMode(mode)
         startRun()
+        beginCheckpoint()
         publish(.forward)
     }
 
@@ -593,6 +711,7 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
         preferences.isShuffled = shuffled
         session.setShuffled(shuffled)
         startRun()
+        beginCheckpoint()
         publish(.forward)
     }
 
@@ -714,6 +833,22 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
         guard canChange else { return }
         session.restart()
         startRun()
+        beginCheckpoint()
+        publish(.forward)
+    }
+
+    func returnToToday() { wireframe.returnToToday() }
+
+    func reviewMissed() {
+        guard canChange, session.isFinished || session.current == nil else { return }
+        let saved = restoredAttempts + session.attempts.filter { savedAttemptIds.contains($0.id) }
+        let missed = Dictionary(grouping: saved.filter { $0.result.needsMorePractice }, by: \.cardID)
+        let cards = runCards.filter { card in missed[card.id]?.contains { $0.contentVersion == card.contentVersion } == true }
+        guard !cards.isEmpty else { return }
+        retryingMissed = true
+        session = StudySession(cards: cards, quizPool: deck?.cards.map(StudyCard.init(entity:)), mode: session.mode, random: random)
+        startRun()
+        beginCheckpoint()
         publish(.forward)
     }
 

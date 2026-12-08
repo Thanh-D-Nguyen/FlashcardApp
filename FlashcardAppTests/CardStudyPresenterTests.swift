@@ -53,11 +53,14 @@ final class CardStudyPresenterTests: XCTestCase {
         return entity
     }
 
-    private func start(deckID: String = "deck", onFirstSavedAttempt: (() -> Void)? = nil) {
-        presenter = CardStudyPresenter(deckId: deckID, interactor: interactor, wireframe: wireframe, preferences: preferences,
+    private func start(deckID: String = "deck", onFirstSavedAttempt: (() -> Void)? = nil, checkpoints: StudyCheckpointStore? = nil,
+                       checkpoint: StudyCheckpoint? = nil, schedules: ReviewScheduleStoreInterface? = nil,
+                       reviewHistory: ReviewHistoryStoreInterface? = nil) {
+        presenter = CardStudyPresenter(deckId: deckID, cardIDs: checkpoint?.cardIDs, interactor: interactor, wireframe: wireframe, preferences: preferences,
                                        speech: speech, random: { $0.lowerBound }, examples: examples,
-                                       exampleStore: exampleStore ?? RealmCardExampleStore(), reviewHistory: history, ownerKey: { [unowned self] in owner },
-                                       onFirstSavedAttempt: onFirstSavedAttempt)
+                                       exampleStore: exampleStore ?? RealmCardExampleStore(), reviewHistory: reviewHistory ?? history, ownerKey: { [unowned self] in owner },
+                                       onFirstSavedAttempt: onFirstSavedAttempt, checkpointStore: checkpoints, checkpoint: checkpoint,
+                                       scheduleStore: schedules)
         presenter.view = view
         presenter.viewWillAppear()
     }
@@ -97,6 +100,57 @@ final class CardStudyPresenterTests: XCTestCase {
         presenter.rate(.remembered)
         XCTAssertEqual(state.review.savedCount, 1)
         XCTAssertFalse(state.review.usedReadingHint)
+    }
+
+    func test_resumeReconcilesSavedAnswerAndDeletedCardAndDisablesOldPresenter() throws {
+        let suite = "checkpoint-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = StudyCheckpointStore(defaults: defaults)
+        start(checkpoints: store)
+        let oldPresenter = presenter
+        presenter.flip()
+        presenter.rate(.needsReview)
+        let checkpoint = try XCTUnwrap(store.active(owner: owner, now: Date(), calendar: .current).first)
+        XCTAssertTrue(store.active(owner: "other", now: Date(), calendar: .current).isEmpty)
+        XCTAssertTrue(store.active(owner: owner, now: Date().addingTimeInterval(86_400), calendar: .current).isEmpty)
+        interactor.deck?.cards.remove(at: 1)
+        start(checkpoints: store, checkpoint: checkpoint)
+        XCTAssertEqual(state.card?.front, "F3")
+        XCTAssertEqual(state.progressText, String(format: NSLocalizedString("%1$lld of %2$lld", comment: ""),
+                                                   locale: AppLanguage.current.locale, 3, 3))
+        XCTAssertEqual(state.review.savedCount, 1)
+        oldPresenter?.next()
+        oldPresenter?.flip()
+        oldPresenter?.rate(.remembered)
+        XCTAssertEqual(history.saves.count, 1, "The old screen no longer owns the checkpoint")
+
+        presenter.flip()
+        presenter.rate(.remembered)
+        presenter.next()
+        XCTAssertEqual(state.summary.saved, 2)
+        XCTAssertEqual(state.summary.toReview.map(\.front), ["F1"])
+        XCTAssertTrue(store.active(owner: owner, now: Date(), calendar: .current).isEmpty)
+    }
+
+    func test_accountChangeCannotRebindAVisibleDeckByRestarting() {
+        start()
+        owner = "different-owner"
+        presenter.restart()
+        presenter.flip()
+        presenter.rate(.remembered)
+        XCTAssertTrue(history.saves.isEmpty)
+    }
+
+    func test_widgetInvitationRequiresTwoDistinctFinishedSessionsWithSavedAnswers() throws {
+        let suite = "widget-invite-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(StudyWidgetInvitation(defaults: defaults).recordFinishedSession(id: "zero", saved: 0))
+        XCTAssertFalse(StudyWidgetInvitation(defaults: defaults).recordFinishedSession(id: "first", saved: 1))
+        XCTAssertFalse(StudyWidgetInvitation(defaults: defaults).recordFinishedSession(id: "first", saved: 5))
+        XCTAssertTrue(StudyWidgetInvitation(defaults: defaults).recordFinishedSession(id: "second", saved: 2))
+        XCTAssertFalse(StudyWidgetInvitation(defaults: defaults).recordFinishedSession(id: "third", saved: 3))
     }
 
     func test_opensOnTheFirstCardWithAShowAnswerButton() {
@@ -614,6 +668,21 @@ final class CardStudyPresenterTests: XCTestCase {
         XCTAssertEqual(state.summary.incorrect, 1)
         XCTAssertEqual(state.summary.selfRated, 0)
         XCTAssertEqual(state.summary.toReview, [StudyReviewedCard(front: "F2", back: "B2", result: .incorrect)])
+    }
+
+    func test_finishedSummaryShowsTheScheduleForSavedCardsAndCanRetryOnlyMissedCards() throws {
+        let store = RealmReviewHistoryStore()
+        start(schedules: store, reviewHistory: store)
+        presenter.flip(); presenter.rate(.remembered); presenter.next()
+        presenter.flip(); presenter.rate(.needsReview); presenter.next()
+        presenter.next()
+        let next = try XCTUnwrap(store.schedules(ownerKey: owner).map(\.state.due).min())
+        XCTAssertEqual(state.summary.nextDue, next)
+        XCTAssertEqual(state.summary.saved, 2)
+        presenter.reviewMissed()
+        XCTAssertEqual(state.card?.front, "F2")
+        XCTAssertEqual(state.review.total, 1)
+        XCTAssertEqual(state.review.savedCount, 0)
     }
 
     func test_theSummaryKeepsSelfRatingsApartFromTheQuizScore() {

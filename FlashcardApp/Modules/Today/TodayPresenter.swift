@@ -108,6 +108,8 @@ enum TodayFocusAction: Equatable {
     case chooseDeck
     case openLesson(slug: String, title: String)
     case openLevels
+    case tryLearning
+    case resumeReview(StudyCheckpoint)
 }
 
 /// The single primary hero at the top of Today: due count + time estimate + one large CTA, or "All done for today" + next lesson.
@@ -194,6 +196,7 @@ protocol TodayPresenterInterface: AnyObject {
     func primaryAction()
     func changeDeck()
     func changeBudget()
+    func openWeeklyProgress()
     func openLevels()
     /// The everyday-situation lessons, whatever Today is showing: they do not depend on the plan or on the life hub.
     func openScenarios()
@@ -233,6 +236,7 @@ protocol TodayPresenterInterface: AnyObject {
 }
 
 extension TodayPresenterInterface {
+    func openWeeklyProgress() {}
     func startDueReview() {}
     func focusPrimaryAction() { primaryAction() }
     func focusSecondaryAction() {}
@@ -261,6 +265,8 @@ final class TodayPresenter {
 
     private var isVisible = false
     private var plan: TodayPlan?
+    private var shortReview: (owner: String, day: Date, deck: String)?
+    private var unfinishedReview: StudyCheckpoint?
     private var state: TodayViewState?
     private var cachedLessonSlot: TodayLessonSlot?
     private var cachedLessonCompletedToday = false
@@ -333,6 +339,9 @@ final class TodayPresenter {
             cachedWeakSkill = snapshot.weakSkill
             let plan = reviewProgress.preservingCompletion(in: snapshot.plan, ownerKey: owner, now: date, calendar: cal)
             self.plan = plan
+            unfinishedReview = interactor.unfinishedSession(ownerKey: owner, now: date, preferredDeckID: plan.deckID)
+            if shortReview?.owner != owner || shortReview?.day != TodayBusinessDay.date(for: date, calendar: cal)
+                || shortReview?.deck != plan.deckID || plan.dueCount == 0 { shortReview = nil }
             publish(Self.makeState(plan))
             life?.refresh()
             streak?.refresh()
@@ -344,6 +353,7 @@ final class TodayPresenter {
             cachedWeakSkill = interactor.weakSkill(ownerKey: owner, now: date)
             reviewProgress = DayJourneyReviewProgress()
             plan = nil
+            unfinishedReview = nil
             featuredCard = nil
             publish(TodayViewState(phase: .failed, subtitle: "", hero: nil, rows: nil, progress: nil,
                                    failureTitle: NSLocalizedString("Couldn't read your progress", comment: ""),
@@ -407,7 +417,11 @@ final class TodayPresenter {
             state.weekDots = TodayStreakStripBuilder.weekDots(streak: nil, studiedDaysInWeek: studiedDays,
                                                               now: date, calendar: cal, locale: language().locale)
             state.resumeCard = lessonSlot.flatMap { Self.resumeCard(from: $0, locale: language().locale) }
-            state.focusHero = plan.map { Self.makeFocusHero(plan: $0, lessonSlot: lessonSlot, locale: language().locale) }
+            let resumeDeckName = cachedDeckChoices.first { $0.id == unfinishedReview?.deckID }?.name
+            state.focusHero = plan.map {
+                Self.makeFocusHero(plan: $0, lessonSlot: lessonSlot, locale: language().locale,
+                                   shortReview: shortReview != nil, unfinishedReview: unfinishedReview, resumeDeckName: resumeDeckName)
+            }
             state.dailyGoal = plan.map { Self.makeDailyGoal(plan: $0, streak: streak?.streak, locale: language().locale) }
         } else {
             state.dayJourney = nil
@@ -572,19 +586,30 @@ final class TodayPresenter {
                                  detail: parts.isEmpty ? nil : parts.joined(separator: " · "))
     }
 
-    static func makeFocusHero(plan: TodayPlan, lessonSlot: TodayLessonSlot?, locale: Locale = AppLanguage.current.locale) -> TodayFocusHero {
+    static func makeFocusHero(plan: TodayPlan, lessonSlot: TodayLessonSlot?, locale: Locale = AppLanguage.current.locale,
+                              shortReview: Bool = false, unfinishedReview: StudyCheckpoint? = nil, resumeDeckName: String? = nil) -> TodayFocusHero {
         let eyebrow = text("TODAY")
         let deckID = plan.deckID ?? ""
         let deckName = plan.deckName
 
+        if let unfinishedReview {
+            return TodayFocusHero(eyebrow: eyebrow, headline: text("An unfinished study session"),
+                                  subtitle: nil, isDoneForToday: false, dueCount: 0, estimatedMinutes: nil,
+                                  deckName: resumeDeckName ?? (unfinishedReview.deckID == plan.deckID ? deckName : nil),
+                                  primaryCTATitle: text("Resume review"), primaryAction: .resumeReview(unfinishedReview),
+                                  secondaryCTATitle: nil, secondaryAction: nil)
+        }
+
         switch plan.kind {
         case .due, .returning:
             let due = plan.dueCount
+            let session = shortReview ? Array(plan.sessionCardIDs.prefix(5)) : plan.sessionCardIDs
+            let waiting = max(0, due - session.count)
             let minutes = TodayFocusEstimate.minutes(forCards: due)
             let headline = String(format: text("Today: %1$lld due cards · ~%2$lld min"), locale: locale, due, minutes)
             let subtitle: String?
-            if plan.backlog > 0 {
-                subtitle = String(format: text("Session of %1$lld cards · %2$lld more waiting"), locale: locale, plan.sessionCardIDs.count, plan.backlog)
+            if waiting > 0 {
+                subtitle = String(format: text("Session of %1$lld cards · %2$lld more waiting"), locale: locale, session.count, waiting)
             } else if plan.kind == .returning {
                 subtitle = text("Welcome back. Let's start gently.")
             } else {
@@ -598,8 +623,8 @@ final class TodayPresenter {
                 dueCount: due,
                 estimatedMinutes: minutes,
                 deckName: deckName,
-                primaryCTATitle: text("Start"),
-                primaryAction: .study(deckID: deckID, cardIDs: plan.sessionCardIDs),
+                primaryCTATitle: shortReview ? String(format: text("Review %lld cards"), locale: locale, session.count) : text("Start"),
+                primaryAction: .study(deckID: deckID, cardIDs: session),
                 secondaryCTATitle: nil,
                 secondaryAction: nil
             )
@@ -662,20 +687,18 @@ final class TodayPresenter {
             )
 
         case .noDeck:
-            let (_, nextCTA, nextAction) = nextLessonSuggestion(from: lessonSlot)
-            let hasResume = lessonSlot.flatMap { resumeCard(from: $0, locale: locale) } != nil
             return TodayFocusHero(
                 eyebrow: eyebrow,
-                headline: text("Start with your own deck"),
+                headline: text("Start learning Japanese"),
                 subtitle: text("No due cards yet. Create a deck or start a lesson to begin."),
                 isDoneForToday: false,
                 dueCount: 0,
                 estimatedMinutes: nil,
                 deckName: nil,
-                primaryCTATitle: text("Create a deck"),
-                primaryAction: .createDeck,
-                secondaryCTATitle: hasResume ? nil : nextCTA,
-                secondaryAction: hasResume ? nil : nextAction
+                primaryCTATitle: text("Try a session"),
+                primaryAction: .tryLearning,
+                secondaryCTATitle: text("Create a deck"),
+                secondaryAction: .createDeck
             )
         }
     }
@@ -742,6 +765,7 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func focusPrimaryAction() {
+        reload()
         guard let action = state?.focusHero?.primaryAction else { return }
         performFocusAction(action)
     }
@@ -754,7 +778,13 @@ extension TodayPresenter: TodayPresenterInterface {
     private func performFocusAction(_ action: TodayFocusAction) {
         switch action {
         case .study(let deckID, let cardIDs):
-            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs)
+            let due = plan?.kind == .due || plan?.kind == .returning
+            shortReview = nil
+            wireframe.showPlannedStudy(deckID: deckID, cardIDs: cardIDs, reportsDueCount: due)
+        case .resumeReview(let checkpoint):
+            wireframe.resumeReview(checkpoint)
+        case .tryLearning:
+            wireframe.showTrialOnboarding()
         case .createDeck:
             wireframe.showCreateDeck { [weak self] in self?.reload() }
         case .chooseDeck:
@@ -771,10 +801,11 @@ extension TodayPresenter: TodayPresenterInterface {
     func startDueReview() {
         reload()
         guard let plan else { return }
+        if let unfinishedReview { return wireframe.resumeReview(unfinishedReview) }
         switch plan.kind {
         case .due, .returning:
-            guard let deckID = plan.deckID else { return }
-            wireframe.showStudy(deckId: deckID, cardIDs: plan.sessionCardIDs)
+            guard let action = state?.focusHero?.primaryAction else { return }
+            performFocusAction(action)
         case .chooseDeck:
             chooseDeck(interactor.deckChoices().filter { $0.cardCount > 0 }) { [weak self] in self?.startDueReview() }
         case .noDeck, .practice, .nothingDue, .doneToday:
@@ -794,11 +825,44 @@ extension TodayPresenter: TodayPresenterInterface {
     }
 
     func changeBudget() {
-        wireframe.showBudgetChooser(current: interactor.budgetMinutes(ownerKey: ownerKey())) { [weak self] minutes in
-            guard let self else { return }
-            self.interactor.setBudgetMinutes(minutes, ownerKey: self.ownerKey())
+        let owner = ownerKey()
+        let date = now()
+        let day = TodayBusinessDay.date(for: date, calendar: calendar())
+        let offerShort = unfinishedReview == nil && plan.map {
+            $0.backlog > 0 || ($0.kind == .returning && $0.dueCount > 5)
+        } == true
+        let deck = plan?.deckID
+        wireframe.showBudgetChooser(current: interactor.budgetMinutes(ownerKey: owner), offersShortReview: offerShort,
+                                    onShortReview: { [weak self] in
+            guard let self, self.ownerKey() == owner,
+                  TodayBusinessDay.date(for: self.now(), calendar: self.calendar()) == day, let deck else { return }
+            self.shortReview = (owner, day, deck)
             self.reload()
-        }
+        }, onSelect: { [weak self] minutes in
+            guard let self, self.ownerKey() == owner else { return }
+            self.shortReview = nil
+            self.interactor.setBudgetMinutes(minutes, ownerKey: owner)
+            self.reload()
+            StudySnapshotRefresher.shared.scheduleRefresh()
+        })
+    }
+
+    func openWeeklyProgress() {
+        let owner = ownerKey()
+        let date = now()
+        guard let progress = interactor.weeklyProgress(ownerKey: owner, now: date) else { return }
+        wireframe.showWeeklyProgress(progress, decks: interactor.deckChoices().filter { $0.cardCount > 0 },
+                                     plan: interactor.examPlan(ownerKey: owner), now: date, calendar: calendar(),
+                                     estimate: { [weak self] exam in
+            guard let self, self.ownerKey() == owner,
+                  let remaining = self.interactor.examRemainingCards(deckID: exam.deckID, ownerKey: owner, now: self.now()) else { return nil }
+            let budget = TodayBudget(minutes: self.interactor.budgetMinutes(ownerKey: owner))
+            return exam.sessionsPerWeek(remainingCards: remaining, cardsPerSession: budget.itemLimit,
+                                        now: self.now(), calendar: self.calendar())
+        }, save: { [weak self] exam in
+            guard let self, self.ownerKey() == owner else { return }
+            self.interactor.setExamPlan(exam, ownerKey: owner)
+        })
     }
 
     func openLevels() { wireframe.showLevels() }
@@ -973,8 +1037,15 @@ extension TodayPresenter: TodayPresenterInterface {
         }
         switch station.action {
         case .study(let deckID, let cardIDs):
-            // The main review station and Quest share the plan's completed-review state.
-            wireframe.showStudy(deckId: deckID, cardIDs: cardIDs, onFirstSavedAttempt: id == .workPM ? nil : markCompleted)
+            if id == .workPM {
+                if plan?.kind == .due || plan?.kind == .returning || unfinishedReview != nil {
+                    focusPrimaryAction()
+                } else {
+                    wireframe.showPlannedStudy(deckID: deckID, cardIDs: cardIDs, reportsDueCount: false)
+                }
+            } else {
+                wireframe.showStudy(deckId: deckID, cardIDs: cardIDs, onFirstSavedAttempt: markCompleted)
+            }
         case .openLesson(let slug, let title):
             wireframe.showLesson(slug: slug, title: title)
         case .openLifeLesson(let cardID):

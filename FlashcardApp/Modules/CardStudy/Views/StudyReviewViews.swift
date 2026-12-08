@@ -101,6 +101,7 @@ final class StudySaveFailureView: UIStackView {
 final class StudySummaryView: UIView {
     var onRestart: (() -> Void)?
     var onDone: (() -> Void)?
+    var onReviewMissed: (() -> Void)?
 
     private let icon = UIImageView(image: UIImage(systemName: "checkmark.circle"))
     private let titleLabel = UILabel()
@@ -111,8 +112,10 @@ final class StudySummaryView: UIView {
     private let reviewHeader = UILabel()
     private let reviewCard = UIView()
     private let reviewList = UIStackView()
-    private let doneButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Done", comment: "")))
+    private let doneButton = UIButton(configuration: Design.Button.primary(title: NSLocalizedString("Go to Today", comment: "")))
     private let restartButton = UIButton(configuration: .plain())
+    private let missedButton = UIButton(configuration: .plain())
+    private let widgetInvitation = StudyWidgetInvitationView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -154,14 +157,18 @@ final class StudySummaryView: UIView {
             ])
         }
 
-        let stack = UIStackView(arrangedSubviews: [icon, titleLabel, detailLabel, totalsCard, footnote, reviewHeader, reviewCard, doneButton, restartButton])
+        missedButton.configuration?.title = NSLocalizedString("Review missed cards", comment: "")
+        missedButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        missedButton.addAction(UIAction { [weak self] _ in self?.onReviewMissed?() }, for: .primaryActionTriggered)
+        let stack = UIStackView(arrangedSubviews: [icon, titleLabel, detailLabel, totalsCard, footnote, doneButton,
+                                                   reviewHeader, reviewCard, missedButton, restartButton, widgetInvitation])
         stack.axis = .vertical
         stack.alignment = .fill
         stack.spacing = Design.Spacing.m
         stack.setCustomSpacing(Design.Spacing.xl, after: detailLabel)
         stack.setCustomSpacing(Design.Spacing.xs, after: totalsCard)
         stack.setCustomSpacing(Design.Spacing.xl, after: footnote)
-        stack.setCustomSpacing(Design.Spacing.xl, after: reviewCard)
+        stack.setCustomSpacing(Design.Spacing.xl, after: doneButton)
         stack.translatesAutoresizingMaskIntoConstraints = false
         icon.setContentHuggingPriority(.required, for: .vertical)
         addSubview(stack)
@@ -201,6 +208,17 @@ final class StudySummaryView: UIView {
             rows.append((NSLocalizedString("Skipped", comment: ""),
                          String.localizedStringWithFormat(NSLocalizedString("%lld cards", comment: ""), skipped)))
         }
+        let locale = AppLanguage.current.locale
+        if !summary.toReview.isEmpty {
+            rows.append((NSLocalizedString("Needs review", comment: ""), summary.toReview.count.formatted(.number.locale(locale))))
+        }
+        if let next = summary.nextDue {
+            let date = next.formatted(.dateTime.month().day().hour().minute().locale(locale))
+            rows.append((NSLocalizedString("Next scheduled review", comment: ""), date))
+        }
+        if let count = summary.remainingDue {
+            rows.append((NSLocalizedString("Still due today", comment: ""), count.formatted(.number.locale(locale))))
+        }
         for (index, row) in rows.enumerated() {
             totals.addArrangedSubview(Self.makeRow(title: row.0, value: row.1, separator: index < rows.count - 1))
         }
@@ -214,6 +232,8 @@ final class StudySummaryView: UIView {
         }
         reviewHeader.isHidden = summary.toReview.isEmpty
         reviewCard.isHidden = summary.toReview.isEmpty
+        missedButton.isHidden = summary.toReview.isEmpty
+        widgetInvitation.configure(visible: summary.offersWidget)
     }
 
     private static func makeRow(title: String, value: String, separator: Bool) -> UIView {
@@ -229,6 +249,10 @@ final class StudySummaryView: UIView {
         let row = UIStackView(arrangedSubviews: [titleLabel, valueLabel])
         row.spacing = Design.Spacing.m
         row.alignment = .firstBaseline
+        if titleLabel.traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
+            row.axis = .vertical
+            row.alignment = .leading
+        }
         row.isLayoutMarginsRelativeArrangement = true
         row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.l, bottom: Design.Spacing.m, trailing: Design.Spacing.l)
         row.isAccessibilityElement = true
@@ -270,4 +294,37 @@ final class StudySummaryView: UIView {
         container.axis = .vertical
         return container
     }
+}
+
+
+final class StudyWidgetInvitationView: UIStackView {
+    private var dismissed = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        axis = .vertical
+        spacing = Design.Spacing.xs
+        let title = UILabel()
+        title.apply(.sectionTitle)
+        title.text = NSLocalizedString("Add the study widget", comment: "")
+        title.accessibilityTraits = .header
+        let instructions = UILabel()
+        instructions.apply(.explanation)
+        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Flashcard"
+        instructions.text = String(format: NSLocalizedString("Touch and hold the Home Screen, choose Edit, then Add Widget. Search for %@. Tap the widget to open review.", comment: ""),
+                                   locale: AppLanguage.current.locale, appName)
+        let dismiss = UIButton(configuration: .plain())
+        dismiss.configuration?.title = NSLocalizedString("Dismiss", comment: "")
+        dismiss.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        dismiss.addAction(UIAction { [weak self] _ in
+            self?.dismissed = true
+            self?.isHidden = true
+        }, for: .primaryActionTriggered)
+        [title, instructions, dismiss].forEach(addArrangedSubview)
+        isHidden = true
+    }
+
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(visible: Bool) { isHidden = !visible || dismissed }
 }

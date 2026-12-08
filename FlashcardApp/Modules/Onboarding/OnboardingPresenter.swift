@@ -23,10 +23,16 @@ protocol OnboardingPresenterInterface: AnyObject {
     func skip()
     func startLearning()
     func goToToday()
+    func retryStarter()
 }
 
 protocol OnboardingWireframeInterface: AnyObject {
     func finishToMain(destination: OnboardingStartDestination, animated: Bool)
+    func showStarterError()
+}
+
+extension OnboardingWireframeInterface {
+    func showStarterError() {}
 }
 
 final class OnboardingPresenter: OnboardingPresenterInterface {
@@ -34,6 +40,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
     private let wireframe: OnboardingWireframeInterface
     private let language: () -> AppLanguage
     private let lessonRequest = SerialDisposable()
+    private let isTrial: Bool
 
     weak var view: OnboardingViewInterface?
 
@@ -41,15 +48,17 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
     private var draft = OnboardingDraft()
     private var isRequestingPermission = false
     private var isFinished = false
-    private var resolvedFirstLesson: (levelCode: String, slug: String, title: String)?
+    private var resolvedFirstLesson: OnboardingStartDestination?
+    private var isLoadingStarter = false
     private var cachedLocalDeck: OnboardingLocalDeckSummary?
 
     init(interactor: OnboardingInteractorInterface,
          wireframe: OnboardingWireframeInterface,
-         language: @escaping () -> AppLanguage = { .current }) {
+         language: @escaping () -> AppLanguage = { .current }, isTrial: Bool = false) {
         self.interactor = interactor
         self.wireframe = wireframe
         self.language = language
+        self.isTrial = isTrial
     }
 
     deinit {
@@ -66,17 +75,20 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
             canContinue: canContinueCurrentStep(),
             startDestination: destination,
             startPreviewTitle: preview.title,
-            startPreviewDetail: preview.detail
+            startPreviewDetail: preview.detail,
+            isLoadingStarter: isLoadingStarter
         )
     }
 
     func viewDidLoad() {
+        if isTrial { draft = interactor.savedDraft() }
         cachedLocalDeck = interactor.firstLocalDeck()
         emit(direction: .none)
     }
 
     func selectGoal(_ goal: OnboardingGoal) {
         guard !isRequestingPermission, !isFinished else { return }
+        if draft.goal != goal { invalidateLesson() }
         draft.goal = goal
         emit(direction: .none)
     }
@@ -85,9 +97,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
         guard !isRequestingPermission, !isFinished else { return }
         if draft.level != level {
             draft.level = level
-            if resolvedFirstLesson?.levelCode != level.bjtLevelCode {
-                resolvedFirstLesson = nil
-            }
+            invalidateLesson()
         }
         emit(direction: .none)
     }
@@ -106,7 +116,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
 
     func goBack() {
         guard !isRequestingPermission, !isFinished, let previous = step.previous else { return }
-        step = previous
+        step = isTrial && step == .summary ? .level : previous
         emit(direction: .backward)
     }
 
@@ -119,7 +129,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
             emit(direction: .forward)
         case .level:
             guard draft.level != nil else { return }
-            step = .schedule
+            step = isTrial ? .summary : .schedule
             prefetchFirstLessonIfNeeded()
             emit(direction: .forward)
         case .schedule:
@@ -136,7 +146,6 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
                 self.isRequestingPermission = false
                 self.draft.reminderState = reminderState
                 self.step = .summary
-                self.prefetchFirstLessonIfNeeded()
                 self.emit(direction: .forward)
             }
         case .summary:
@@ -153,7 +162,17 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
     }
 
     func startLearning() {
-        guard !isFinished else { return }
+        guard !isFinished, !isLoadingStarter else { return }
+        var destination = computeStartDestination()
+        if destination == .travelStarter {
+            do {
+                let deckID = try interactor.prepareTravelStarter(language: language())
+                destination = .studyDeck(deckID: deckID, deckName: NSLocalizedString("Travel starter cards", comment: ""), cardCount: 5)
+            } catch {
+                wireframe.showStarterError()
+                return
+            }
+        }
         isFinished = true
         lessonRequest.disposable = Disposables.create()
         interactor.saveSelections(
@@ -163,7 +182,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
             reminderHour: draft.reminderHour
         )
         interactor.markOnboardingCompleted()
-        wireframe.finishToMain(destination: computeStartDestination(), animated: true)
+        wireframe.finishToMain(destination: destination, animated: true)
     }
 
     func goToToday() {
@@ -187,7 +206,8 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
         switch step {
         case .goal: return draft.goal != nil
         case .level: return draft.level != nil
-        case .schedule, .summary: return true
+        case .schedule: return true
+        case .summary: return !isLoadingStarter
         }
     }
 
@@ -203,11 +223,8 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
         if let deck = cachedLocalDeck, deck.cardCount > 0 {
             return .studyDeck(deckID: deck.id, deckName: deck.name, cardCount: deck.cardCount)
         }
-        let levelCode = effectiveLevelCode()
-        if let lesson = resolvedFirstLesson, lesson.levelCode == levelCode {
-            return .lessonReader(slug: lesson.slug, title: lesson.title, levelCode: levelCode)
-        }
-        return .lessonList(levelCode: levelCode)
+        if draft.goal == .travel { return .travelStarter }
+        return resolvedFirstLesson ?? .createDeck
     }
 
     private func previewCopy(for destination: OnboardingStartDestination) -> (title: String, detail: String) {
@@ -215,7 +232,7 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
         case .studyDeck(_, let deckName, let cardCount):
             let detail = String.localizedStringWithFormat(
                 NSLocalizedString("%lld cards ready to review", comment: "Onboarding step 4 preview detail when a local deck exists"),
-                cardCount
+                min(5, cardCount)
             )
             return (deckName, detail)
         case .lessonReader(_, let title, let levelCode):
@@ -224,13 +241,15 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
                 levelCode
             )
             return (title, detail)
-        case .lessonList(let levelCode):
-            let title = String(
-                format: NSLocalizedString("%@ lessons", comment: "Title of the lesson list; the level code, e.g. J5"),
-                levelCode
-            )
-            let detail = NSLocalizedString("Start with the first structured lesson for your level", comment: "Onboarding step 4 preview fallback subtitle")
-            return (title, detail)
+        case .travelStarter:
+            return (NSLocalizedString("Travel starter cards", comment: ""),
+                    NSLocalizedString("Practise five words for trains and shopping. Available offline.", comment: ""))
+        case .createDeck:
+            if isLoadingStarter {
+                return (NSLocalizedString("Loading your first lesson…", comment: ""), "")
+            }
+            return (NSLocalizedString("First lesson unavailable", comment: ""),
+                    NSLocalizedString("Try loading the lesson again, or create your own cards and study offline.", comment: ""))
         case .today:
             return (
                 NSLocalizedString("Today", comment: "Tab and screen title"),
@@ -239,27 +258,34 @@ final class OnboardingPresenter: OnboardingPresenterInterface {
         }
     }
 
+    func retryStarter() {
+        guard step == .summary, !isFinished, !isLoadingStarter else { return }
+        prefetchFirstLessonIfNeeded()
+        emit(direction: .none)
+    }
+
+    private func invalidateLesson() {
+        lessonRequest.disposable = Disposables.create()
+        resolvedFirstLesson = nil
+        isLoadingStarter = false
+    }
+
     private func prefetchFirstLessonIfNeeded() {
-        guard cachedLocalDeck == nil else { return }
-        let levelCode = effectiveLevelCode()
-        if resolvedFirstLesson?.levelCode == levelCode { return }
-        lessonRequest.disposable = interactor.fetchFirstLesson(levelCode: levelCode)
+        guard cachedLocalDeck == nil, draft.goal != .travel, resolvedFirstLesson == nil, !isLoadingStarter else { return }
+        isLoadingStarter = true
+        lessonRequest.disposable = interactor.fetchStarterLesson(goal: draft.goal, levelCode: effectiveLevelCode(), language: language())
             .observe(on: MainScheduler.instance)
-            .subscribe(onSuccess: { [weak self] lesson in
-                guard let self, !self.isFinished, let lesson else { return }
-                let title = self.localizedLessonTitle(lesson)
-                self.resolvedFirstLesson = (levelCode: levelCode, slug: lesson.slug, title: title)
-                if self.step == .summary {
-                    self.emit(direction: .none)
-                }
-            }, onFailure: { _ in
-                // Offline or unreachable backend: Step 4 keeps the real lesson list fallback without errors.
+            .subscribe(onSuccess: { [weak self] destination in
+                self?.finishLoading(destination)
+            }, onFailure: { [weak self] _ in
+                self?.finishLoading(nil)
             })
     }
 
-    private func localizedLessonTitle(_ lesson: BJTLessonSummaryDTO) -> String {
-        let preferred = language() == .japanese ? lesson.titleJa : lesson.titleVi
-        return [preferred, lesson.titleVi, lesson.titleJa]
-            .first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? lesson.slug
+    private func finishLoading(_ destination: OnboardingStartDestination?) {
+        guard !isFinished else { return }
+        isLoadingStarter = false
+        resolvedFirstLesson = destination
+        if step == .summary { emit(direction: .none) }
     }
 }

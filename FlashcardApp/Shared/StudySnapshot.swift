@@ -69,6 +69,9 @@ struct StudySnapshot: Codable, Equatable {
     var lastStudyDate: Date?
     var stations: [Station]
     var tomorrowStations: [Station]? = nil
+    /// Present when the review goal was met under this calendar’s time zone.
+    var reviewCompletedTimeZone: String? = nil
+    var ownerKey: String? = nil
 
     /// What a surface shows at `now`, which may be later than `generatedAt`: nothing is invented, numbers only roll forward by what is known.
     struct Display: Equatable {

@@ -46,6 +46,7 @@ struct ReviewSummary: Equatable {
     var duration: TimeInterval = 0
     /// A full batch was reviewed, so more cards may be due.
     var mayHaveMore = false
+    var offersWidget = false
 
     /// Share of the rated cards that were remembered (good or easy), 0 when nothing was rated.
     var accuracy: Double { total == 0 ? 0 : Double(good + easy) / Double(total) }
@@ -96,6 +97,7 @@ protocol CardReviewPresenterInterface: AnyObject {
     func speakCurrent()
     func reloadBatch()
     func close()
+    func returnToToday()
 }
 
 final class CardReviewPresenter {
@@ -111,8 +113,10 @@ final class CardReviewPresenter {
     private let now: () -> Date
     private let shuffle: ([String]) -> [String]
     private let analytics: AnalyticsTracking
+    private let widgetInvitation: StudyWidgetInvitation?
     weak var view: CardReviewViewInterface?
 
+    private var runID = UUID().uuidString
     private var state = CardReviewState()
     private var cards: [DueCard] = []
     private var position = 0
@@ -133,8 +137,9 @@ final class CardReviewPresenter {
          speech: SpeechServiceInterface = SystemSpeechService.shared,
          now: @escaping () -> Date = Date.init,
          shuffle: @escaping ([String]) -> [String] = { $0.shuffled() },
-         analytics: AnalyticsTracking = AnalyticsService.shared) {
+         analytics: AnalyticsTracking = AnalyticsService.shared, widgetInvitation: StudyWidgetInvitation? = nil) {
         self.analytics = analytics
+        self.widgetInvitation = widgetInvitation
         self.shuffle = shuffle
         self.interactor = interactor
         self.wireframe = wireframe
@@ -153,6 +158,7 @@ final class CardReviewPresenter {
     // MARK: Loading
 
     private func start(with batch: [DueCard]) {
+        runID = UUID().uuidString
         cards = batch
         position = 0
         streak = 0
@@ -217,6 +223,7 @@ final class CardReviewPresenter {
     }
 
     private func finish() {
+        state.summary.offersWidget = widgetInvitation?.recordFinishedSession(id: runID, saved: state.summary.total) ?? false
         choiceRequest.disposable = Disposables.create()
         state.choice = nil
         speech.stop()
@@ -376,6 +383,8 @@ extension CardReviewPresenter: CardReviewPresenterInterface {
         guard !state.isSubmitting else { return }
         loadBatch()
     }
+
+    func returnToToday() { wireframe.returnToToday() }
 
     func close() {
         // A rating in flight is sent whether or not the screen is open; wait for its answer so the result is not lost.

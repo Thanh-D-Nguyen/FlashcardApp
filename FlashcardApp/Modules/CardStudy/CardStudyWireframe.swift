@@ -14,12 +14,18 @@ protocol CardStudyWireframeInterface: AnyObject {
     /// Tells the learner the session cannot go on (the account changed), then leaves.
     func endSession(message: String)
     func leave()
+    func returnToToday()
     func showKanjiWriting(cards: [StudyCard])
+}
+
+extension CardStudyWireframeInterface {
+    func returnToToday() { leave() }
 }
 
 final class CardStudyWireframe: BaseWireframe<CardStudyViewController> {
 
-    init(deckId: String, cardIDs: [String]? = nil, onFirstSavedAttempt: (() -> Void)? = nil) {
+    init(deckId: String, cardIDs: [String]? = nil, onFirstSavedAttempt: (() -> Void)? = nil,
+         checkpoint: StudyCheckpoint? = nil, resumeEnabled: Bool? = nil, reportsDueCount: Bool = false) {
         let controller = CardStudyViewController()
         super.init(viewController: controller)
         controller.hidesBottomBarWhenPushed = true
@@ -28,7 +34,14 @@ final class CardStudyWireframe: BaseWireframe<CardStudyViewController> {
 #else
         let history: ReviewHistoryStoreInterface = RealmReviewHistoryStore()
 #endif
-        let presenter = CardStudyPresenter(deckId: deckId, cardIDs: cardIDs, interactor: CardStudyInteractor(), wireframe: self, reviewHistory: history, onFirstSavedAttempt: onFirstSavedAttempt)
+        let presenter = CardStudyPresenter(
+            deckId: deckId, cardIDs: checkpoint?.cardIDs ?? cardIDs, interactor: CardStudyInteractor(), wireframe: self,
+            reviewHistory: history, onFirstSavedAttempt: onFirstSavedAttempt,
+            checkpointStore: (resumeEnabled ?? (cardIDs == nil)) ? .shared : nil, checkpoint: checkpoint, reportsDueCount: reportsDueCount,
+            scheduleStore: history as? ReviewScheduleStoreInterface,
+            remainingDue: { owner in
+                (try? TodayInteractor().plan(ownerKey: owner, now: Date(), deckID: deckId))?.dueCount
+            }, widgetInvitation: StudyWidgetInvitation())
         presenter.view = controller
         controller.presenter = presenter
     }
@@ -103,9 +116,11 @@ extension CardStudyWireframe: CardStudyWireframeInterface {
         top.present(alert, animated: true)
     }
 
+    func returnToToday() { TodayWireframe.returnToToday(from: viewController) }
+
     func leave() {
         if navigationController?.topViewController === viewController {
-            navigationController?.popViewController(animated: true)
+            navigationController?.popViewController(animated: !UIAccessibility.isReduceMotionEnabled)
         }
     }
 }

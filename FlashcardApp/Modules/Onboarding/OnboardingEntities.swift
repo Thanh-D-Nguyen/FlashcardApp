@@ -196,7 +196,8 @@ enum OnboardingStartDestination: Equatable {
     case today
     case studyDeck(deckID: String, deckName: String, cardCount: Int)
     case lessonReader(slug: String, title: String, levelCode: String)
-    case lessonList(levelCode: String)
+    case travelStarter
+    case createDeck
 }
 
 struct OnboardingDraft: Equatable {
@@ -222,4 +223,5 @@ struct OnboardingViewState: Equatable {
     let startDestination: OnboardingStartDestination
     let startPreviewTitle: String
     let startPreviewDetail: String
+    var isLoadingStarter = false
 }

@@ -231,6 +231,31 @@ final class DailyStudyReminderScheduleTests: XCTestCase {
         DailyStudyReminder.requests(hour: hour, soundEnabled: sound, snapshot: due, now: now, calendar: tokyo)
     }
 
+    func test_zeroDueStillRemindsWithNeutralCopy() throws {
+        let first = try XCTUnwrap(requests(due: snapshot(due: 0)).first)
+        XCTAssertEqual(first.content.body, NSLocalizedString("A few minutes of review today will help you remember more.", comment: ""))
+    }
+
+    func test_completionSuppressesOnlyTheMatchingLearnerAndStudyDay() throws {
+        var completed = snapshot(due: 0)
+        completed.reviewCompletedTimeZone = tokyo.timeZone.identifier
+        completed.ownerKey = ""
+        let reminders = requests(due: completed)
+        let first = try XCTUnwrap(reminders.first?.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(first.dateComponents.day, 16)
+
+        let other = DailyStudyReminder.requests(hour: 19, soundEnabled: false, snapshot: completed,
+                                                now: noon, calendar: tokyo, ownerKey: "another-learner")
+        XCTAssertEqual((other.first?.trigger as? UNCalendarNotificationTrigger)?.dateComponents.day, 15)
+        XCTAssertEqual(other.first?.content.body, NSLocalizedString("A few minutes of review today will help you remember more.", comment: ""))
+
+        completed.reviewCompletedTimeZone = "America/Los_Angeles"
+        XCTAssertEqual((requests(due: completed).first?.trigger as? UNCalendarNotificationTrigger)?.dateComponents.day, 15)
+        completed.reviewCompletedTimeZone = tokyo.timeZone.identifier
+        completed.generatedAt = noon.addingTimeInterval(-day)
+        XCTAssertEqual((requests(due: completed).first?.trigger as? UNCalendarNotificationTrigger)?.dateComponents.day, 15)
+    }
+
     func test_oneReminderPerCalendarDayWithNumbersOnlyForKnownDays() throws {
         let reminders = requests()
         XCTAssertEqual(reminders.count, 14)

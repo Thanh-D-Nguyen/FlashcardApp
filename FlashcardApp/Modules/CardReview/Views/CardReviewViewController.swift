@@ -140,7 +140,7 @@ final class CardReviewViewController: BaseViewController, CardReviewViewInterfac
         cardView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(flipTapped)))
         cardView.accessibilityIdentifier = "review_card"
         summaryView.onContinue = { [weak self] in self?.presenter.reloadBatch() }
-        summaryView.onDone = { [weak self] in self?.presenter.close() }
+        summaryView.onDone = { [weak self] in self?.presenter.returnToToday() }
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: CardReviewViewController, _) in
             controller.updateRatingAxis()
         }
@@ -386,6 +386,7 @@ final class ReviewSummaryView: UIView {
     private let facts = UIStackView()
     private let continueButton = PressableButton(configuration: Design.Button.primary(title: NSLocalizedString("Review more", comment: "")))
     private let doneButton = PressableButton(configuration: .plain())
+    private let widgetInvitation = StudyWidgetInvitationView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -415,7 +416,7 @@ final class ReviewSummaryView: UIView {
         doneButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 56).isActive = true
         doneButton.addAction(UIAction { [weak self] _ in self?.onDone?() }, for: .primaryActionTriggered)
 
-        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel, figureLabel, figureCaption, ratings, facts, continueButton, doneButton])
+        let stack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel, figureLabel, figureCaption, ratings, facts, continueButton, doneButton, widgetInvitation])
         stack.axis = .vertical
         stack.spacing = Design.Spacing.m
         stack.setCustomSpacing(Design.Spacing.s, after: titleLabel)
@@ -465,6 +466,8 @@ final class ReviewSummaryView: UIView {
         facts.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var entries: [(String, String)] = []
         if rated {
+            entries.append((NSLocalizedString("Needs review", comment: ""),
+                            (summary.again + summary.hard).formatted(.number.locale(AppLanguage.current.locale))))
             entries.append((NSLocalizedString("Longest streak", comment: ""), "\(summary.longestStreak)"))
             entries.append((NSLocalizedString("Time", comment: ""), Self.format(summary.duration)))
         }
@@ -472,9 +475,10 @@ final class ReviewSummaryView: UIView {
         entries.forEach { facts.addArrangedSubview(Self.makeFact(title: $0.0, value: $0.1)) }
         facts.isHidden = entries.isEmpty
 
+        widgetInvitation.configure(visible: summary.offersWidget)
         continueButton.isHidden = !summary.mayHaveMore
         // With nothing more to review, finishing is the one action: make it the solid button.
-        let title = NSLocalizedString("Done", comment: "")
+        let title = NSLocalizedString("Go to Today", comment: "")
         doneButton.configuration = summary.mayHaveMore ? .plain() : Design.Button.primary(title: title)
         doneButton.configuration?.title = title
         isAccessibilityElement = false

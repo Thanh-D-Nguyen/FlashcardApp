@@ -28,7 +28,8 @@ final class TodayInteractorTests: XCTestCase {
         preferences = UserDefaultsTodayPreferences(defaults: UserDefaults(suiteName: suite)!)
         calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!
-        interactor = TodayInteractor(decks: decks, schedules: store, studyPreferences: study, preferences: preferences, calendar: calendar)
+        interactor = TodayInteractor(decks: decks, schedules: store, studyPreferences: study, preferences: preferences, calendar: calendar,
+                                     defaults: UserDefaults(suiteName: suite)!)
     }
 
     override func tearDownWithError() throws {
@@ -72,6 +73,38 @@ final class TodayInteractorTests: XCTestCase {
 
     private func plan(at date: Date? = nil, owner: String? = nil) throws -> TodayPlan {
         try interactor.plan(ownerKey: owner ?? self.owner, now: date ?? now)
+    }
+
+    func test_weekUsesTheFourAMBoundaryAndDeduplicatesCards() throws {
+        try addDeck("week")
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 18, hour: 4)))
+        let earlier = monday.addingTimeInterval(-1)
+        try answer("week", 1, at: earlier)
+        try answer("week", 1, .needsReview, at: monday)
+        try answer("week", 1, .needsReview, at: monday.addingTimeInterval(60))
+        try answer("week", 2, at: monday, owner: other)
+        let following = monday.addingTimeInterval(120)
+        let progress = try XCTUnwrap(interactor.weeklyProgress(ownerKey: owner, now: following))
+        XCTAssertEqual(progress.cardsReviewed, 1)
+        XCTAssertEqual(progress.daysStudied, 1)
+        XCTAssertEqual(progress.missedCards, ["F1"])
+        XCTAssertEqual(interactor.weeklyProgress(ownerKey: owner, now: earlier)?.cardsReviewed, 1)
+    }
+
+    func test_examPlanScopesToTheChosenDeckAndAccount() throws {
+        try addDeck("selected", cards: 19)
+        try addDeck("other", cards: 3)
+        interactor.selectDeck(id: "other", ownerKey: owner)
+        let examDate = try XCTUnwrap(calendar.date(byAdding: .day, value: 14, to: now))
+        let exam = TodayExamPlan(date: examDate, deckID: "selected")
+        interactor.setExamPlan(exam, ownerKey: owner)
+        XCTAssertEqual(interactor.examPlan(ownerKey: owner), exam)
+        XCTAssertNil(interactor.examPlan(ownerKey: other))
+        let count = try XCTUnwrap(interactor.examRemainingCards(deckID: exam.deckID, ownerKey: owner, now: now))
+        XCTAssertEqual(count, 19)
+        XCTAssertEqual(exam.sessionsPerWeek(remainingCards: count, cardsPerSession: 5, now: now, calendar: calendar), 2)
+        XCTAssertNil(exam.sessionsPerWeek(remainingCards: count, cardsPerSession: 5,
+                                         now: examDate.addingTimeInterval(day), calendar: calendar))
     }
 
     // MARK: States from real data

@@ -24,8 +24,8 @@ enum TodayStreakStripBuilder {
     /// Returns `nil` when there is no per-day history so the UI never displays fake dots.
     static func weekDots(streak: AccountStreak?, studiedDaysInWeek: Set<Date>, now: Date,
                          calendar: Calendar, locale: Locale = AppLanguage.current.locale) -> [TodayWeekDayDot]? {
-        let weekStart = currentWeekStart(for: now, calendar: calendar)
-        let todayStart = calendar.startOfDay(for: now)
+        let todayStart = TodayBusinessDay.date(for: now, calendar: calendar)
+        let weekStart = currentWeekStart(for: todayStart, calendar: calendar)
         let normalizedStudied = Set(studiedDaysInWeek.filter { $0 >= weekStart && $0 <= now }
             .map { calendar.startOfDay(for: $0) })
         guard !normalizedStudied.isEmpty else { return nil }
