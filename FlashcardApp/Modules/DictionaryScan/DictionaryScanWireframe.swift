@@ -1,4 +1,5 @@
 import PhotosUI
+import RxSwift
 import UIKit
 
 protocol DictionaryScanWireframeInterface: AnyObject {
@@ -9,10 +10,12 @@ protocol DictionaryScanWireframeInterface: AnyObject {
     func close()
     func openSystemSettings()
     func showPaywall(context: PaywallContext)
+    func showMatches(for lines: [String], onUse: @escaping () -> Bool)
 }
 
 extension DictionaryScanWireframeInterface {
     func showPaywall(context: PaywallContext) {}
+    func showMatches(for lines: [String], onUse: @escaping () -> Bool) {}
 }
 
 final class DictionaryScanWireframe: BaseWireframe<DictionaryScanViewController> {
@@ -53,7 +56,15 @@ extension DictionaryScanWireframe: DictionaryScanWireframeInterface {
         presentSystemSettings()
     }
 
+    func showMatches(for lines: [String], onUse: @escaping () -> Bool) {
+        let entries = DictionaryEntryInteractor()
+        let request = lines.isEmpty ? Single<[DictionaryCard]>.just([]) :
+            Single.zip(lines.map { entries.scanCard(for: $0) }).map { $0.compactMap { $0 } }
+        let batch = DictionaryBatchPresenter(load: request, canContinue: onUse)
+        navigationController?.pushViewController(DictionaryBatchViewController(presenter: batch), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
     func showPaywall(context: PaywallContext) {
-        PaywallWireframe.present(from: navigationController ?? viewController, context: context)
+        PaywallWireframe.present(from: navigationController?.visibleViewController ?? viewController, context: context)
     }
 }

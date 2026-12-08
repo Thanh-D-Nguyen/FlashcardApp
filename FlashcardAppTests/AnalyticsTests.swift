@@ -25,6 +25,35 @@ final class AnalyticsServiceTests: XCTestCase {
 
     private func service() -> AnalyticsService { AnalyticsService(api: api, consent: consent, appVersion: "1.2") }
 
+    func test_localCohortUsesOnlyCompletedLearningAndIsClearedWhenSharingStops() throws {
+        let suite = "analytics-cohort-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let calendar = Calendar(identifier: .gregorian)
+        var date = Date(timeIntervalSince1970: 1_800_000_000)
+        let service = AnalyticsService(api: api, consent: consent, defaults: defaults, now: { date }, calendar: calendar)
+        service.recordLocal(.purchasePending)
+        XCTAssertNil(service.localMetrics)
+        service.isSharingAllowed = true
+        service.recordLocal(.purchasePending)
+        date = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: date))
+        service.track(.sessionStarted)
+        service.track(.reviewSessionFinished(rated: 0))
+        XCTAssertFalse(try XCTUnwrap(service.localMetrics).studiedOnDay1)
+        service.recordCompletedSession()
+        service.recordCompletedSession()
+        XCTAssertTrue(try XCTUnwrap(service.localMetrics).studiedOnDay1)
+        date = try XCTUnwrap(calendar.date(byAdding: .day, value: 6, to: date))
+        service.track(.lessonCompleted(levelCode: "J4"))
+        XCTAssertTrue(try XCTUnwrap(service.localMetrics).studiedOnDay7)
+        XCTAssertEqual(service.localMetrics?.counts, ["purchasePending": 1])
+        XCTAssertEqual(service.queued.map(\.eventName), ["ios_session_started", "ios_review_session_finished", "ios_lesson_completed"])
+        service.isSharingAllowed = false
+        XCTAssertNil(service.localMetrics)
+        service.isSharingAllowed = true
+        XCTAssertFalse(try XCTUnwrap(service.localMetrics).firstSessionCompleted)
+    }
+
     func test_sharingIsOffUntilTheLearnerTurnsItOn() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "analytics-\(UUID().uuidString)"))
         XCTAssertFalse(UserDefaultsAnalyticsConsent(defaults: defaults).isSharingAllowed, "Off by default")

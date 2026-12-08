@@ -10,6 +10,7 @@ enum ProDailyTool: String, Equatable, Sendable {
 /// Free users get `dailyLimit` shared uses per local day; resets automatically at local midnight.
 final class ProDailyUsageCounter {
     static let defaultDailyLimit = 5
+    static let usageDidChange = Notification.Name("ProDailyUsageDidChange")
 
     private let defaults: UserDefaults
     private let calendar: Calendar
@@ -65,6 +66,7 @@ final class ProDailyUsageCounter {
             return false
         }
         save(StoredDayCount(dayKey: today, count: current + 1))
+        NotificationCenter.default.post(name: Self.usageDidChange, object: self)
         return true
     }
 
@@ -105,6 +107,17 @@ protocol ProFeatureGateProtocol: AnyObject {
     func requiresPro(lessonLevelCode: String) -> Bool
     func canAccessLesson(levelCode: String) -> Bool
     @discardableResult func consumeDailyToolUse(_ tool: ProDailyTool) -> Bool
+}
+
+extension ProFeatureGateProtocol {
+    static func isFreeSample(levelCode: String, slug: String) -> Bool {
+        levelCode.uppercased() == "J4" && slug == "j4-01-greetings-intro"
+    }
+
+    func canAccessLesson(levelCode: String, slug: String) -> Bool {
+        Self.isFreeSample(levelCode: levelCode, slug: slug)
+            || ((BJTLessonAPI.levelCodes.contains(levelCode.uppercased()) || requiresPro(lessonLevelCode: levelCode)) && canAccessLesson(levelCode: levelCode))
+    }
 }
 
 final class ProFeatureGate: ProFeatureGateProtocol {

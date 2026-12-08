@@ -36,8 +36,13 @@ extension DictionaryEntryWireframe: DictionaryEntryWireframeInterface {
     }
 
     func showDeckChooser(_ choices: [TodayDeckChoice], dictionaryDeckExists: Bool, onSelect: @escaping (DictionaryDeckTarget) -> Void) {
-        let sheet = UIAlertController(title: NSLocalizedString("Add to flashcards", comment: "Deck chooser title"),
-                                      message: NSLocalizedString("Choose the deck for this card.", comment: ""), preferredStyle: .actionSheet)
+        Self.chooseDeck(from: viewController, choices: choices, dictionaryDeckExists: dictionaryDeckExists, onSelect: onSelect)
+    }
+
+    static func chooseDeck(from host: UIViewController, choices: [TodayDeckChoice], dictionaryDeckExists: Bool,
+                           onSelect: @escaping (DictionaryDeckTarget) -> Void) {
+        let sheet = UIAlertController(title: NSLocalizedString("Add for review", comment: "Deck chooser title"),
+                                      message: nil, preferredStyle: .actionSheet)
         for choice in choices {
             let cards = String.localizedStringWithFormat(NSLocalizedString("%lld cards", comment: ""), choice.cardCount)
             sheet.addAction(UIAlertAction(title: "\(choice.name) · \(cards)", style: .default) { _ in onSelect(.existing(deckID: choice.id)) })
@@ -46,12 +51,11 @@ extension DictionaryEntryWireframe: DictionaryEntryWireframeInterface {
             sheet.addAction(UIAlertAction(title: NSLocalizedString("New deck: Saved from dictionary", comment: ""), style: .default) { _ in onSelect(.newDictionaryDeck) })
         }
         sheet.addAction(UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel))
-        let host = viewController
         if host.traitCollection.userInterfaceIdiom == .pad {
             sheet.popoverPresentationController?.sourceView = host.view
             sheet.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 0, height: 0)
         }
-        host.present(sheet, animated: true)
+        host.present(sheet, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showSignIn(onFinish: @escaping () -> Void) {

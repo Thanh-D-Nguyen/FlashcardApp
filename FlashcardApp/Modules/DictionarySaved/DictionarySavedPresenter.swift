@@ -30,7 +30,12 @@ protocol DictionarySavedPresenterInterface: AnyObject {
     func select(_ item: DictionaryItem)
     func remove(_ item: DictionaryItem)
     func signIn()
+    func addForReview(_ items: [DictionaryItem])
     static var kinds: [DictionaryItemKind] { get }
+}
+
+extension DictionarySavedPresenterInterface {
+    func addForReview(_ items: [DictionaryItem]) {}
 }
 
 final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
@@ -48,6 +53,7 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
     private var hasLoaded = false
     /// Auth state captured on the last load; returning after signing out/in elsewhere must refresh.
     private var signedInWhenLoaded: Bool?
+    private var loadedAccountID: String?
     /// An entry was opened from the list: its bookmark may have changed, so the list is read again on return.
     private var needsRefresh = false
     /// Entries being removed (kind|id): a second swipe must not send a second toggle.
@@ -59,7 +65,7 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
     }
 
     func viewWillAppear() {
-        let authChanged = signedInWhenLoaded != nil && signedInWhenLoaded != interactor.isSignedIn
+        let authChanged = signedInWhenLoaded != nil && (signedInWhenLoaded != interactor.isSignedIn || loadedAccountID != interactor.accountID)
         if authChanged { hasLoaded = false }
         // Back from an entry the learner may have removed a bookmark there: reload the list, quietly when it is already shown.
         // Otherwise leave it as it is, so a list scrolled to page three does not collapse every time the screen reappears.
@@ -76,6 +82,13 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
 
     func retry() { load(showSpinner: true) }
 
+    func addForReview(_ items: [DictionaryItem]) {
+        guard interactor.isSignedIn, loadedAccountID == interactor.accountID, case .loaded(let list) = state.value else { return }
+        let selected = Array(items.filter { list.items.contains($0) }.prefix(DictionaryBatchPresenter.limit))
+        guard !selected.isEmpty else { return }
+        wireframe.showBatch(for: selected)
+    }
+
     func signIn() {
         wireframe.showSignIn { [weak self] in self?.load(showSpinner: true) }
     }
@@ -83,6 +96,8 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
     private func load(showSpinner: Bool) {
         loadBag = DisposeBag()
         signedInWhenLoaded = interactor.isSignedIn
+        let account = interactor.accountID
+        loadedAccountID = account
         guard interactor.isSignedIn else {
             hasLoaded = false
             return state.accept(.signedOut)
@@ -96,7 +111,7 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
             }
             .observe(on: MainScheduler.instance)
             .subscribe(onSuccess: { [weak self] result in
-                guard let self, self.kind == kind else { return }
+                guard let self, self.kind == kind, self.interactor.accountID == account else { return }
                 self.hasLoaded = true
                 if result.page.items.isEmpty, result.rest.isEmpty, result.page.missing == 0 {
                     self.state.accept(.empty)
@@ -162,5 +177,47 @@ final class DictionarySavedPresenter: DictionarySavedPresenterInterface {
                 self?.notices.accept(DictionaryPresenter.message(for: error))
             })
             .disposed(by: removeBag)
+    }
+}
+
+
+// Shared by saved entries and photo matches. Writes once, to the deck the learner confirms.
+final class DictionaryBatchPresenter {
+    static let limit = 5
+    let state = BehaviorRelay<[DictionaryCard]?>(value: nil)
+    private(set) var selected = Set<Int>()
+    private let writer: DictionaryDeckWriter
+    private let canContinue: () -> Bool
+    private let disposeBag = DisposeBag()
+    private(set) var error: String?
+
+    init(load: Single<[DictionaryCard]>, writer: DictionaryDeckWriter = DictionaryDeckWriter(),
+         canContinue: @escaping () -> Bool) {
+        self.writer = writer
+        self.canContinue = canContinue
+        load.observe(on: MainScheduler.instance).subscribe(onSuccess: { [weak self] cards in
+            guard let self else { return }
+            var seen = Set<String>()
+            let unique = Array(cards.filter { seen.insert("\($0.kind.rawValue):\($0.entryID)").inserted }.prefix(Self.limit))
+            guard unique.isEmpty || self.canContinue() else { self.state.accept([]); return }
+            self.selected = Set(unique.indices)
+            self.state.accept(unique)
+        }, onFailure: { [weak self] error in
+            self?.error = DictionaryPresenter.message(for: error)
+            self?.state.accept([])
+        }).disposed(by: disposeBag)
+    }
+
+    var deckChoices: [TodayDeckChoice] { writer.choices() }
+    var dictionaryDeckExists: Bool { writer.dictionaryDeckExists() }
+
+    func toggle(index: Int) {
+        guard state.value?.indices.contains(index) == true else { return }
+        if !selected.insert(index).inserted { selected.remove(index) }
+    }
+
+    func save(to target: DictionaryDeckTarget) throws -> DictionaryBatchSaveOutcome {
+        guard canContinue(), let cards = state.value else { throw LearnerAPIError.invalidRequest(nil) }
+        return try writer.save(cards.enumerated().compactMap { selected.contains($0.offset) ? $0.element : nil }, to: target)
     }
 }

@@ -79,6 +79,7 @@ final class PaywallPresenter: PaywallPresenterInterface {
     private let dailyFreeLimit: Int
     private let language: () -> AppLanguage
     private let disposeBag = DisposeBag()
+    private var onUnlock: (() -> Void)?
 
     private var products: [ProProduct] = []
     private var selectedProductID: ProProductID = .yearly
@@ -95,7 +96,9 @@ final class PaywallPresenter: PaywallPresenterInterface {
          wireframe: PaywallWireframeInterface,
          context: PaywallContext = .settings,
          dailyFreeLimit: Int = ProDailyUsageCounter.defaultDailyLimit,
-         language: @escaping () -> AppLanguage = { .current }) {
+         language: @escaping () -> AppLanguage = { .current },
+         onUnlock: (() -> Void)? = nil) {
+        self.onUnlock = onUnlock
         self.interactor = interactor
         self.wireframe = wireframe
         self.context = context
@@ -120,6 +123,7 @@ final class PaywallPresenter: PaywallPresenterInterface {
     }
 
     func viewDidLoad() {
+        AnalyticsService.shared.recordLocal(.paywallOpened)
         interactor.entitlementRelay
             .observe(on: MainScheduler.instance)
             .subscribe(onNext: { [weak self] _ in
@@ -156,16 +160,20 @@ final class PaywallPresenter: PaywallPresenterInterface {
                 switch outcome {
                 case .purchased(let entitlement):
                     if entitlement.isPro {
+                        AnalyticsService.shared.recordLocal(.purchaseSucceeded)
                         self.statusNotice = .info(NSLocalizedString("Welcome to Kiokoto Pro! All Pro features are now unlocked.", comment: "Paywall purchase success notice"))
                     }
                 case .userCancelled:
+                    AnalyticsService.shared.recordLocal(.purchaseCancelled)
                     self.statusNotice = nil
                 case .pending:
+                    AnalyticsService.shared.recordLocal(.purchasePending)
                     self.statusNotice = .info(NSLocalizedString("Your purchase is pending approval. Kiokoto Pro will unlock automatically once approved.", comment: "Paywall Ask to Buy pending notice"))
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.isPurchasing = false
+                AnalyticsService.shared.recordLocal(.purchaseFailed)
                 self.statusNotice = .error(Self.errorMessage(for: error))
             }
             self.publishState()
@@ -186,13 +194,16 @@ final class PaywallPresenter: PaywallPresenterInterface {
                 guard !Task.isCancelled else { return }
                 self.isRestoring = false
                 if entitlement.isPro {
+                    AnalyticsService.shared.recordLocal(.restoreSucceeded)
                     self.statusNotice = .info(NSLocalizedString("Your Kiokoto Pro subscription has been restored.", comment: "Paywall restore success notice"))
                 } else {
+                    AnalyticsService.shared.recordLocal(.restoreEmpty)
                     self.statusNotice = .info(NSLocalizedString("No active Kiokoto Pro subscription was found for this Apple Account.", comment: "Paywall restore empty notice"))
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.isRestoring = false
+                AnalyticsService.shared.recordLocal(.restoreFailed)
                 self.statusNotice = .error(Self.errorMessage(for: error))
             }
             self.publishState()
@@ -218,6 +229,7 @@ final class PaywallPresenter: PaywallPresenterInterface {
     }
 
     func tapClose() {
+        AnalyticsService.shared.recordLocal(.paywallClosed)
         wireframe.close()
     }
 
@@ -256,12 +268,16 @@ final class PaywallPresenter: PaywallPresenterInterface {
     private func publishState() {
         let entitlement = interactor.currentEntitlement
         let busy = isPurchasing || isRestoring
+        if interactor.isPro, !busy, let onUnlock {
+            self.onUnlock = nil
+            onUnlock()
+        }
         let content: PaywallContentState
         var primaryButtonTitle: String?
         var isPrimaryEnabled = false
         var showManage = false
 
-        if entitlement.isPro {
+        if interactor.isPro {
             let planName = entitlement.activeProductID.map(Self.planTitle(for:))
             let expirationText = entitlement.expirationDate.map { date -> String in
                 let formatted = date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(language().locale))

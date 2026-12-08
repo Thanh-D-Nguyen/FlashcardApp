@@ -18,12 +18,17 @@ struct SavedPage: Equatable {
 
 protocol DictionarySavedInteractorInterface: AnyObject {
     var isSignedIn: Bool { get }
+    var accountID: String? { get }
     /// Bookmark target ids of one kind, newest first (at most 100: the server's cap).
     func savedIDs(_ kind: DictionaryItemKind) -> Single<[String]>
     func resolve(_ ids: [String], kind: DictionaryItemKind) -> Single<SavedPage>
     /// Removes a bookmark. It reads the current state first, because the server's call is a toggle and would otherwise re-add
     /// an entry that was already removed somewhere else.
     func remove(_ item: DictionaryItem) -> Single<Void>
+}
+
+extension DictionarySavedInteractorInterface {
+    var accountID: String? { nil }
 }
 
 final class DictionarySavedInteractor: DictionarySavedInteractorInterface {
@@ -41,6 +46,7 @@ final class DictionarySavedInteractor: DictionarySavedInteractorInterface {
     }
 
     var isSignedIn: Bool { signedIn() }
+    var accountID: String? { AuthSession.shared.currentUser?.id }
 
     func savedIDs(_ kind: DictionaryItemKind) -> Single<[String]> {
         bookmarks.list(kind, limit: BJTBookmarkAPI.maximumLimit).map { rows in

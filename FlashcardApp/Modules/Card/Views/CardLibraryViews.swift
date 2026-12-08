@@ -359,6 +359,7 @@ final class ReviewHeroCell: UITableViewCell {
         let number = due.formatted(.number.locale(AppLanguage.current.locale))
         figureLabel.text = capped ? number + "+" : number
         captionLabel.text = String.localizedStringWithFormat(NSLocalizedString("%lld cards to review", comment: "Under the due count; plural by count"), due)
+            + "\n" + NSLocalizedString("Account review schedule", comment: "")
         self.onStart = onStart
         // One announcement for the panel; the button stays its own element.
         figureLabel.accessibilityLabel = captionLabel.text

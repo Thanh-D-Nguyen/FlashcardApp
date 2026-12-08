@@ -96,6 +96,14 @@ final class ProUsageGateTests: XCTestCase {
         XCTAssertTrue(freeGate.canAccessLesson(levelCode: "UNKNOWN"))
     }
 
+    func test_onlyTheReviewedJ4SampleIsFree() {
+        let gate = ProFeatureGate(isPro: { false })
+        XCTAssertTrue(gate.canAccessLesson(levelCode: "J4", slug: "j4-01-greetings-intro"))
+        XCTAssertFalse(gate.canAccessLesson(levelCode: "J4", slug: "another-lesson"))
+        XCTAssertFalse(gate.canAccessLesson(levelCode: "J3", slug: "j4-01-greetings-intro"))
+        XCTAssertFalse(gate.canAccessLesson(levelCode: "", slug: "j4-01-greetings-intro"))
+    }
+
     func test_proUserCanAccessAllLessonLevels() {
         let proGate = ProFeatureGate(isPro: { true }, dailyCounter: ProDailyUsageCounter(defaults: defaults))
 

@@ -9,6 +9,7 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
     private let stateView = StateView()
     private let kinds = UISegmentedControl(items: [])
     private let toast = NoticeToastView()
+    private var selected: [DictionaryItem]?
     private var list = SavedList(items: [], pendingIDs: [], missing: 0)
 
     override func viewDidLoad() {
@@ -23,10 +24,12 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
         kinds.accessibilityIdentifier = "saved_kinds"
         kinds.addAction(UIAction { [weak self] _ in
             guard let self else { return }
+            self.finishSelection()
             self.presenter.selectKind(self.kinds.selectedSegmentIndex)
             self.updateKindChooser()
         }, for: .valueChanged)
         updateKindChooser()
+        updateSelectionItems()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: DictionarySavedViewController, _) in
             controller.updateKindChooser()
         }
@@ -58,6 +61,7 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(false, animated: animated)
+        finishSelection()
         presenter.viewWillAppear()
     }
 
@@ -83,7 +87,7 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
             tableView.reloadData()
             stateView.isHidden = false
             stateView.configure(.empty(title: NSLocalizedString("Nothing saved yet", comment: ""),
-                                       message: NSLocalizedString("Tap Save on an entry to keep it here.", comment: "")))
+                                       message: NSLocalizedString("Use Save for lookup to keep entries here. Add entries to a deck to review them.", comment: "")))
         case .error(let message):
             list = SavedList(items: [], pendingIDs: [], missing: 0)
             tableView.tableFooterView = nil
@@ -104,9 +108,39 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
             }
             tableView.tableFooterView = footer(for: loaded)
         }
+        if let selected, !selected.allSatisfy(list.items.contains) { finishSelection() }
+        updateSelectionItems()
+    }
+
+    private func finishSelection() {
+        guard selected != nil else { return }
+        selected = nil
+        tableView.reloadData()
+        updateSelectionItems()
+    }
+
+    private func updateSelectionItems() {
+        if let selected {
+            let add = UIBarButtonItem(title: NSLocalizedString("Add for review", comment: ""), primaryAction: UIAction { [weak self] _ in
+                self?.presenter.addForReview(selected)
+            })
+            add.isEnabled = !selected.isEmpty
+            navigationItem.leftBarButtonItems = [
+                UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.finishSelection() }),
+                add
+            ]
+        } else {
+            navigationItem.leftBarButtonItems = nil
+        }
+        updateKindChooser()
     }
 
     private func updateKindChooser() {
+        let select = UIBarButtonItem(title: NSLocalizedString("Select", comment: ""), primaryAction: UIAction { [weak self] _ in
+            self?.selected = []
+            self?.updateSelectionItems()
+        })
+        select.isEnabled = !list.items.isEmpty && selected == nil
         let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         if isAX {
             navigationItem.titleView = nil
@@ -115,6 +149,7 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
                 UIAction(title: kind.searchType.title, state: index == selected ? .on : .off) { [weak self] _ in
                     guard let self else { return }
                     self.kinds.selectedSegmentIndex = index
+                    self.finishSelection()
                     self.presenter.selectKind(index)
                     self.updateKindChooser()
                 }
@@ -122,10 +157,10 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
             let currentTitle = DictionarySavedPresenter.kinds[selected].searchType.title
             let item = UIBarButtonItem(title: currentTitle, menu: UIMenu(children: actions))
             item.accessibilityIdentifier = "saved_kinds"
-            navigationItem.rightBarButtonItem = item
+            navigationItem.rightBarButtonItems = [item, select]
         } else {
             navigationItem.titleView = kinds
-            navigationItem.rightBarButtonItem = nil
+            navigationItem.rightBarButtonItems = [select]
         }
     }
 
@@ -151,13 +186,25 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: DictionaryResultCell.identifier, for: indexPath) as! DictionaryResultCell
         cell.configure(list.items[indexPath.row], terms: [], showReading: UserDefaultsDictionaryPreferences.shared.showReadings)
+        let checked = selected?.contains(list.items[indexPath.row]) == true
+        cell.accessoryType = checked ? .checkmark : .none
+        if checked { cell.accessibilityTraits.insert(.selected) } else { cell.accessibilityTraits.remove(.selected) }
         cell.accessibilityIdentifier = "saved_row_\(indexPath.row + 1)"
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        presenter.select(list.items[indexPath.row])
+        let item = list.items[indexPath.row]
+        guard var selected else { presenter.select(item); return }
+        if let index = selected.firstIndex(of: item) {
+            selected.remove(at: index)
+        } else if selected.count < DictionaryBatchPresenter.limit {
+            selected.append(item)
+        }
+        self.selected = selected
+        tableView.reloadRows(at: [indexPath], with: .none)
+        updateSelectionItems()
     }
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
@@ -165,6 +212,7 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard selected == nil else { return nil }
         let item = list.items[indexPath.row]
         let remove = UIContextualAction(style: .destructive, title: NSLocalizedString("Remove", comment: "")) { [weak self] _, _, done in
             self?.presenter.remove(item)
@@ -172,5 +220,99 @@ final class DictionarySavedViewController: BaseVC, UITableViewDataSource, UITabl
         }
         remove.image = UIImage(systemName: "bookmark.slash")
         return UISwipeActionsConfiguration(actions: [remove])
+    }
+}
+
+
+final class DictionaryBatchViewController: UITableViewController {
+    private let presenter: DictionaryBatchPresenter
+    private let bag = DisposeBag()
+    private let status = StateView()
+    private var saved = false
+
+    init(presenter: DictionaryBatchPresenter) {
+        self.presenter = presenter
+        super.init(style: .insetGrouped)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = NSLocalizedString("Add for review", comment: "")
+        navigationItem.largeTitleDisplayMode = .never
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: NSLocalizedString("Choose deck", comment: ""),
+                                                            primaryAction: UIAction { [weak self] _ in self?.chooseDeck() })
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 72
+        tableView.backgroundView = status
+        presenter.state.subscribe(onNext: { [weak self] cards in
+            guard let self else { return }
+            if let cards {
+                self.status.isHidden = !cards.isEmpty
+                self.status.configure(.empty(title: NSLocalizedString("No entries with meanings", comment: ""),
+                                             message: self.presenter.error ?? NSLocalizedString("Try looking up individual words.", comment: "")))
+            } else {
+                self.status.isHidden = false
+                self.status.configure(.loading(NSLocalizedString("Loading…", comment: "")))
+            }
+            self.tableView.reloadData()
+            self.updateAction()
+        }).disposed(by: bag)
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        presenter.state.value?.count ?? 0
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        guard let card = presenter.state.value?[indexPath.row] else { return cell }
+        var content = cell.defaultContentConfiguration()
+        content.text = card.front
+        content.secondaryText = [card.frontExtra, card.back].filter { !$0.isEmpty }.joined(separator: "\n")
+        content.textProperties.apply(.headword)
+        content.secondaryTextProperties.apply(.metadata)
+        content.secondaryTextProperties.numberOfLines = 0
+        cell.contentConfiguration = content
+        let selected = presenter.selected.contains(indexPath.row)
+        cell.accessoryType = selected ? .checkmark : .none
+        if selected { cell.accessibilityTraits.insert(.selected) }
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        guard !saved else { return }
+        presenter.toggle(index: indexPath.row)
+        tableView.reloadRows(at: [indexPath], with: .none)
+        updateAction()
+    }
+
+    private func updateAction() {
+        navigationItem.rightBarButtonItem?.isEnabled = !saved && !presenter.selected.isEmpty
+    }
+
+    private func chooseDeck() {
+        DictionaryEntryWireframe.chooseDeck(from: self, choices: presenter.deckChoices,
+                                            dictionaryDeckExists: presenter.dictionaryDeckExists) { [weak self] target in
+            guard let self else { return }
+            do {
+                let outcome = try self.presenter.save(to: target)
+                self.saved = true
+                self.updateAction()
+                let count = outcome.added.formatted(.number.locale(AppLanguage.current.locale))
+                let message = outcome.added == 0
+                    ? String(format: NSLocalizedString("These entries are already in “%@”.", comment: ""), outcome.deckName)
+                    : String(format: NSLocalizedString("Added %@ to “%@” for review.", comment: ""), count, outcome.deckName)
+                self.showResult(message)
+            } catch {
+                self.showResult(DictionaryPresenter.message(for: error))
+            }
+        }
+    }
+
+    private func showResult(_ message: String) {
+        tableView.tableFooterView = TablePaginationFooter.makeView(for: .note(message), width: tableView.bounds.width)
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 }

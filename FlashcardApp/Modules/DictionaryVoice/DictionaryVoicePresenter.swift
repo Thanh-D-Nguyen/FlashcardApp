@@ -27,14 +27,18 @@ final class DictionaryVoicePresenter: DictionaryVoicePresenterInterface {
 
     private let interactor: DictionaryVoiceInteractorInterface
     private let wireframe: DictionaryVoiceWireframeInterface
+    private let proGate: ProFeatureGateProtocol
+    private var didFinish = false
     private var listenBag = DisposeBag()
     private let permissionBag = DisposeBag()
     private var heard = ""
     private let stopRequests = PublishRelay<Void>()
 
-    init(interactor: DictionaryVoiceInteractorInterface, wireframe: DictionaryVoiceWireframeInterface) {
+    init(interactor: DictionaryVoiceInteractorInterface, wireframe: DictionaryVoiceWireframeInterface,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.proGate = proGate
         state = BehaviorRelay(value: .ready(interactor.access))
     }
 
@@ -111,6 +115,12 @@ final class DictionaryVoicePresenter: DictionaryVoicePresenterInterface {
 
     func lookUp(_ text: String) {
         guard case .valid(let query) = DictionaryQuery.validate(text) else { return }
+        guard !didFinish else { return }
+        guard proGate.consumeDailyToolUse(.voice) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.voice))
+            return
+        }
+        didFinish = true
         wireframe.finish(lookingUp: query.text)
     }
 

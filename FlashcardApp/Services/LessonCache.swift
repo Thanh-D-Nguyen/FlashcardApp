@@ -2,6 +2,7 @@ import Foundation
 
 enum LessonCacheError: Error, Equatable {
     case invalidSlug
+    case payloadTooLarge
     /// The bytes are not a valid lesson with that slug, so they are never stored as one.
     case invalidPayload
 }
@@ -17,6 +18,9 @@ protocol LessonCacheInterface: AnyObject {
 final class LessonCache: LessonCacheInterface {
     static let shared = LessonCache()
     static let envelopeVersion = 1
+    private static let maximumPayloadSize = 1_000_000
+    private static let maximumLessonCount = 24
+    private let lock = NSLock()
 
     private struct Envelope: Codable {
         let version: Int
@@ -36,7 +40,12 @@ final class LessonCache: LessonCacheInterface {
     }
 
     func lesson(slug: String) -> BJTLessonDetailDTO? {
-        guard BJTLessonAPI.isValid(slug: slug), let data = try? Data(contentsOf: file(for: slug)) else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard BJTLessonAPI.isValid(slug: slug) else { return nil }
+        let url = file(for: slug)
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size <= Self.maximumPayloadSize * 2, let data = try? Data(contentsOf: url) else { return nil }
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
             // Not an envelope at all: it can never become readable, so it does not keep occupying the slot.
             try? fileManager.removeItem(at: file(for: slug))
@@ -50,6 +59,9 @@ final class LessonCache: LessonCacheInterface {
 
     func store(payload: Data, slug: String) throws {
         guard BJTLessonAPI.isValid(slug: slug) else { throw LessonCacheError.invalidSlug }
+        guard payload.count <= Self.maximumPayloadSize else { throw LessonCacheError.payloadTooLarge }
+        lock.lock()
+        defer { lock.unlock() }
         guard let lesson = try? JSONDecoder().decode(BJTLessonDetailDTO.self, from: payload), lesson.slug == slug else {
             throw LessonCacheError.invalidPayload
         }
@@ -61,6 +73,14 @@ final class LessonCache: LessonCacheInterface {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? target.setResourceValues(values)
+        let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+        let olderCopies = (files ?? []).compactMap { url -> (URL, Date)? in
+            guard url != target, url.pathExtension == "json" else { return nil }
+            return (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
+        }.sorted { $0.1 > $1.1 }
+        for (url, _) in olderCopies.dropFirst(Self.maximumLessonCount - 1) {
+            try? fileManager.removeItem(at: url)
+        }
     }
 
     private func file(for slug: String) -> URL { directory.appendingPathComponent(slug + ".json") }

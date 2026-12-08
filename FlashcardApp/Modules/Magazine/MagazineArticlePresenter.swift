@@ -209,7 +209,7 @@ final class MagazineArticlePresenter {
         let saving = saveStatus == .saving
         let primary: String
         if saved {
-            primary = Self.text("Study these cards")
+            primary = NSLocalizedString("Review words from this article", comment: "")
         } else if case .failed = saveStatus {
             primary = Self.text("Try again")
         } else {
@@ -218,7 +218,7 @@ final class MagazineArticlePresenter {
         return MagazineArticleState.Vocabulary(
             title: Self.text("Vocabulary"), rows: rows, deckLabel: Self.text("Deck"), deckName: targetName, status: saveStatus,
             primaryTitle: primary, primaryEnabled: !saving && (saved && !(saveOutcome?.cardIDs.isEmpty ?? true) || !saved && !selectedWords.isEmpty),
-            canReview: saved)
+            canReview: saved && saveOutcome?.cardIDs.isEmpty == false)
     }
 
     private func quizState(_ article: MagazineArticle) -> MagazineArticleState.Quiz {

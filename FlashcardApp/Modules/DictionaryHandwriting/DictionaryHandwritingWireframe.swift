@@ -1,9 +1,14 @@
 import UIKit
 
 protocol DictionaryHandwritingWireframeInterface: AnyObject {
+    func showPaywall(context: PaywallContext)
     /// Closes the sheet and runs the search for `text`.
     func finish(lookingUp text: String)
     func close()
+}
+
+extension DictionaryHandwritingWireframeInterface {
+    func showPaywall(context: PaywallContext) {}
 }
 
 final class DictionaryHandwritingWireframe: BaseWireframe<DictionaryHandwritingViewController> {
@@ -19,6 +24,10 @@ final class DictionaryHandwritingWireframe: BaseWireframe<DictionaryHandwritingV
 }
 
 extension DictionaryHandwritingWireframe: DictionaryHandwritingWireframeInterface {
+    func showPaywall(context: PaywallContext) {
+        PaywallWireframe.present(from: viewController, context: context)
+    }
+
     func finish(lookingUp text: String) {
         dismissAndFinish(with: text, completion: onLookUp)
     }

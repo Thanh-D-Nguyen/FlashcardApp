@@ -206,7 +206,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
         }
         if state.favorite != .unavailable {
             let on = state.favorite.isOn
-            let button = actionButton(title: on ? NSLocalizedString("Saved", comment: "") : NSLocalizedString("Save", comment: "Bookmark the entry"),
+            let button = actionButton(title: on ? NSLocalizedString("Saved for lookup", comment: "") : NSLocalizedString("Save for lookup", comment: ""),
                                       symbol: on ? "bookmark.fill" : "bookmark", identifier: "entry_favorite") { [weak self] in self?.presenter.toggleFavorite() }
             if case .updating = state.favorite { button.configuration?.showsActivityIndicator = true; button.isEnabled = false }
             if state.favorite == .checking { button.isEnabled = false }
@@ -215,7 +215,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
             if state.favorite == .signedOut { button.accessibilityHint = NSLocalizedString("Sign in to save entries to your account.", comment: "") }
             buttons.append(button)
         }
-        buttons.append(actionButton(title: NSLocalizedString("Add to flashcards", comment: ""), symbol: "rectangle.stack.badge.plus",
+        buttons.append(actionButton(title: NSLocalizedString("Add for review", comment: ""), symbol: "rectangle.stack.badge.plus",
                                     identifier: "entry_add_deck") { [weak self] in self?.presenter.addToDeck() })
         let row = UIStackView(arrangedSubviews: buttons)
         row.axis = useVerticalActions ? .vertical : .horizontal

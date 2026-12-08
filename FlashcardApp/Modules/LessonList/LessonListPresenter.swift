@@ -26,6 +26,7 @@ protocol LessonListPresenterInterface: AnyObject {
     var sections: [LessonWeekSection] { get }
     var isLockedForCurrentUser: Bool { get }
     var onChange: (() -> Void)? { get set }
+    func isLocked(slug: String) -> Bool
     func viewDidLoad()
     func retry()
     func cancelLoading()
@@ -34,15 +35,20 @@ protocol LessonListPresenterInterface: AnyObject {
 
 extension LessonListPresenterInterface {
     var isLockedForCurrentUser: Bool { false }
+    func isLocked(slug: String) -> Bool { isLockedForCurrentUser }
 }
 
 protocol LessonListWireframeInterface: AnyObject {
     func showLesson(slug: String, title: String)
     func showPaywall(context: PaywallContext)
+    func showLockedLesson(slug: String, title: String, levelCode: String)
 }
 
 extension LessonListWireframeInterface {
     func showPaywall(context: PaywallContext) {}
+    func showLockedLesson(slug: String, title: String, levelCode: String) {
+        showPaywall(context: .lessonLevel(levelCode))
+    }
 }
 
 /// The lessons of one level, grouped by week. Everything shown comes from `GET /levels/{code}/lessons`; completion is not
@@ -89,12 +95,16 @@ final class LessonListPresenter: LessonListPresenterInterface {
 
     func selectRow(section: Int, row: Int) {
         guard sections.indices.contains(section), sections[section].rows.indices.contains(row) else { return }
-        guard proGate.canAccessLesson(levelCode: levelCode) else {
-            wireframe?.showPaywall(context: .lessonLevel(levelCode))
+        let selected = sections[section].rows[row]
+        guard !isLocked(slug: selected.slug) else {
+            wireframe?.showLockedLesson(slug: selected.slug, title: selected.title, levelCode: levelCode)
             return
         }
-        let selected = sections[section].rows[row]
         wireframe?.showLesson(slug: selected.slug, title: selected.title)
+    }
+
+    func isLocked(slug: String) -> Bool {
+        !proGate.canAccessLesson(levelCode: levelCode, slug: slug)
     }
 
     func retry() {

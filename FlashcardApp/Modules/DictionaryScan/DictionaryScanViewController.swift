@@ -132,6 +132,10 @@ final class DictionaryScanViewController: BaseVC, UIImagePickerControllerDelegat
             content.addArrangedSubview(hint)
             content.addArrangedSubview(textView)
             content.addArrangedSubview(lookUpButton)
+            content.addArrangedSubview(sourceButton(NSLocalizedString("Find words for flashcards", comment: ""), symbol: "rectangle.stack.badge.plus",
+                                                     prominent: false, identifier: "scan_match_words") { [weak self] in
+                self?.presenter.matchWords()
+            })
             let spacer = UIView()
             spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
             content.addArrangedSubview(spacer)

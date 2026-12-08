@@ -41,15 +41,21 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
     private let kanjiBrowse: KanjiBrowseInteractorInterface
     private let scheduler: ImmediateSchedulerType
     private let now: () -> Date
+    private let preferences: UserPreferencesInterface
     private let disposeBag = DisposeBag()
     private var currentFind: DiscoverFind?
+    private var travel: (scenario: ScenarioSummary, catalogue: [ScenarioSummary])?
+    private let scenarios: ScenarioInteractorInterface
     let features: [DiscoverFeature]
     weak var view: DiscoverViewInterface?
 
     init(wireframe: DiscoverWireframeInterface, flags: FeatureFlags = .current, features: [DiscoverFeature]? = nil,
          loto: LotoInteractorInterface = LotoInteractor(), magazine: MagazineInteractorInterface? = nil,
          kanjiBrowse: KanjiBrowseInteractorInterface = KanjiBrowseInteractor(),
-         scheduler: ImmediateSchedulerType = MainScheduler.instance, now: @escaping () -> Date = Date.init) {
+         scheduler: ImmediateSchedulerType = MainScheduler.instance, now: @escaping () -> Date = Date.init,
+         preferences: UserPreferencesInterface = UserDefaultsPreferences.shared,
+         scenarios: ScenarioInteractorInterface = ScenarioInteractor()) {
+        self.scenarios = scenarios
         self.wireframe = wireframe
         self.flags = flags
         self.features = features ?? DiscoverFeature.available(flags: flags)
@@ -58,6 +64,7 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
         self.kanjiBrowse = kanjiBrowse
         self.scheduler = scheduler
         self.now = now
+        self.preferences = preferences
     }
 
     func tags(for feature: DiscoverFeature) -> [String] {
@@ -77,13 +84,18 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
                 self.view?.showNextDraw(Self.nextDraw(in: overview, now: self.now()))
             }).disposed(by: disposeBag)
         }
-        if features.contains(.magazine) {
-            magazine.loadPage(kind: nil, page: 1).observe(on: scheduler).subscribe(onSuccess: { [weak self] page in
+        let goal = preferences.studyGoal.flatMap(OnboardingGoal.init(rawValue:))
+        if goal == .travel, scenarios.isSignedIn, features.contains(.scenarios) {
+            scenarios.catalogue().observe(on: scheduler).subscribe(onSuccess: { [weak self] catalogue in
                 guard let self else { return }
-                let find = Self.find(in: page, now: self.now(), flags: self.flags)
-                self.currentFind = find
-                self.view?.showFind(find)
-            }).disposed(by: disposeBag)
+                let transport = catalogue.filter { $0.categoryKey == ScenarioCategory.transport.rawValue }
+                guard self.scenarios.isSignedIn, let scenario = transport.first else { self.loadMagazineFind(goal: goal); return }
+                self.travel = (scenario, transport)
+                self.view?.showFind(DiscoverFind(word: scenario.title.primary, articleJapanese: ScenarioCategory.transport.title,
+                                                 slug: scenario.id, day: nil))
+            }, onFailure: { [weak self] _ in self?.loadMagazineFind(goal: goal) }).disposed(by: disposeBag)
+        } else {
+            loadMagazineFind(goal: goal)
         }
     }
 
@@ -93,8 +105,23 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
     }
 
     func openFind() {
+        if let travel {
+            guard scenarios.isSignedIn else { select(.scenarios); return }
+            wireframe.showTravelScenario(travel.scenario, in: travel.catalogue)
+            return
+        }
         guard let find = currentFind, !find.slug.isEmpty else { return }
         wireframe.showMagazineArticle(slug: find.slug, day: find.day)
+    }
+
+    private func loadMagazineFind(goal: OnboardingGoal?) {
+        guard features.contains(.magazine) else { return }
+        magazine.loadPage(kind: nil, page: 1).observe(on: scheduler).subscribe(onSuccess: { [weak self] page in
+            guard let self else { return }
+            let find = Self.find(in: page, now: self.now(), flags: self.flags, goal: goal, level: self.preferences.studyLevel)
+            self.currentFind = find
+            self.view?.showFind(find)
+        }).disposed(by: disposeBag)
     }
 
     /// The draw that comes first and has not happened yet.
@@ -106,9 +133,19 @@ final class DiscoverPresenter: DiscoverPresenterInterface {
 
     /// One headword of the latest articles. The pick depends only on the Japanese calendar day, so it is the same all day
     /// and changes at midnight in Japan.
-    static func find(in page: MagazinePage, now: Date, flags: FeatureFlags = .current) -> DiscoverFind? {
-        let candidates = page.items
-            .filter { $0.kind.isAvailable(flags: flags) }
+    static func find(in page: MagazinePage, now: Date, flags: FeatureFlags = .current,
+                     goal: OnboardingGoal? = nil, level: String? = nil) -> DiscoverFind? {
+        let available = page.items.filter { $0.kind.isAvailable(flags: flags) && $0.words.contains { !$0.isEmpty } }
+        let preferred: [MagazineSummary]
+        switch goal {
+        case .exam:
+            preferred = available.filter { $0.kind == .vocabulary && $0.level == level && level != nil }
+        case .lifeAndWork:
+            preferred = available.filter { $0.kind == .businessPhrase }
+        case .travel, nil:
+            preferred = []
+        }
+        let candidates = (preferred.isEmpty ? available : preferred)
             .flatMap { item in
                 item.words.filter { !$0.isEmpty }.map {
                     DiscoverFind(word: $0, articleJapanese: item.titleJapanese, slug: item.slug, day: item.day)

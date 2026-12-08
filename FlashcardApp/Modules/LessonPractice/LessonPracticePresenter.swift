@@ -191,6 +191,9 @@ final class LessonPracticePresenter: LessonPracticePresenterInterface {
         }
         finished = true
         analytics.track(.lessonCompleted(levelCode: lesson.levelCode))
+        if ProFeatureGate.isFreeSample(levelCode: lesson.levelCode, slug: lesson.slug) {
+            analytics.recordLocal(.sampleCompleted)
+        }
         if owner.isEmpty {
             sync = .notApplicable
             render()

@@ -39,13 +39,17 @@ final class DictionaryHandwritingPresenter: DictionaryHandwritingPresenterInterf
 
     private let interactor: DictionaryHandwritingInteractorInterface
     private let wireframe: DictionaryHandwritingWireframeInterface
+    private let proGate: ProFeatureGateProtocol
+    private var didFinish = false
     private let inkRequests = PublishRelay<HandwritingInk>()
     private let bag = DisposeBag()
 
     init(interactor: DictionaryHandwritingInteractorInterface, wireframe: DictionaryHandwritingWireframeInterface,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared,
          debounce: RxTimeInterval = .milliseconds(350)) {
         self.interactor = interactor
         self.wireframe = wireframe
+        self.proGate = proGate
         inkRequests
             .flatMapLatest { ink -> Observable<(recognition: HandwritingState.Recognition, candidates: [String])> in
                 guard !ink.isEmpty else { return .just((.idle, [])) }
@@ -91,6 +95,12 @@ final class DictionaryHandwritingPresenter: DictionaryHandwritingPresenterInterf
 
     func lookUp() {
         guard case .valid(let query) = DictionaryQuery.validate(state.value.text) else { return }
+        guard !didFinish else { return }
+        guard proGate.consumeDailyToolUse(.handwriting) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.handwriting))
+            return
+        }
+        didFinish = true
         wireframe.finish(lookingUp: query.text)
     }
 

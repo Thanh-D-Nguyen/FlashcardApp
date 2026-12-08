@@ -95,13 +95,21 @@ final class MagazineInteractor: MagazineInteractorInterface {
         let existing = decks.desk(withId: deckID)
         if existing == nil, case .existing = target { throw AppError.entityNotFound(NSLocalizedString("deck", comment: "")) }
 
-        var added: [String] = [], present: [String] = [], cardIDs: [String] = []
+        var added: [String] = [], present: [String] = []
         var newCards: [CardEntity] = []
+        var existingIDs: [String: String] = [:]
         for word in words {
             let cardID = Self.cardID(deckID: deckID, wordID: word.id)
-            if let match = existing?.cards.first(where: { $0.id == cardID || $0.frontText == word.japanese }) {
+            let sameHeadword = existing?.cards.filter { $0.frontText == word.japanese } ?? []
+            if let match = existing?.cards.first(where: { $0.id == cardID || $0.clientCardKey == cardID })
+                ?? sameHeadword.first(where: { $0.backText == word.meaning })
+                ?? (sameHeadword.count == 1 ? sameHeadword.first : nil) {
+                existingIDs[word.id] = match.id
                 present.append(word.id)
-                cardIDs.append(match.id)
+                continue
+            }
+            if newCards.contains(where: { $0.frontText == word.japanese && $0.backText == word.meaning }) {
+                present.append(word.id)
                 continue
             }
             let card = CardEntity()
@@ -112,10 +120,9 @@ final class MagazineInteractor: MagazineInteractorInterface {
             card.backExtraText = word.example ?? ""
             newCards.append(card)
             added.append(word.id)
-            cardIDs.append(cardID)
         }
 
-        var deckName = existing?.name ?? NSLocalizedString("Magazine", comment: "Name of the deck that collects words saved from magazine articles")
+        let deckName = existing?.name ?? NSLocalizedString("Magazine", comment: "Name of the deck that collects words saved from magazine articles")
         do {
             if let existing {
                 if !newCards.isEmpty { try cards.add(newCards, toDesk: existing) }
@@ -133,8 +140,19 @@ final class MagazineInteractor: MagazineInteractorInterface {
         } catch {
             throw AppError.databaseWriteFailed(error.localizedDescription)
         }
-        deckName = decks.desk(withId: deckID)?.name ?? deckName
-        return MagazineSaveOutcome(deckID: deckID, deckName: deckName, added: added, alreadyPresent: present, cardIDs: cardIDs)
+        let stored = decks.desk(withId: deckID)
+        let resolved = words.compactMap { word in
+            if let existingID = existingIDs[word.id], stored?.cards.contains(where: { $0.id == existingID }) == true {
+                return existingID
+            }
+            let key = Self.cardID(deckID: deckID, wordID: word.id)
+            return (stored?.cards.first { $0.id == key || $0.clientCardKey == key }
+                    ?? stored?.cards.first { $0.frontText == word.japanese && $0.backText == word.meaning })?.id
+        }
+        var reviewed = Set<String>()
+        let cardIDs = resolved.count == words.count ? resolved.filter { reviewed.insert($0).inserted } : []
+        return MagazineSaveOutcome(deckID: stored?.id ?? deckID, deckName: stored?.name ?? deckName,
+                                   added: added, alreadyPresent: present, cardIDs: cardIDs)
     }
 
     static func cardID(deckID: String, wordID: String) -> String { "magazine:\(deckID):\(wordID)" }

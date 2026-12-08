@@ -3,6 +3,11 @@ import UIKit
 protocol DiscoverWireframeInterface: AnyObject {
     func show(_ feature: DiscoverFeature)
     func showMagazineArticle(slug: String, day: MagazineDay?)
+    func showTravelScenario(_ scenario: ScenarioSummary, in catalogue: [ScenarioSummary])
+}
+
+extension DiscoverWireframeInterface {
+    func showTravelScenario(_ scenario: ScenarioSummary, in catalogue: [ScenarioSummary]) {}
 }
 
 final class DiscoverWireframe: BaseWireframe<DiscoverViewController> {
@@ -43,6 +48,11 @@ extension DiscoverWireframe: DiscoverWireframeInterface {
 
     func showMagazineArticle(slug: String, day: MagazineDay?) {
         navigationController?.pushWireframe(MagazineArticleWireframe(slug: slug, day: day, interactor: MagazineInteractor(flags: flags)))
+    }
+
+    func showTravelScenario(_ scenario: ScenarioSummary, in catalogue: [ScenarioSummary]) {
+        navigationController?.pushWireframe(ScenarioPlayWireframe(summary: scenario, ordered: catalogue, interactor: ScenarioInteractor()),
+                                           animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     /// Switches to the Dictionary tab and searches for selected text without tearing down the Discover stack.

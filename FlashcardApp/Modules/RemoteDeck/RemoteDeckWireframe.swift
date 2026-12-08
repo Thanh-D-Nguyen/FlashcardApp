@@ -119,6 +119,7 @@ extension RemoteDeckWireframe: RemoteDeckWireframeInterface {
 final class SharedDeckWireframe: BaseWireframe<SharedDeckViewController> {
     init(link: DeckShareLink) {
         let controller = SharedDeckViewController()
+        controller.sharedLink = link
         super.init(viewController: controller)
         controller.hidesBottomBarWhenPushed = true
         let presenter = SharedDeckPresenter(link: link, interactor: DeckSharingInteractor(), wireframe: self)

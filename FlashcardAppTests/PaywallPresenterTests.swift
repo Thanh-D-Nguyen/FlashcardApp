@@ -238,6 +238,34 @@ final class PaywallPresenterTests: XCTestCase {
         XCTAssertTrue(presenter.stateRelay.value.showManageSubscriptionButton)
     }
 
+    func test_pendingPurchaseResumesLessonOnlyAfterVerifiedEntitlementAndOnlyOnce() async {
+        let client = MockProStoreClient()
+        client.productsResult = .success(makeStoreProducts())
+        let service = ProEntitlementService(client: client, store: InMemoryProEntitlementStore(), now: { self.fixedNow })
+        service.startObservingTransactions()
+        defer { service.stopObservingTransactions() }
+        var resumed = 0
+        let presenter = PaywallPresenter(interactor: PaywallInteractor(service: service), wireframe: PaywallWireframeSpy(),
+                                         context: .lessonLevel("J4"), onUnlock: { resumed += 1 })
+        presenter.viewDidLoad()
+        await waitUntil {
+            if case .plans = presenter.stateRelay.value.content { return true }
+            return false
+        }
+        client.purchaseResult = .success(.pending)
+        presenter.tapPrimaryAction()
+        await waitUntil { !presenter.stateRelay.value.isBusy && presenter.stateRelay.value.statusNotice != nil }
+        XCTAssertEqual(resumed, 0)
+        let entitlement = ProEntitlement(isPro: true, activeProductID: .yearly,
+                                         expirationDate: fixedNow.addingTimeInterval(86_400), updatedAt: fixedNow)
+        client.emitTransactionUpdate(entitlement)
+        await waitUntil { resumed == 1 }
+        client.emitTransactionUpdate(entitlement)
+        presenter.tapRetry()
+        await waitUntil { !presenter.stateRelay.value.isBusy }
+        XCTAssertEqual(resumed, 1)
+    }
+
     func test_paywallRestoreShowsEmptyAndSuccessNotices() async {
         let client = MockProStoreClient()
         client.productsResult = .success([])
@@ -322,7 +350,7 @@ final class PaywallPresenterTests: XCTestCase {
             if case .navigation(let config) = item, config.id == "kiokoto_pro" { return config }
             return nil
         }.first
-        XCTAssertEqual(updatedRow?.subText, NSLocalizedString("Active", comment: ""))
+        XCTAssertEqual(updatedRow?.subText, NSLocalizedString("Active on iOS · Apple Account", comment: ""))
     }
 
     func test_dictionaryGatesSixthDailyToolTurnAndProRemovesLimit() {
@@ -345,7 +373,11 @@ final class PaywallPresenterTests: XCTestCase {
         XCTAssertEqual(wireframe.handwritingOpened, 1)
         XCTAssertTrue(wireframe.paywallContexts.isEmpty)
 
-        // 6th turn triggers paywall
+        // Opening, then abandoning a tool, spends nothing. Only five confirmed results exhaust the shared allowance.
+        XCTAssertEqual(gate.remainingDailyToolUses, 5)
+        for tool in [ProDailyTool.scan, .voice, .handwriting, .scan, .voice] {
+            XCTAssertTrue(gate.consumeDailyToolUse(tool))
+        }
         presenter.showScanner(fromNavigationBar: true)
         XCTAssertEqual(wireframe.scannerOpened, 2)
         XCTAssertEqual(wireframe.paywallContexts, [.dailyToolLimit(.scan)])
@@ -356,7 +388,7 @@ final class PaywallPresenterTests: XCTestCase {
         XCTAssertEqual(wireframe.scannerOpened, 3)
     }
 
-    func test_dictionaryScanAnotherRespectsDailyLimitAfterRecognition() {
+    func test_dictionaryScanExhaustedBudgetBlocksUsingResultButAllowsDiscard() {
         let suite = "PaywallPresenterTests.scan.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -371,8 +403,12 @@ final class PaywallPresenterTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(presenter.state.value, .recognized("日本語"))
 
-        presenter.scanAnother()
+        presenter.lookUp("日本語")
         XCTAssertEqual(wireframe.paywallContexts, [.dailyToolLimit(.scan)])
+        presenter.scanAnother()
+        XCTAssertEqual(presenter.state.value, .choosing(camera: .available))
+        XCTAssertEqual(wireframe.paywallContexts.count, 1)
+        XCTAssertEqual(counter.usedToday, 5)
     }
 
     func test_lessonListAllowsJ5AndGatesJ4UntilPro() {

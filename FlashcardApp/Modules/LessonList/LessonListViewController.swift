@@ -80,7 +80,10 @@ extension LessonListViewController: UITableViewDataSource {
         var content = cell.defaultContentConfiguration()
         content.text = row.title
         content.textProperties.apply(.title)
-        content.secondaryText = [row.summary, Self.metadata(for: row)].filter { !$0.isEmpty }.joined(separator: "\n")
+        let isSample = ProFeatureGate.isFreeSample(levelCode: "J4", slug: row.slug)
+        let metadata = [isSample ? NSLocalizedString("Free sample lesson", comment: "") : "", Self.metadata(for: row)]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+        content.secondaryText = [row.summary, metadata].filter { !$0.isEmpty }.joined(separator: "\n")
         content.secondaryTextProperties.apply(.metadata)
         content.secondaryTextProperties.numberOfLines = 0
         content.textToSecondaryTextVerticalPadding = Design.Spacing.xs
@@ -89,7 +92,7 @@ extension LessonListViewController: UITableViewDataSource {
         let highlight = UIView()
         highlight.backgroundColor = Design.Color.highlight
         cell.selectedBackgroundView = highlight
-        if presenter.isLockedForCurrentUser {
+        if presenter.isLocked(slug: row.slug) {
             let lockIcon = UIImageView(image: UIImage(systemName: "lock.fill"))
             lockIcon.tintColor = Design.Color.accent
             lockIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
@@ -102,8 +105,8 @@ extension LessonListViewController: UITableViewDataSource {
         }
         // One element per row: VoiceOver reads title, description and facts together and offers it as a button.
         cell.isAccessibilityElement = true
-        var spoken = [row.title, row.summary, Self.metadata(for: row)].filter { !$0.isEmpty }
-        if presenter.isLockedForCurrentUser {
+        var spoken = [row.title, row.summary, metadata].filter { !$0.isEmpty }
+        if presenter.isLocked(slug: row.slug) {
             spoken.append(NSLocalizedString("Requires Kiokoto Pro", comment: "VoiceOver suffix for Pro-locked lesson row"))
         }
         cell.accessibilityLabel = spoken.joined(separator: ". ")

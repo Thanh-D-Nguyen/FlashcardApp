@@ -115,6 +115,7 @@ struct CardLibraryState: Equatable {
     var reviewDueCount: Int?
     /// "My decks" only: the account's own decks that are not on this device. `nil` hides the section (signed out, or not loaded yet).
     var accountDecks: RemoteListContent?
+    var syncNotice: String?
 }
 
 protocol CardViewInterface: AnyObject {
@@ -192,6 +193,8 @@ class CardPresenter {
     private let sharing: DeckSharingInteractorInterface
     private let uploadRequest = SerialDisposable()
     private let syncTrigger: () -> Void
+    private let sync: SyncCoordinating
+    private let syncStatusBag = DisposeBag()
     private var syncObserver: NSObjectProtocol?
     private var authorBlocksObserver: NSObjectProtocol?
 
@@ -202,7 +205,9 @@ class CardPresenter {
          publisher: DeckPublishInteractorInterface = DeckPublishInteractor(),
          now: @escaping () -> Date = Date.init,
          sharing: DeckSharingInteractorInterface = DeckSharingInteractor(),
-         syncTrigger: @escaping () -> Void = { SyncCoordinator.shared.syncNow() }) {
+         syncTrigger: @escaping () -> Void = { SyncCoordinator.shared.syncNow() },
+         sync: SyncCoordinating = SyncCoordinator.shared) {
+        self.sync = sync
         self.sharing = sharing
         self.deskInteractor = deskInteractor
         self.wireframe = wireframe
@@ -216,6 +221,11 @@ class CardPresenter {
             guard let self, self.view != nil else { return }
             self.reload()
         }
+        sync.statusRelay.distinctUntilChanged().skip(1).observe(on: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] _ in
+                guard let self, self.view != nil else { return }
+                self.reload()
+            }).disposed(by: syncStatusBag)
         self.authorBlocksObserver = NotificationCenter.default.addObserver(forName: .authorBlocksDidChange, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.decksRequest.disposable = Disposables.create()
@@ -237,7 +247,11 @@ class CardPresenter {
         state.scope = scope
         state.reviewDueCount = dueLoad.value?.count
         switch scope {
-        case .mine: state.accountDecks = accountSection()
+        case .mine:
+            state.accountDecks = accountSection()
+            if let account = server.accountId, sync.pendingSyncCount(for: account) > 0 {
+                state.syncNotice = NSLocalizedString("Saved on this device · Waiting to sync", comment: "")
+            }
         case .review: state.content = .review(reviewEntry())
         case .publicDecks, .recent: state.content = .remote(remoteList(for: scope))
         }

@@ -125,7 +125,7 @@ final class MagazineArticlePresenterTests: XCTestCase {
         interactor.saveResult = .success(MagazineSaveOutcome(deckID: "magazine", deckName: "Magazine", added: ["v1", "v2"], alreadyPresent: [], cardIDs: ["c1", "c2"]))
         presenter.viewDidLoad()
         presenter.saveWords()
-        XCTAssertEqual(state.vocabulary?.primaryTitle, "Study these cards")
+        XCTAssertEqual(state.vocabulary?.primaryTitle, "Review words from this article")
         presenter.saveWords()
         XCTAssertEqual(interactor.saveCalls.count, 1, "Pressing again must not write again")
         XCTAssertEqual(wireframe.studied.first?.deck, "magazine")

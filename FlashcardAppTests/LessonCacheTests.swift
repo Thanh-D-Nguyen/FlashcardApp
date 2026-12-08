@@ -23,6 +23,15 @@ final class LessonCacheTests: XCTestCase {
         XCTAssertEqual(LessonCache(directory: directory).lesson(slug: slug), expected, "Survives an app restart")
     }
 
+    func test_oversizedReplacementKeepsTheUsableOfflineCopy() throws {
+        let cache = LessonCache(directory: directory)
+        try cache.store(payload: payload, slug: slug)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        object["titleVi"] = String(repeating: "a", count: 2_000_000)
+        XCTAssertThrowsError(try cache.store(payload: JSONSerialization.data(withJSONObject: object), slug: slug))
+        XCTAssertEqual(cache.lesson(slug: slug), try JSONDecoder().decode(BJTLessonDetailDTO.self, from: payload))
+    }
+
     func test_storingAgainReplacesTheCopy() throws {
         let cache = LessonCache(directory: directory)
         try cache.store(payload: payload, slug: slug)

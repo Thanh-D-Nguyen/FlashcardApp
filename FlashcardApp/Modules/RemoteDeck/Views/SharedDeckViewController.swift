@@ -2,6 +2,7 @@ import UIKit
 
 /// The preview of a shared deck: save to account, report the deck or a sample card, or block its author.
 final class SharedDeckViewController: BaseViewController, SharedDeckViewInterface {
+    var sharedLink: DeckShareLink?
     var presenter: SharedDeckPresenterInterface!
 
     private let scrollView = UIScrollView()

@@ -23,6 +23,7 @@ struct LessonReaderSection: Equatable {
 
 enum LessonReaderState: Equatable {
     case idle, loading, loaded
+    case locked(String)
     case failed(String)
 }
 
@@ -33,6 +34,10 @@ protocol LessonReaderPresenterInterface: AnyObject {
     var minutes: Int? { get }
     var sections: [LessonReaderSection] { get }
     var isFromCache: Bool { get }
+    var isReadyOffline: Bool { get }
+    var isPreparingOffline: Bool { get }
+    func prepareOffline()
+    func unlock()
     var practiceActivityCount: Int { get }
     var isPracticeAvailable: Bool { get }
     var practiceStatus: LessonPracticeStatus { get }
@@ -51,12 +56,24 @@ protocol LessonReaderPresenterInterface: AnyObject {
     func saveAllWords()
 }
 
+extension LessonReaderPresenterInterface {
+    var isReadyOffline: Bool { false }
+    var isPreparingOffline: Bool { false }
+    func prepareOffline() {}
+    func unlock() {}
+}
+
 protocol LessonReaderWireframeInterface: AnyObject {
+    func showPaywall(levelCode: String)
     func showPractice(lesson: BJTLessonDetailDTO)
     func showShadowing(sentences: [ShadowingSentence])
     /// Asks which deck to save to; `completion` gets nil when the learner cancels.
     func chooseDeck(from choices: [TodayDeckChoice], completion: @escaping (DictionaryDeckTarget?) -> Void)
     func showMessage(title: String, message: String)
+}
+
+extension LessonReaderWireframeInterface {
+    func showPaywall(levelCode: String) {}
 }
 
 /// Where the learner stands in the lesson's activities on this device.
@@ -75,6 +92,12 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
     private let ownerKey: () -> String
     private let wordSaver: LessonWordSaverInterface
     private var lesson: BJTLessonDetailDTO?
+    private var levelCode: String?
+    private let proGate: ProFeatureGateProtocol
+    private let offlineRequest = SerialDisposable()
+    private var proObserver: NSObjectProtocol?
+    private(set) var isPreparingOffline = false
+    var isReadyOffline: Bool { state == .loaded && interactor.isReadyOffline(slug: slug) }
     /// Held strongly: nothing else keeps the wireframe alive once its controller is pushed.
     var wireframe: LessonReaderWireframeInterface?
 
@@ -92,7 +115,10 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
     init(slug: String, title: String, interactor: LessonReaderInteractorInterface, language: @escaping () -> AppLanguage = { .current },
          progressStore: LessonProgressStoreInterface = RealmLessonProgressStore.shared,
          ownerKey: @escaping () -> String = { AuthSession.shared.currentUser?.id ?? "" },
-         wordSaver: LessonWordSaverInterface = LessonWordSaver()) {
+         wordSaver: LessonWordSaverInterface = LessonWordSaver(), levelCode: String? = nil,
+         proGate: ProFeatureGateProtocol = ProFeatureGate.shared) {
+        self.levelCode = levelCode
+        self.proGate = proGate
         self.wordSaver = wordSaver
         self.slug = slug
         self.title = title
@@ -100,13 +126,21 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
         self.language = language
         self.progressStore = progressStore
         self.ownerKey = ownerKey
+        proObserver = NotificationCenter.default.addObserver(forName: ProEntitlementService.stateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.recheckAccess()
+        }
     }
 
-    deinit { request.dispose() }
+    deinit {
+        request.dispose()
+        offlineRequest.dispose()
+        if let proObserver { NotificationCenter.default.removeObserver(proObserver) }
+    }
 
     /// Called every time the screen appears: loads once, and again only after leaving cancelled the request.
     /// A failed load is repeated by `retry()` only.
     func viewDidLoad() {
+        recheckAccess()
         if state == .loaded {
             // Back from practice: the lesson is not fetched again, only the progress is read.
             refreshProgress()
@@ -131,6 +165,7 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
     var canShadow: Bool { state == .loaded && !shadowingSentences.isEmpty }
 
     func showShadowing() {
+        recheckAccess()
         guard canShadow else { return }
         wireframe?.showShadowing(sentences: shadowingSentences)
     }
@@ -149,6 +184,8 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
         guard let wireframe else { return }
         wireframe.chooseDeck(from: wordSaver.choices()) { [weak self] target in
             guard let self, let target else { return }
+            self.recheckAccess()
+            guard self.state == .loaded else { return }
             do {
                 let outcome = try self.wordSaver.save(words, fromLesson: self.slug, to: target)
                 wireframe.showMessage(title: NSLocalizedString("Words saved", comment: "Lesson reader"), message: Self.message(for: outcome))
@@ -171,6 +208,7 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
     }
 
     func showPractice() {
+        recheckAccess()
         guard isPracticeAvailable, let lesson else { return }
         wireframe?.showPractice(lesson: lesson)
     }
@@ -199,7 +237,62 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
         state = .idle
     }
 
+    func unlock() {
+        guard case .locked(let level) = state else { return }
+        wireframe?.showPaywall(levelCode: level)
+    }
+
+    private func recheckAccess() {
+        guard let levelCode else { return }
+        let allowed = proGate.canAccessLesson(levelCode: levelCode, slug: slug)
+        switch state {
+        case .locked where allowed:
+            state = .idle
+            load()
+        case .loaded where !allowed:
+            lock(levelCode)
+        default:
+            break
+        }
+    }
+
+    private func lock(_ level: String) {
+        offlineRequest.disposable = Disposables.create()
+        isPreparingOffline = false
+        lesson = nil
+        sections = []
+        minutes = nil
+        isFromCache = false
+        practiceActivityCount = 0
+        practiceStatus = .notStarted
+        state = .locked(level)
+        onChange?()
+    }
+
+    func prepareOffline() {
+        guard state == .loaded, !isPreparingOffline, let levelCode,
+              proGate.canAccessLesson(levelCode: levelCode, slug: slug) else { return }
+        isPreparingOffline = true
+        onChange?()
+        offlineRequest.disposable = interactor.prepareOffline(slug: slug)
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] in
+                self?.isPreparingOffline = false
+                self?.onChange?()
+            }, onFailure: { [weak self] _ in
+                guard let self else { return }
+                self.isPreparingOffline = false
+                self.onChange?()
+                self.wireframe?.showMessage(title: NSLocalizedString("Offline lesson unavailable", comment: ""),
+                                            message: NSLocalizedString("Couldn't prepare this lesson. Please try again.", comment: ""))
+            })
+    }
+
     private func load() {
+        if let levelCode, !proGate.canAccessLesson(levelCode: levelCode, slug: slug) {
+            lock(levelCode)
+            return
+        }
         state = .loading
         onChange?()
         request.disposable = interactor.lesson(slug: slug)
@@ -207,6 +300,11 @@ final class LessonReaderPresenter: LessonReaderPresenterInterface {
             .subscribe(onSuccess: { [weak self] result in
                 guard let self else { return }
                 let lesson = result.lesson
+                self.levelCode = lesson.levelCode
+                guard self.proGate.canAccessLesson(levelCode: lesson.levelCode, slug: self.slug) else {
+                    self.lock(lesson.levelCode)
+                    return
+                }
                 self.title = Self.text(self.language() == .japanese ? lesson.titleJa : lesson.titleVi, lesson.titleVi, lesson.titleJa) ?? self.title
                 self.minutes = lesson.estimatedDurationMin.flatMap { $0 > 0 ? $0 : nil }
                 self.sections = Self.sections(for: lesson.lessonContent)

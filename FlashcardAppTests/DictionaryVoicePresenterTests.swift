@@ -11,7 +11,7 @@ final class DictionaryVoicePresenterTests: XCTestCase {
         super.setUp()
         interactor = FakeVoiceInteractor()
         wireframe = FakeVoiceWireframe()
-        presenter = DictionaryVoicePresenter(interactor: interactor, wireframe: wireframe)
+        presenter = DictionaryVoicePresenter(interactor: interactor, wireframe: wireframe, proGate: ProFeatureGate(isPro: { true }))
     }
 
     private func pump() { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
