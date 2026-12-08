@@ -25,9 +25,16 @@ final class MainWireframe: BaseWireframe<MainViewController> {
         switch link {
         case .reviewDue: tab = .today
         case .dictionarySearch: tab = .dictionary
+        case .sharedDeck: tab = .cards
         }
         guard let navigation = tabs.viewControllers?[tab.rawValue] as? UINavigationController,
               let root = navigation.viewControllers.first else { return }
+        if case .sharedDeck(let link) = link,
+           let preview = navigation.topViewController as? SharedDeckViewController,
+           preview.sharedLink == link {
+            tabs.selectedIndex = tab.rawValue
+            return
+        }
         navigation.popToRootViewController(animated: false)
         tabs.selectedIndex = tab.rawValue
         root.loadViewIfNeeded()
@@ -35,6 +42,8 @@ final class MainWireframe: BaseWireframe<MainViewController> {
         switch link {
         case .reviewDue:
             (root as? TodayViewController)?.presenter.startDueReview()
+        case .sharedDeck(let link):
+            navigation.pushWireframe(SharedDeckWireframe(link: link), animated: !UIAccessibility.isReduceMotionEnabled)
         case .dictionarySearch(let query):
             if let query { (root as? DictionaryViewController)?.presenter.beginSearch(query) }
         }

@@ -31,6 +31,29 @@ final class LessonReaderPresenterTests: XCTestCase {
         object["lessonContent"] = content
     }
 
+    func test_directEntryRejectsPaidCachedContentAndResumesThatSlugAfterUnlock() throws {
+        var isPro = false
+        let gate = ProFeatureGate(isPro: { isPro })
+        let paid = try lesson { $0["levelCode"] = "J4" }
+        let presenter = LessonReaderPresenter(slug: slug, title: "J4", interactor: interactor,
+                                              progressStore: FailingProgressStore(), proGate: gate)
+        presenter.viewDidLoad()
+        interactor.respond(LessonReadResult(lesson: paid, isFromCache: true))
+        XCTAssertEqual(presenter.state, .locked("J4"))
+        XCTAssertTrue(presenter.sections.isEmpty)
+        XCTAssertFalse(presenter.isPracticeAvailable)
+        isPro = true
+        presenter.viewDidLoad()
+        XCTAssertEqual(interactor.requested, [slug, slug])
+        interactor.respond(LessonReadResult(lesson: paid, isFromCache: true))
+        XCTAssertEqual(presenter.state, .loaded)
+        XCTAssertTrue(presenter.isPracticeAvailable)
+        isPro = false
+        presenter.viewDidLoad()
+        XCTAssertEqual(presenter.state, .locked("J4"))
+        XCTAssertTrue(presenter.sections.isEmpty)
+    }
+
     func test_loadsTheLessonOnceAndShowsEverySectionInReadingOrder() throws {
         let presenter = makePresenter()
         XCTAssertEqual(presenter.title, "Tiêu đề danh sách", "The list's title is shown while the lesson loads")

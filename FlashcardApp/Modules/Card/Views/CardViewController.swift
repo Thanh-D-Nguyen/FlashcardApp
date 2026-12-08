@@ -147,6 +147,7 @@ final class CardViewController: BaseViewController, CardViewInterface {
     func render(_ state: CardLibraryState) {
         if scope != state.scope { needsScrollToTop = true }
         scope = state.scope
+        navigationItem.prompt = state.syncNotice
         content = state.content
         var newSections = [Section(title: nil, items: [])]
         var placeholder: StateView.State?

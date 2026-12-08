@@ -6,6 +6,24 @@ import XCTest
 private let token = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd"
 
 final class DeckShareLinkTests: XCTestCase {
+    func test_publicDeckUniversalLinkAcceptsOnlyCanonicalHTTPSPath() throws {
+        let token = String(repeating: "Aa", count: 21) + "_"
+        let link = DeckShareLink(token: token)
+        let canonical = try XCTUnwrap(URL(string: "https://kiokoto.com/vi/decks/shared/" + token))
+        XCTAssertEqual(StudyDeepLink(url: canonical), .sharedDeck(link))
+        for invalid in [
+            "http://kiokoto.com/vi/decks/shared/",
+            "https://kiokoto.com.example/vi/decks/shared/",
+            "https://user@kiokoto.com/vi/decks/shared/",
+            "https://kiokoto.com:443/vi/decks/shared/",
+            "https://kiokoto.com/vi/extra/decks/shared/",
+            "https://kiokoto.com/fr/decks/shared/",
+            "https://kiokoto.com/vi/decks/shared//"
+        ] {
+            XCTAssertNil(DeckShareLink.universalLink(try XCTUnwrap(URL(string: invalid + token))))
+        }
+    }
+
     func test_theWebsitesLinksAndABareTokenAreRead() {
         XCTAssertEqual(DeckShareLink.parse("https://kiokoto.com/vi/decks/shared/\(token)", webHost: "kiokoto.com")?.token, token)
         XCTAssertEqual(DeckShareLink.parse("  https://www.kiokoto.com/ja/decks/shared/\(token)?utm=x \n", webHost: "kiokoto.com")?.token, token)

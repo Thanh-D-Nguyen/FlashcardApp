@@ -34,6 +34,17 @@ struct DeckShareLink: Equatable {
         return nil
     }
 
+    static func universalLink(_ url: URL) -> DeckShareLink? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "https", components.host?.lowercased() == "kiokoto.com",
+              components.user == nil, components.password == nil, components.port == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        let parts = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 5, parts[0].isEmpty, ["vi", "en", "ja"].contains(String(parts[1])),
+              parts[2] == "decks", parts[3] == "shared", isValid(token: String(parts[4])) else { return nil }
+        return DeckShareLink(token: String(parts[4]))
+    }
+
     /// The website's page for this link, which also works for someone without the app.
     func url(webOrigin: URL, localeCode: String) -> URL? {
         var components = URLComponents(url: webOrigin, resolvingAgainstBaseURL: false)

@@ -47,20 +47,20 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
     }
 
     func showScanner(fromNavigationBar: Bool) {
-        let scanner = DictionaryScanWireframe(onLookUp: { [weak self] text in self?.presenter?.beginSearch(text) })
+        let scanner = DictionaryScanWireframe(onLookUp: lookUpHandler)
         // Read once: the wireframe hands out its only strong reference to the controller on first access.
         let controller = scanner.viewController
         let container = BaseNavigationController(rootViewController: controller)
         container.isNavigationBarHidden = false
         container.navigationBar.prefersLargeTitles = false
-        if fromNavigationBar, let source = viewController.scanBarButtonItem {
+        if !UIAccessibility.isReduceMotionEnabled, fromNavigationBar, let source = viewController.scanBarButtonItem {
             container.preferredTransition = .zoom { [weak source] _ in source }
         }
-        viewController.present(container, animated: true)
+        viewController.present(container, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showVoice() {
-        let voice = DictionaryVoiceWireframe(onLookUp: { [weak self] text in self?.presenter?.beginSearch(text) })
+        let voice = DictionaryVoiceWireframe(onLookUp: lookUpHandler)
         let controller = voice.viewController
         let container = BaseNavigationController(rootViewController: controller)
         container.isNavigationBarHidden = false
@@ -69,18 +69,18 @@ extension DictionaryWireframe: DictionaryWireframeInterface {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
-        viewController.present(container, animated: true)
+        viewController.present(container, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showHandwriting() {
-        let handwriting = DictionaryHandwritingWireframe(onLookUp: { [weak self] text in self?.presenter?.beginSearch(text) })
+        let handwriting = DictionaryHandwritingWireframe(onLookUp: lookUpHandler)
         let controller = handwriting.viewController
         let container = BaseNavigationController(rootViewController: controller)
         container.isNavigationBarHidden = false
         container.navigationBar.prefersLargeTitles = false
         // Full screen, not a sheet: a downward stroke on the pad would otherwise be taken by the sheet's own drag gesture.
         container.modalPresentationStyle = .fullScreen
-        viewController.present(container, animated: true)
+        viewController.present(container, animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showKanjiGroups() {

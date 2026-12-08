@@ -10,6 +10,8 @@ final class LessonReaderViewController: BaseVC {
     private let titleLabel = UILabel()
     private let metaLabel = UILabel()
     private let offlineLabel = UILabel()
+    private let offlineButton = UIButton(type: .system)
+    var opensPaywallOnFirstAppearance = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,6 +24,14 @@ final class LessonReaderViewController: BaseVC {
         navigationController?.setNavigationBarHidden(false, animated: animated)
         presenter.viewDidLoad()
         render()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if opensPaywallOnFirstAppearance, case .locked = presenter.state {
+            presenter.unlock()
+        }
+        opensPaywallOnFirstAppearance = false
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -49,7 +59,11 @@ final class LessonReaderViewController: BaseVC {
         offlineLabel.numberOfLines = 0
         offlineLabel.textColor = Design.Color.accent
         offlineLabel.accessibilityIdentifier = "lesson_reader_offline"
-        let stack = UIStackView(arrangedSubviews: [titleLabel, metaLabel, offlineLabel])
+        offlineButton.configuration = .tinted()
+        offlineButton.addAction(UIAction { [weak self] _ in self?.presenter.prepareOffline() }, for: .touchUpInside)
+        offlineButton.titleLabel?.adjustsFontForContentSizeCategory = true
+        offlineButton.titleLabel?.numberOfLines = 0
+        let stack = UIStackView(arrangedSubviews: [titleLabel, metaLabel, offlineLabel, offlineButton])
         stack.axis = .vertical
         stack.spacing = Design.Spacing.xs
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -84,11 +98,25 @@ final class LessonReaderViewController: BaseVC {
         metaLabel.text = presenter.minutes.map { String(format: NSLocalizedString("%lld min", comment: ""), $0) }
         metaLabel.isHidden = metaLabel.text == nil
         offlineLabel.text = presenter.isFromCache
-            ? NSLocalizedString("You're offline. This is the copy saved on this device.", comment: "Lesson reader banner") : nil
+            ? NSLocalizedString("You're offline. This is the copy saved on this device.", comment: "Lesson reader banner")
+            : presenter.isReadyOffline ? NSLocalizedString("Ready to read offline. Audio availability depends on your installed voice.", comment: "") : nil
+        offlineButton.isHidden = presenter.state != .loaded || presenter.isFromCache
+        offlineButton.isEnabled = !presenter.isPreparingOffline
+        var offlineConfiguration = offlineButton.configuration
+        offlineConfiguration?.title = presenter.isPreparingOffline
+            ? NSLocalizedString("Preparing…", comment: "")
+            : presenter.isReadyOffline
+                ? NSLocalizedString("Refresh offline copy", comment: "")
+                : NSLocalizedString("Prepare for offline reading", comment: "")
+        offlineButton.configuration = offlineConfiguration
         offlineLabel.isHidden = offlineLabel.text == nil
         switch presenter.state {
         case .idle, .loading:
             stateView.configure(.loading(NSLocalizedString("Loading…", comment: "")), onRetry: nil)
+        case .locked:
+            stateView.configure(.error(message: NSLocalizedString("This lesson is included with Kiokoto Pro.", comment: ""),
+                                       retryTitle: NSLocalizedString("View Kiokoto Pro", comment: "")),
+                                onRetry: { [weak self] in self?.presenter.unlock() })
         case .failed(let message):
             stateView.configure(.error(message: message, retryTitle: NSLocalizedString("Retry", comment: "")),
                                 onRetry: { [weak self] in self?.presenter.retry() })

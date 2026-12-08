@@ -2,17 +2,24 @@ import UIKit
 
 /// One lesson, pushed from the lesson list.
 final class LessonReaderWireframe: BaseWireframe<LessonReaderViewController> {
-    init(slug: String, title: String, interactor: LessonReaderInteractorInterface = LessonReaderInteractor()) {
+    init(slug: String, title: String, levelCode: String? = nil, interactor: LessonReaderInteractorInterface = LessonReaderInteractor()) {
         let controller = LessonReaderViewController()
+        controller.opensPaywallOnFirstAppearance = levelCode != nil
         super.init(viewController: controller)
         controller.title = NSLocalizedString("Lesson", comment: "Title of the lesson reader")
-        let presenter = LessonReaderPresenter(slug: slug, title: title, interactor: interactor)
+        let presenter = LessonReaderPresenter(slug: slug, title: title, interactor: interactor, levelCode: levelCode)
         presenter.wireframe = self
         controller.presenter = presenter
     }
 }
 
 extension LessonReaderWireframe: LessonReaderWireframeInterface {
+    func showPaywall(levelCode: String) {
+        PaywallWireframe.present(from: viewController, context: .lessonLevel(levelCode)) { [weak self] in
+            self?.viewController.presenter.viewDidLoad()
+        }
+    }
+
     func showPractice(lesson: BJTLessonDetailDTO) {
         navigationController?.pushWireframe(LessonPracticeWireframe(lesson: lesson))
     }

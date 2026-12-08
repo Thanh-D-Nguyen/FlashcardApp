@@ -14,12 +14,21 @@ enum StudyDeepLink: Equatable {
     /// Open the Dictionary tab, searching `query` when given.
     case dictionarySearch(query: String?)
 
+    #if !STUDY_WIDGET
+    case sharedDeck(DeckShareLink)
+    #endif
+
     static let scheme = "kiokoto"
 
     var url: URL {
         var components = URLComponents()
         components.scheme = Self.scheme
         switch self {
+        #if !STUDY_WIDGET
+        case .sharedDeck(let link):
+            if let origin = URL(string: "https://kiokoto.com"),
+               let url = link.url(webOrigin: origin, localeCode: AppLanguage.current.rawValue) { return url }
+        #endif
         case .reviewDue:
             components.host = "review"
             components.path = "/due"
@@ -33,6 +42,12 @@ enum StudyDeepLink: Equatable {
     }
 
     init?(url: URL) {
+        #if !STUDY_WIDGET
+        if let link = DeckShareLink.universalLink(url) {
+            self = .sharedDeck(link)
+            return
+        }
+        #endif
         guard url.scheme?.lowercased() == Self.scheme, let host = url.host?.lowercased() else { return nil }
         let path = url.path.lowercased()
         switch (host, path) {

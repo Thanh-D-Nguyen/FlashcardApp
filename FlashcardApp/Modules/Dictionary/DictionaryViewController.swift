@@ -1,3 +1,4 @@
+import RxCocoa
 import RxSwift
 import UIKit
 
@@ -19,6 +20,19 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     private let busy = UIActivityIndicatorView(style: .medium)
     private let preferences: DictionaryPreferencesInterface = UserDefaultsDictionaryPreferences.shared
     private lazy var kanjiBanner = DictionaryKanjiEntryBannerView { [weak self] in self?.presenter.showKanjiGroups() }
+    private let toolBudget = UILabel()
+    private lazy var homeHeader: UIStackView = {
+        toolBudget.apply(.metadata)
+        toolBudget.numberOfLines = 0
+        toolBudget.accessibilityIdentifier = "dictionary_tool_budget"
+        let budgetRow = UIStackView(arrangedSubviews: [toolBudget])
+        budgetRow.isLayoutMarginsRelativeArrangement = true
+        budgetRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Design.Spacing.s, leading: Design.Spacing.gutter,
+                                                                       bottom: Design.Spacing.xs, trailing: Design.Spacing.gutter)
+        let header = UIStackView(arrangedSubviews: [budgetRow, kanjiBanner])
+        header.axis = .vertical
+        return header
+    }()
 
     private var sections: [Section] = []
     private var items: [DictionaryItem] = []
@@ -44,6 +58,14 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(false, animated: animated)
         presenter.refreshHome()
+        refreshToolBudget()
+    }
+
+    private func refreshToolBudget() {
+        let message = presenter.toolBudgetText
+        toolBudget.text = message
+        homeHeader.arrangedSubviews.first?.isHidden = message == nil
+        updateHomeHeaderLayout()
     }
 
     // MARK: Setup
@@ -123,6 +145,12 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     }
 
     private func subscribe() {
+        let budgetChanges = [ProDailyUsageCounter.usageDidChange, ProEntitlementService.stateDidChange,
+                             UIApplication.significantTimeChangeNotification, UIApplication.didBecomeActiveNotification]
+        Observable.merge(budgetChanges.map { NotificationCenter.default.rx.notification($0) })
+            .observe(on: MainScheduler.instance)
+            .subscribe(onNext: { [weak self] _ in self?.refreshToolBudget() })
+            .disposed(by: disposeBag)
         presenter.state.observe(on: MainScheduler.instance).subscribe(onNext: { [weak self] in self?.render($0) }).disposed(by: disposeBag)
         presenter.home.observe(on: MainScheduler.instance).subscribe(onNext: { [weak self] home in
             guard let self else { return }
@@ -200,7 +228,7 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
                 stateView.topContentInset = 0
             } else {
                 stateView.isHidden = false
-                stateView.topContentInset = kanjiBanner.frame.height
+                stateView.topContentInset = homeHeader.frame.height
                 stateView.configure(.call(symbol: "character.book.closed.ja", title: NSLocalizedString("Look up Japanese", comment: ""),
                                           message: NSLocalizedString("Search a word, kanji, grammar point or sentence in Japanese, Vietnamese or romaji.", comment: ""),
                                           actionTitle: NSLocalizedString("Scan text", comment: ""))) { [weak self] in self?.presenter.showScanner(fromNavigationBar: false) }
@@ -245,10 +273,11 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     }
 
     private func attachHomeHeader() {
+        refreshToolBudget()
         let width = max(tableView.bounds.width, view.bounds.width, 320)
         sizeHomeHeader(width: width)
-        if tableView.tableHeaderView !== kanjiBanner {
-            tableView.tableHeaderView = kanjiBanner
+        if tableView.tableHeaderView !== homeHeader {
+            tableView.tableHeaderView = homeHeader
         }
     }
 
@@ -260,24 +289,24 @@ final class DictionaryViewController: BaseVC, UITableViewDataSource, UITableView
     }
 
     private func updateHomeHeaderLayout() {
-        guard tableView.tableHeaderView === kanjiBanner else { return }
+        guard tableView.tableHeaderView === homeHeader else { return }
         let width = max(tableView.bounds.width, view.bounds.width)
         guard width > 0 else { return }
-        let previousHeight = kanjiBanner.frame.height
-        let previousWidth = kanjiBanner.frame.width
+        let previousHeight = homeHeader.frame.height
+        let previousWidth = homeHeader.frame.width
         sizeHomeHeader(width: width)
-        if abs(kanjiBanner.frame.height - previousHeight) > 0.5 || abs(kanjiBanner.frame.width - previousWidth) > 0.5 {
-            tableView.tableHeaderView = kanjiBanner
+        if abs(homeHeader.frame.height - previousHeight) > 0.5 || abs(homeHeader.frame.width - previousWidth) > 0.5 {
+            tableView.tableHeaderView = homeHeader
         }
         if !stateView.isHidden {
-            stateView.topContentInset = kanjiBanner.frame.height
+            stateView.topContentInset = homeHeader.frame.height
         }
     }
 
     private func sizeHomeHeader(width: CGFloat) {
         let target = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
-        let height = kanjiBanner.systemLayoutSizeFitting(target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-        kanjiBanner.frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
+        let height = homeHeader.systemLayoutSizeFitting(target, withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        homeHeader.frame = CGRect(x: 0, y: 0, width: width, height: ceil(height))
     }
 
     private func showMessage(_ state: StateView.State, onAction: (() -> Void)? = nil) {

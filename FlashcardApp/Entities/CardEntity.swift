@@ -8,6 +8,7 @@ import Foundation
 
 class CardEntity: Codable {
     var id: String
+    var clientCardKey: String?
     var frontText: String
     var frontExtraText: String
     var backText: String

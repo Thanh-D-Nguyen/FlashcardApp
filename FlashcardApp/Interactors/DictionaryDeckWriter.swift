@@ -54,6 +54,12 @@ enum DictionaryDeckTarget: Equatable {
     case newDictionaryDeck
 }
 
+struct DictionaryBatchSaveOutcome {
+    let deckID: String
+    let deckName: String
+    let added: Int
+}
+
 struct DictionarySaveOutcome: Equatable {
     let deckID: String
     let deckName: String
@@ -88,40 +94,52 @@ final class DictionaryDeckWriter: DictionaryDeckWriterInterface {
     func dictionaryDeckExists() -> Bool { decks.desk(withId: Self.dictionaryDeckID) != nil }
 
     func save(_ card: DictionaryCard, to target: DictionaryDeckTarget) throws -> DictionarySaveOutcome {
-        let deckID: String
+        let outcome = try save([card], to: target)
+        return DictionarySaveOutcome(deckID: outcome.deckID, deckName: outcome.deckName, wasAlreadyThere: outcome.added == 0)
+    }
+
+    func save(_ selected: [DictionaryCard], to target: DictionaryDeckTarget) throws -> DictionaryBatchSaveOutcome {
+        guard !selected.isEmpty else { throw LearnerAPIError.invalidRequest(nil) }
+        let requestedDeckID: String
         switch target {
-        case .existing(let id): deckID = id
-        case .newDictionaryDeck: deckID = Self.dictionaryDeckID
+        case .existing(let id): requestedDeckID = id
+        case .newDictionaryDeck: requestedDeckID = Self.dictionaryDeckID
         }
-        let existing = decks.desk(withId: deckID)
+        let existing = decks.desk(withId: requestedDeckID)
+        let deckID = existing?.id ?? requestedDeckID
         if existing == nil, case .existing = target { throw AppError.entityNotFound(NSLocalizedString("deck", comment: "")) }
 
-        let cardID = "dict:\(deckID):\(card.kind.rawValue):\(card.entryID)"
-        // The same entry (same id), or a word the learner typed or got elsewhere. Another dictionary entry that merely shares its
-        // text (the kanji 日 next to the word 日, two readings of 生) is a different card.
-        if let existing, existing.cards.contains(where: { $0.id == cardID || (!$0.id.hasPrefix("dict:") && $0.frontText == card.front) }) {
-            return DictionarySaveOutcome(deckID: deckID, deckName: existing.name, wasAlreadyThere: true)
+        var knownIDs = Set(existing?.cards.flatMap { [$0.id, $0.clientCardKey].compactMap { $0 } } ?? [])
+        let existingFronts = Set(existing?.cards.filter { !($0.clientCardKey ?? $0.id).hasPrefix("dict:") }.map(\.frontText) ?? [])
+        let newCards = selected.compactMap { card -> CardEntity? in
+            let sourceDeckID = target == .newDictionaryDeck || requestedDeckID == Self.dictionaryDeckID
+                ? Self.dictionaryDeckID : deckID
+            let cardID = "dict:\(sourceDeckID):\(card.kind.rawValue):\(card.entryID)"
+            let equivalentID = "dict:\(deckID):\(card.kind.rawValue):\(card.entryID)"
+            let systemID = "dict:\(Self.dictionaryDeckID):\(card.kind.rawValue):\(card.entryID)"
+            guard !knownIDs.contains(equivalentID), !knownIDs.contains(systemID),
+                  !existingFronts.contains(card.front), knownIDs.insert(cardID).inserted else { return nil }
+            let entity = CardEntity()
+            entity.id = cardID
+            entity.frontText = card.front
+            entity.frontExtraText = card.frontExtra
+            entity.backText = card.back
+            entity.backExtraText = card.backExtra
+            return entity
         }
-
-        let entity = CardEntity()
-        entity.id = cardID
-        entity.frontText = card.front
-        entity.frontExtraText = card.frontExtra
-        entity.backText = card.back
-        entity.backExtraText = card.backExtra
         do {
             if let existing {
-                try cards.add(entity, toDesk: existing)
-                return DictionarySaveOutcome(deckID: deckID, deckName: existing.name, wasAlreadyThere: false)
+                if !newCards.isEmpty { try cards.add(newCards, toDesk: existing) }
+                return DictionaryBatchSaveOutcome(deckID: deckID, deckName: existing.name, added: newCards.count)
             }
             let deck = DeskEntity()
             deck.id = deckID
             deck.name = NSLocalizedString("Saved from dictionary", comment: "Name of the deck that collects entries saved from the dictionary")
             deck.description = NSLocalizedString("Words, kanji and grammar saved from the dictionary.", comment: "Description of the dictionary deck")
-            deck.cards = [entity]
+            deck.cards = newCards
             deck.date = now()
             try decks.add(deck)
-            return DictionarySaveOutcome(deckID: deckID, deckName: deck.name, wasAlreadyThere: false)
+            return DictionaryBatchSaveOutcome(deckID: decks.desk(withId: requestedDeckID)?.id ?? deckID, deckName: deck.name, added: newCards.count)
         } catch let error as AppError {
             throw error
         } catch {

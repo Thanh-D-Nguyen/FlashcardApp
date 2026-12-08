@@ -12,7 +12,7 @@ final class DictionaryHandwritingPresenterTests: XCTestCase {
         super.setUp()
         interactor = FakeHandwritingInteractor()
         wireframe = FakeHandwritingWireframe()
-        presenter = DictionaryHandwritingPresenter(interactor: interactor, wireframe: wireframe, debounce: .milliseconds(10))
+        presenter = DictionaryHandwritingPresenter(interactor: interactor, wireframe: wireframe, proGate: ProFeatureGate(isPro: { true }), debounce: .milliseconds(10))
     }
 
     private func pump(_ seconds: TimeInterval = 0.1) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }

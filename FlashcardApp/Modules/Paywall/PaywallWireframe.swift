@@ -4,17 +4,26 @@ import UIKit
 
 final class PaywallWireframe: BaseWireframe<PaywallViewController> {
     init(context: PaywallContext = .settings,
-         interactor: PaywallInteractorInterface = PaywallInteractor()) {
+         interactor: PaywallInteractorInterface = PaywallInteractor(), onUnlock: (() -> Void)? = nil) {
         let controller = PaywallViewController()
         super.init(viewController: controller)
-        let presenter = PaywallPresenter(interactor: interactor, wireframe: self, context: context)
+        let presenter = PaywallPresenter(interactor: interactor, wireframe: self, context: context, onUnlock: onUnlock.map { callback in
+            { [weak controller] in
+                guard let host = controller?.navigationController,
+                      let presenting = host.presentingViewController, presenting.presentedViewController === host else {
+                    callback()
+                    return
+                }
+                presenting.dismiss(animated: !UIAccessibility.isReduceMotionEnabled, completion: callback)
+            }
+        })
         controller.presenter = presenter
     }
 
     /// Presents the Kiokoto Pro paywall modally inside a navigation controller from `presentingController`.
-    static func present(from presentingController: UIViewController?, context: PaywallContext = .settings) {
+    static func present(from presentingController: UIViewController?, context: PaywallContext = .settings, onUnlock: (() -> Void)? = nil) {
         guard let presenterHost = presentingController else { return }
-        let wireframe = PaywallWireframe(context: context)
+        let wireframe = PaywallWireframe(context: context, onUnlock: onUnlock)
         let container = BaseNavigationController(rootViewController: wireframe.viewController)
         container.isNavigationBarHidden = false
         container.navigationBar.prefersLargeTitles = false

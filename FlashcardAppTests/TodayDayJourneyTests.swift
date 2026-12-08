@@ -353,6 +353,7 @@ final class TodayDayJourneyTests: XCTestCase {
         XCTAssertTrue(goal?.contains("40") == true)
         presenter.startDayStation(.workPM)
         XCTAssertEqual(wireframe.studiedCards, interactor.result.sessionCardIDs)
+        XCTAssertEqual(wireframe.reportsDueCount, true)
         XCTAssertNil(wireframe.savedAttempt)
         XCTAssertEqual(view.last?.quest?.items.first?.isDone, false)
         XCTAssertEqual(view.last?.dayJourney?.focusedStation.status, .current)
@@ -756,12 +757,18 @@ private final class StubWireframe: TodayWireframeInterface {
     var practiceCompleted: (() -> Void)?
     var savedAttempt: (() -> Void)?
     var studiedCards: [String]?
+    var reportsDueCount: Bool?
     var chooserOpened = false
     var lessonSlug: String?
 
     func showStudy(deckId: String, cardIDs: [String]?, onFirstSavedAttempt: (() -> Void)?) {
         studiedCards = cardIDs
         savedAttempt = onFirstSavedAttempt
+    }
+
+    func showPlannedStudy(deckID: String, cardIDs: [String]?, reportsDueCount: Bool) {
+        studiedCards = cardIDs
+        self.reportsDueCount = reportsDueCount
     }
 
     func showLifeLesson(cityID: String, lesson: LifeLesson, onPracticeCompleted: (() -> Void)?) {

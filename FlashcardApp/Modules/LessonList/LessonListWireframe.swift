@@ -14,7 +14,12 @@ final class LessonListWireframe: BaseWireframe<LessonListViewController> {
 
 extension LessonListWireframe: LessonListWireframeInterface {
     func showLesson(slug: String, title: String) {
-        navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title))
+        navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    func showLockedLesson(slug: String, title: String, levelCode: String) {
+        navigationController?.pushWireframe(LessonReaderWireframe(slug: slug, title: title, levelCode: levelCode),
+                                           animated: !UIAccessibility.isReduceMotionEnabled)
     }
 
     func showPaywall(context: PaywallContext) {

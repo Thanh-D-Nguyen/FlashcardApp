@@ -23,8 +23,13 @@ protocol DictionaryScanPresenterInterface: AnyObject {
     /// Looks up `text` in the dictionary and closes the scanner. Only text a search accepts is looked up.
     func lookUp(_ text: String)
     func scanAnother()
+    func matchWords()
     func close()
     func openSettings()
+}
+
+extension DictionaryScanPresenterInterface {
+    func matchWords() {}
 }
 
 final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
@@ -33,6 +38,8 @@ final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
     private let interactor: DictionaryScanInteractorInterface
     private let wireframe: DictionaryScanWireframeInterface
     private let proGate: ProFeatureGateProtocol
+    private var usedResult = false
+    private var didFinishLookup = false
     private var recognitionBag = DisposeBag()
     private let permissionBag = DisposeBag()
 
@@ -74,6 +81,8 @@ final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
 
     func imagePicked(_ image: UIImage) {
         recognitionBag = DisposeBag()
+        usedResult = false
+        didFinishLookup = false
         state.accept(.recognizing)
         interactor.recognize(image)
             .observe(on: MainScheduler.instance)
@@ -92,18 +101,39 @@ final class DictionaryScanPresenter: DictionaryScanPresenterInterface {
 
     func lookUp(_ text: String) {
         guard case .valid(let query) = DictionaryQuery.validate(text) else { return }
+        guard !didFinishLookup, useResult() else { return }
+        didFinishLookup = true
         wireframe.finish(lookingUp: query.text)
     }
 
     func scanAnother() {
-        if case .recognized = state.value {
-            guard proGate.consumeDailyToolUse(.scan) else {
-                wireframe.showPaywall(context: .dailyToolLimit(.scan))
-                return
-            }
-        }
         recognitionBag = DisposeBag()
         state.accept(.choosing(camera: interactor.cameraAccess))
+    }
+
+    func matchWords() {
+        guard case .recognized(let text) = state.value else { return }
+        var seen = Set<String>()
+        let lines = text.components(separatedBy: .newlines).compactMap { line -> String? in
+            guard line.count <= 24, !line.isEmpty,
+                  line.unicodeScalars.allSatisfy({ $0.properties.isIdeographic || (0x3041...0x30FE).contains($0.value) }),
+                  case .valid(let query) = DictionaryQuery.validate(line),
+                  seen.insert(query.text).inserted else { return nil }
+            return query.text
+        }
+        wireframe.showMatches(for: Array(lines.prefix(DictionaryBatchPresenter.limit))) { [weak self] in
+            self?.useResult() == true
+        }
+    }
+
+    private func useResult() -> Bool {
+        if usedResult { return true }
+        guard proGate.consumeDailyToolUse(.scan) else {
+            wireframe.showPaywall(context: .dailyToolLimit(.scan))
+            return false
+        }
+        usedResult = true
+        return true
     }
 
     func close() { wireframe.close() }

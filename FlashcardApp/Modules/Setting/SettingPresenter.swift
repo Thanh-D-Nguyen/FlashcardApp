@@ -569,6 +569,9 @@ private extension SettingPresenter {
         case .syncing:
             return NSLocalizedString("Syncing…", comment: "Settings sync status while syncing")
         case .synced(let date):
+            if let userId, sync.pendingSyncCount(for: userId) > 0 {
+                return NSLocalizedString("Saved on this device · Waiting to sync", comment: "")
+            }
             let style = Calendar.autoupdatingCurrent.isDateInToday(date)
                 ? Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)
                 : Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale)
@@ -612,7 +615,7 @@ private extension SettingPresenter {
         let appearance = currentAppearance()
 
         let proStatus = isPro()
-            ? NSLocalizedString("Active", comment: "Kiokoto Pro active status in Settings")
+            ? NSLocalizedString("Active on iOS · Apple Account", comment: "Kiokoto Pro active status in Settings")
             : NSLocalizedString("Upgrade", comment: "Kiokoto Pro upgrade action in Settings")
         let accountSection = SettingSection(
             title: nil,

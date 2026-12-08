@@ -40,8 +40,36 @@ enum AnalyticsEvent: Equatable {
     }
 }
 
+/// These counts remain on the device until a cohort payload and privacy handling are agreed.
+enum LocalLearningEvent: String {
+    case sampleCompleted
+    case paywallOpened, paywallClosed, purchaseSucceeded, purchaseCancelled, purchasePending, purchaseFailed
+    case restoreSucceeded, restoreEmpty, restoreFailed
+}
+
+struct LocalLearningMetrics: Codable, Equatable {
+    let cohortStart: Date
+    var firstSessionCompleted = false
+    var studiedOnDay1 = false
+    var studiedOnDay7 = false
+    var counts: [String: Int] = [:]
+
+    mutating func recordCompletedSession(on date: Date, calendar: Calendar) {
+        firstSessionCompleted = true
+        let day = calendar.dateComponents([.day], from: calendar.startOfDay(for: cohortStart),
+                                          to: calendar.startOfDay(for: date)).day
+        if day == 1 { studiedOnDay1 = true }
+        if day == 7 { studiedOnDay7 = true }
+    }
+}
+
 protocol AnalyticsTracking: AnyObject {
     func track(_ event: AnalyticsEvent)
+    func recordLocal(_ event: LocalLearningEvent)
+}
+
+extension AnalyticsTracking {
+    func recordLocal(_ event: LocalLearningEvent) {}
 }
 
 protocol AnalyticsConsentStoring: AnyObject {
@@ -124,11 +152,23 @@ final class AnalyticsService: AnalyticsTracking {
     private let api: BJTAnalyticsAPIInterface
     private let consent: AnalyticsConsentStoring
     private let appVersion: String
+    private let defaults: UserDefaults
+    private let now: () -> Date
+    private let calendar: Calendar
+    private let metricsKey = "analytics.localLearningMetrics"
+    var localMetrics: LocalLearningMetrics? {
+        guard consent.isSharingAllowed, let data = defaults.data(forKey: metricsKey) else { return nil }
+        return try? JSONDecoder().decode(LocalLearningMetrics.self, from: data)
+    }
     private let disposeBag = DisposeBag()
     private(set) var queued: [AnalyticsBatchItem] = []
 
     init(api: BJTAnalyticsAPIInterface = BJTAnalyticsAPI.shared, consent: AnalyticsConsentStoring = UserDefaultsAnalyticsConsent.shared,
-         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0") {
+         appVersion: String = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
+         defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init, calendar: Calendar = .autoupdatingCurrent) {
+        self.defaults = defaults
+        self.now = now
+        self.calendar = calendar
         self.api = api
         self.consent = consent
         self.appVersion = appVersion
@@ -138,16 +178,51 @@ final class AnalyticsService: AnalyticsTracking {
         get { consent.isSharingAllowed }
         set {
             consent.isSharingAllowed = newValue
-            if !newValue { queued.removeAll() }
+            if newValue {
+                if localMetrics == nil { updateLocalMetrics { _ in } }
+            } else {
+                queued.removeAll()
+                defaults.removeObject(forKey: metricsKey)
+            }
         }
     }
 
     func track(_ event: AnalyticsEvent) {
         guard Thread.isMainThread else { return DispatchQueue.main.async { self.track(event) } }
         guard consent.isSharingAllowed, let payload = event.payload(appVersion: appVersion) else { return }
+        switch event {
+        case .sessionStarted:
+            if localMetrics == nil { updateLocalMetrics { _ in } }
+        case .lessonCompleted:
+            recordCompletedSession()
+        case .reviewSessionFinished(let rated) where rated > 0:
+            recordCompletedSession()
+        default:
+            break
+        }
         queued.append(AnalyticsBatchItem(eventName: event.name, source: Self.source, payload: payload))
         if queued.count > Self.maxQueued { queued.removeFirst(queued.count - Self.maxQueued) }
         if queued.count >= Self.batchSize { flush() }
+    }
+
+    func recordCompletedSession() {
+        guard Thread.isMainThread else { return DispatchQueue.main.async { self.recordCompletedSession() } }
+        updateLocalMetrics { $0.recordCompletedSession(on: now(), calendar: calendar) }
+    }
+
+    func recordLocal(_ event: LocalLearningEvent) {
+        guard Thread.isMainThread else { return DispatchQueue.main.async { self.recordLocal(event) } }
+        updateLocalMetrics { metrics in
+            let previous = metrics.counts[event.rawValue, default: 0]
+            if previous < Int.max { metrics.counts[event.rawValue] = previous + 1 }
+        }
+    }
+
+    private func updateLocalMetrics(_ update: (inout LocalLearningMetrics) -> Void) {
+        guard consent.isSharingAllowed else { return }
+        var metrics = localMetrics ?? LocalLearningMetrics(cohortStart: now())
+        update(&metrics)
+        if let data = try? JSONEncoder().encode(metrics) { defaults.set(data, forKey: metricsKey) }
     }
 
     func flush() {

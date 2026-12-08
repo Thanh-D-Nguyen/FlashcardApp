@@ -75,6 +75,18 @@ final class DictionaryDeckWriterTests: XCTestCase {
         XCTAssertEqual(deck.cards.last?.id, "dict:deck-1:vocabulary:9adc769d-2d6f-48a1-a9ca-5fe729033518")
     }
 
+    func testBatchSavesUniqueEntriesInTheChosenDeckAndIsSafeToRepeat() throws {
+        try makeDeck()
+        let word = try XCTUnwrap(DictionaryCard(eat))
+        let sentence = try XCTUnwrap(DictionaryCard(.sentence(
+            SentenceDetail(id: "s", japanese: "食べるな。", reading: nil, translation: "Cấm ăn.")
+        )))
+        let target = DictionaryDeckTarget.existing(deckID: "deck-1")
+        XCTAssertEqual(try writer.save([word, word, sentence], to: target).added, 2)
+        XCTAssertEqual(try writer.save([sentence, word], to: target).added, 0)
+        XCTAssertEqual(decks.desk(withId: "deck-1")?.cards.map(\.frontText), [word.front, sentence.front])
+    }
+
     func testSavingTheSameEntryAgainWritesNothing() throws {
         try makeDeck()
         let card = try XCTUnwrap(DictionaryCard(eat))

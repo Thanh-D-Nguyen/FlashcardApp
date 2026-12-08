@@ -82,13 +82,15 @@ final class DictionaryViewControllerTests: XCTestCase {
         controller.view.layoutIfNeeded()
         table.layoutIfNeeded()
 
-        let banner = try XCTUnwrap(table.tableHeaderView as? DictionaryKanjiEntryBannerView, "Idle Dictionary home must show the Kanji by theme banner")
+        let header = try XCTUnwrap(table.tableHeaderView)
+        let banner = try XCTUnwrap(header.subviews.compactMap { $0 as? DictionaryKanjiEntryBannerView }.first,
+                                   "Idle Dictionary home must show the Kanji by theme banner")
         XCTAssertEqual(banner.card.accessibilityIdentifier, "dictionary_kanji_entry_card")
         XCTAssertEqual(banner.card.accessibilityLabel, NSLocalizedString("Kanji by theme", comment: ""))
         XCTAssertGreaterThanOrEqual(banner.card.bounds.height, Design.HitTarget.minimum)
 
         let stateView = try XCTUnwrap(table.backgroundView as? StateView)
-        XCTAssertEqual(stateView.topContentInset, banner.frame.height, accuracy: 0.5,
+        XCTAssertEqual(stateView.topContentInset, header.frame.height, accuracy: 0.5,
                        "Empty home state must sit below the Kanji entry banner without overlapping")
 
         banner.card.sendActions(for: .touchUpInside)
@@ -105,7 +107,7 @@ final class DictionaryViewControllerTests: XCTestCase {
 
     func testKanjiEntryCardDisplaysRealSummaryOnlyWhenLoaded() throws {
         presenter.state.accept(.idle)
-        let banner = try XCTUnwrap(table.tableHeaderView as? DictionaryKanjiEntryBannerView)
+        let banner = try XCTUnwrap(table.tableHeaderView?.subviews.compactMap { $0 as? DictionaryKanjiEntryBannerView }.first)
         XCTAssertNil(banner.card.accessibilityValue, "No count or sample should be fabricated before API data loads")
 
         let group = KanjiThemeGroup(BJTKanjiGroupDTO(id: "g1", slug: "an-uong", titleVi: "Ăn uống", dayIndex: 1, members: [

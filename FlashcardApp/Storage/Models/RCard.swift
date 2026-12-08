@@ -32,6 +32,7 @@ extension RCard {
     func toEntity() -> CardEntity {
         let entity = CardEntity()
         entity.id = id
+        entity.clientCardKey = clientCardKey.isEmpty ? nil : clientCardKey
         entity.frontText = frontText
         entity.frontExtraText = frontExtraText
         entity.backText = backText

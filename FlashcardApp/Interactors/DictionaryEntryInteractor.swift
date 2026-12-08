@@ -137,6 +137,19 @@ final class DictionaryEntryInteractor: DictionaryEntryInteractorInterface {
         }
     }
 
+    /// Only a unique exact vocabulary match is offered for a photo. Homographs stay in the regular lookup flow.
+    func scanCard(for text: String) -> Single<DictionaryCard?> {
+        search.search(q: text, scope: .vocabulary, limit: 20).flatMap { [api] rows in
+            let matches = Set(rows.filter { $0.kind == "lexeme" && $0.title == text }.map(\.id))
+            guard matches.count == 1, let id = matches.first else { return .just(nil) }
+            return api.lexeme(id: id).map {
+                let entry = DictionaryEntryMapper.vocabulary($0)
+                guard entry.headword == text else { return nil }
+                return DictionaryCard(.vocabulary(entry))
+            }
+        }
+    }
+
     // MARK: Favourites, history and cards
 
     func isFavorite(_ item: DictionaryItem) -> Single<Bool> { bookmarks.check(item.kind, id: item.id) }

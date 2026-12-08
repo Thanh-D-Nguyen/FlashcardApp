@@ -329,9 +329,13 @@ final class DictionaryUITests: XCTestCase {
     }
 
     func testScannerOffersPhotosAndOnlyOffersTheCameraWhenThereIsOne() {
-        let app = makeApp()
+        // Override the allowance for this process so prior Simulator sessions cannot exhaust it.
+        let app = makeApp(["-com.ds.FlashcardApp.pro.dailyToolUsage", "test-process-only"])
         app.launch()
         openDictionary(app)
+        let budget = app.staticTexts["dictionary_tool_budget"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        XCTAssertTrue(budget.label.contains("5 lượt"))
         app.buttons["dictionary_scan"].tap()
         XCTAssertTrue(app.buttons["scan_photos"].waitForExistence(timeout: 10))
         // A camera is offered only when the device has one; otherwise the screen says so instead of showing a dead button.
@@ -429,7 +433,8 @@ final class DictionaryUITests: XCTestCase {
     // MARK: 13. Voice search sheet
 
     func testVoiceSearchOpensFromTheSearchFieldAndExplainsItsState() {
-        let app = makeApp()
+        // Override the allowance for this process so prior Simulator sessions cannot exhaust it.
+        let app = makeApp(["-com.ds.FlashcardApp.pro.dailyToolUsage", "test-process-only"])
         app.launch()
         openDictionary(app)
         let field = app.searchFields.firstMatch

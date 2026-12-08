@@ -33,6 +33,7 @@ struct DictionaryHome: Equatable {
 protocol DictionaryPresenterInterface: AnyObject {
     var state: BehaviorRelay<DictionaryState> { get }
     var home: BehaviorRelay<DictionaryHome> { get }
+    var toolBudgetText: String? { get }
     /// Real summary of thematic kanji groups for the home entry card; `nil` until loaded.
     var kanjiSummary: BehaviorRelay<KanjiThemeSummary?> { get }
     /// Text the screen should put in its search field (from a camera scan, a selected word or the romaji offer).
@@ -54,6 +55,10 @@ protocol DictionaryPresenterInterface: AnyObject {
     func showVoice()
     func showHandwriting()
     func showKanjiGroups()
+}
+
+extension DictionaryPresenterInterface {
+    var toolBudgetText: String? { nil }
 }
 
 final class DictionaryPresenter: DictionaryPresenterInterface {
@@ -235,23 +240,29 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     func clearRecentQueries() { interactor.clearQueries(); refreshHome() }
     func deleteViewedItem(_ item: DictionaryItem) { interactor.removeItem(item); refreshHome() }
     func clearViewedItems() { interactor.clearItems(); refreshHome() }
+    var toolBudgetText: String? {
+        guard let remaining = proGate.remainingDailyToolUses else { return nil }
+        let count = remaining.formatted(.number.locale(AppLanguage.current.locale))
+        return String(format: NSLocalizedString("%@ uses left for Scan, Voice and Handwriting. Resets at local midnight.", comment: ""), count)
+    }
+
     func showSaved() { wireframe.showSaved() }
     func showScanner(fromNavigationBar: Bool) {
-        guard proGate.consumeDailyToolUse(.scan) else {
+        guard proGate.remainingDailyToolUses != 0 else {
             wireframe.showPaywall(context: .dailyToolLimit(.scan))
             return
         }
         wireframe.showScanner(fromNavigationBar: fromNavigationBar)
     }
     func showVoice() {
-        guard proGate.consumeDailyToolUse(.voice) else {
+        guard proGate.remainingDailyToolUses != 0 else {
             wireframe.showPaywall(context: .dailyToolLimit(.voice))
             return
         }
         wireframe.showVoice()
     }
     func showHandwriting() {
-        guard proGate.consumeDailyToolUse(.handwriting) else {
+        guard proGate.remainingDailyToolUses != 0 else {
             wireframe.showPaywall(context: .dailyToolLimit(.handwriting))
             return
         }

@@ -1,9 +1,14 @@
 import UIKit
 
 protocol DictionaryVoiceWireframeInterface: AnyObject {
+    func showPaywall(context: PaywallContext)
     func finish(lookingUp text: String)
     func close()
     func openSystemSettings()
+}
+
+extension DictionaryVoiceWireframeInterface {
+    func showPaywall(context: PaywallContext) {}
 }
 
 final class DictionaryVoiceWireframe: BaseWireframe<DictionaryVoiceViewController> {
@@ -18,6 +23,10 @@ final class DictionaryVoiceWireframe: BaseWireframe<DictionaryVoiceViewControlle
 }
 
 extension DictionaryVoiceWireframe: DictionaryVoiceWireframeInterface {
+    func showPaywall(context: PaywallContext) {
+        PaywallWireframe.present(from: viewController, context: context)
+    }
+
     func finish(lookingUp text: String) {
         dismissAndFinish(with: text, completion: onLookUp)
     }

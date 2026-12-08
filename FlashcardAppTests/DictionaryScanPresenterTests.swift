@@ -7,12 +7,16 @@ final class DictionaryScanPresenterTests: XCTestCase {
     private var interactor: FakeScanInteractor!
     private var wireframe: FakeScanWireframe!
     private var presenter: DictionaryScanPresenter!
+    private var counter: ProDailyUsageCounter!
 
     override func setUp() {
         super.setUp()
         interactor = FakeScanInteractor()
         wireframe = FakeScanWireframe()
-        presenter = DictionaryScanPresenter(interactor: interactor, wireframe: wireframe)
+        let defaults = UserDefaults(suiteName: "scan-tests-\(UUID().uuidString)")!
+        counter = ProDailyUsageCounter(defaults: defaults)
+        presenter = DictionaryScanPresenter(interactor: interactor, wireframe: wireframe,
+                                            proGate: ProFeatureGate(isPro: { false }, dailyCounter: counter))
     }
 
     private func pump() { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
@@ -90,6 +94,20 @@ final class DictionaryScanPresenterTests: XCTestCase {
         presenter.lookUp("a")
         presenter.lookUp(String(repeating: "日", count: 70))
         XCTAssertEqual(wireframe.lookedUp.count, 1)
+    }
+
+    func testAnAbandonedPhotoIsFreeAndARepeatedLookupUsesOnlyOneTurn() {
+        interactor.result = .just(RecognizedText(lines: ["食べる"]))
+        presenter.imagePicked(image)
+        pump()
+        presenter.scanAnother()
+        XCTAssertEqual(counter.usedToday, 0)
+        presenter.imagePicked(image)
+        pump()
+        presenter.lookUp("食べる")
+        presenter.lookUp("食べる")
+        XCTAssertEqual(counter.usedToday, 1)
+        XCTAssertEqual(wireframe.lookedUp, ["食べる"])
     }
 
     func testClosingAndSettingsAreRoutedThroughTheWireframe() {
