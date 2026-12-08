@@ -79,6 +79,7 @@ final class HomeViewController: BaseViewController {
         tableView.prefetchDataSource = self
         tableView.keyboardDismissMode = .onDrag
         tableView.register(J4KanjiGridRowCell.self, forCellReuseIdentifier: J4KanjiGridRowCell.reuseIdentifier)
+        tableView.register(J4KanjiGridRowCell.self, forCellReuseIdentifier: J4KanjiGridRowCell.catalogueReuseIdentifier)
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 160
         tableView.estimatedSectionHeaderHeight = 32
@@ -455,7 +456,10 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if gridIsVisible, sections[indexPath.section] == .content {
-            let cell = tableView.dequeueReusableCell(withIdentifier: J4KanjiGridRowCell.reuseIdentifier, for: indexPath) as! J4KanjiGridRowCell
+            let reuseIdentifier = presenter.usesKanjiGrid
+                ? J4KanjiGridRowCell.catalogueReuseIdentifier
+                : J4KanjiGridRowCell.reuseIdentifier
+            let cell = tableView.dequeueReusableCell(withIdentifier: reuseIdentifier, for: indexPath) as! J4KanjiGridRowCell
             let start = indexPath.row * gridColumns
             cell.configure(rows: Array(presenter.rows.dropFirst(start).prefix(gridColumns)), columns: gridColumns,
                            selecting: presenter.isSelectingKanji, selection: presenter.selectedKanjiIDs) { [weak self] id in
@@ -583,23 +587,26 @@ extension HomeViewController: UITableViewDataSourcePrefetching {
 }
 
 private final class J4KanjiGridRowCell: UITableViewCell {
-    static let reuseIdentifier = "j4_kanji_grid_row"
-    private let tiles = [J4KanjiTile(), J4KanjiTile()]
+    static let reuseIdentifier = "level_grid_row"
+    static let catalogueReuseIdentifier = "j4_kanji_grid_row"
+    private let tiles: [J4KanjiTile]
     private let rowStack = UIStackView()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let catalogue = reuseIdentifier == Self.catalogueReuseIdentifier
+        tiles = [J4KanjiTile(catalogue: catalogue), J4KanjiTile(catalogue: catalogue)]
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
         selectionStyle = .none
         separatorInset.left = .greatestFiniteMagnitude
-        rowStack.spacing = Design.Spacing.s
+        rowStack.spacing = catalogue ? Design.Spacing.m : Design.Spacing.s
         rowStack.distribution = .fillEqually
         rowStack.translatesAutoresizingMaskIntoConstraints = false
         tiles.forEach(rowStack.addArrangedSubview)
         contentView.addSubview(rowStack)
         NSLayoutConstraint.activate([
             rowStack.topAnchor.constraint(equalTo: contentView.topAnchor),
-            rowStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.s),
+            rowStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -rowStack.spacing),
             rowStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
             rowStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.gutter)
         ])
@@ -630,7 +637,7 @@ private final class J4KanjiGridRowCell: UITableViewCell {
 }
 
 private final class J4KanjiTile: UIButton {
-    // Fixed display height and a common cache key for the grid, prefetch, and the group preview.
+    // Common cache key for the grid, prefetch, and the group preview.
     static let imageOptions: KingfisherOptionsInfo = [
         .processor(DownsamplingImageProcessor(size: CGSize(width: 360, height: 360))),
         .scaleFactor(1)
@@ -645,12 +652,13 @@ private final class J4KanjiTile: UIButton {
     private var onTap: (() -> Void)?
     private var imageURL: URL?
 
-    init() {
+    init(catalogue: Bool = false) {
         super.init(frame: .zero)
         applyCardSurface(radius: Design.Radius.control)
         let picture = UIView()
-        picture.backgroundColor = Design.Color.highlight
-        picture.layer.cornerRadius = Design.Radius.control
+        picture.backgroundColor = catalogue ? Design.Color.surfaceTint : Design.Color.highlight
+        picture.layer.cornerRadius = catalogue ? Design.Radius.chip : Design.Radius.control
+        if catalogue { picture.layer.cornerCurve = .continuous }
         picture.clipsToBounds = true
         art.contentMode = .scaleAspectFit
         art.translatesAutoresizingMaskIntoConstraints = false
@@ -661,13 +669,15 @@ private final class J4KanjiTile: UIButton {
         glyph.minimumScaleFactor = 0.5
         glyph.textAlignment = .center
         glyph.accessibilityLanguage = "ja-JP"
-        glyph.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .systemFont(ofSize: 22, weight: .semibold))
+        glyph.font = UIFontMetrics(forTextStyle: .title3)
+            .scaledFont(for: .systemFont(ofSize: catalogue ? 26 : 22, weight: .semibold))
         glyph.backgroundColor = Design.Color.surface
         glyph.layer.cornerRadius = Design.Spacing.xs
         glyph.clipsToBounds = true
         glyph.translatesAutoresizingMaskIntoConstraints = false
         picture.addSubview(glyph)
-        placeholder.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 38, weight: .semibold))
+        placeholder.font = UIFontMetrics(forTextStyle: .title1)
+            .scaledFont(for: .systemFont(ofSize: catalogue ? 44 : 38, weight: .semibold))
         placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textAlignment = .center
         placeholder.adjustsFontSizeToFitWidth = true
@@ -682,13 +692,39 @@ private final class J4KanjiTile: UIButton {
         meaning.apply(.meaning)
         reading.apply(.reading)
         [meaning, reading].forEach { $0.numberOfLines = 0 }
-        let stack = UIStackView(arrangedSubviews: [picture, meaning, reading])
+        let stack: UIStackView
+        if catalogue {
+            let caption = UIStackView(arrangedSubviews: [meaning, reading])
+            caption.axis = .vertical
+            caption.spacing = 2
+            meaning.font = Design.TextRole.weighted(.subheadline, weight: .semibold)
+            reading.font = .preferredFont(forTextStyle: .footnote)
+            reading.textColor = Design.Color.textPrimary.withAlphaComponent(0.72)
+            caption.isLayoutMarginsRelativeArrangement = true
+            caption.directionalLayoutMargins = NSDirectionalEdgeInsets(
+                top: 0, leading: Design.Spacing.xs, bottom: 0, trailing: Design.Spacing.xs
+            )
+
+            // Keep the selection mark legible over both watercolor and missing art.
+            check.backgroundColor = Design.Color.surface
+            check.contentMode = .center
+            check.layer.cornerRadius = 14
+            check.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+            NSLayoutConstraint.activate([
+                check.widthAnchor.constraint(equalToConstant: 28),
+                check.heightAnchor.constraint(equalTo: check.widthAnchor),
+                glyph.heightAnchor.constraint(greaterThanOrEqualToConstant: 36)
+            ])
+            stack = UIStackView(arrangedSubviews: [picture, caption])
+        } else {
+            stack = UIStackView(arrangedSubviews: [picture, meaning, reading])
+        }
         stack.axis = .vertical
-        stack.spacing = Design.Spacing.xs
+        stack.spacing = catalogue ? Design.Spacing.s : Design.Spacing.xs
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        let pictureHeight = picture.heightAnchor.constraint(equalToConstant: 104)
+        let pictureHeight = picture.heightAnchor.constraint(equalToConstant: catalogue ? 108 : 104)
         pictureHeight.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.s),
@@ -698,7 +734,7 @@ private final class J4KanjiTile: UIButton {
             pictureHeight,
             glyph.leadingAnchor.constraint(equalTo: picture.leadingAnchor, constant: Design.Spacing.xs),
             glyph.bottomAnchor.constraint(equalTo: picture.bottomAnchor, constant: -Design.Spacing.xs),
-            glyph.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            glyph.widthAnchor.constraint(greaterThanOrEqualToConstant: catalogue ? 40 : 36),
             glyph.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor, constant: -Design.Spacing.xs),
             placeholder.leadingAnchor.constraint(greaterThanOrEqualTo: picture.leadingAnchor, constant: Design.Spacing.s),
             placeholder.trailingAnchor.constraint(lessThanOrEqualTo: picture.trailingAnchor, constant: -Design.Spacing.s),
