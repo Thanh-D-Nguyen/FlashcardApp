@@ -1,3 +1,4 @@
+import Kingfisher
 import UIKit
 
 final class HomeViewController: BaseViewController {
@@ -11,6 +12,23 @@ final class HomeViewController: BaseViewController {
     private var sections: [Section] = []
     private var tableBottomConstraint: NSLayoutConstraint!
     private var adBanner: AdsBannerView?
+    private let kanjiSearch = UISearchTextField()
+    private let kanjiSearchScope = UILabel()
+    private let kanjiSelection = UIButton(type: .system)
+    private let kanjiPreview = UIButton(type: .system)
+    private let kanjiTools = UIStackView()
+    private var gridIDs: [String] = []
+    private var gridColumns = 2
+    private var gridIsVisible = false
+    private var gridAnchor: GridAnchor?
+    private var unfilteredAnchor: GridAnchor?
+    private var appliedQuery = ""
+    private var prefetchers: [IndexPath: (id: UUID, task: ImagePrefetcher)] = [:]
+
+    private struct GridAnchor {
+        let id: String
+        let offsetWithinRow: CGFloat
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -28,6 +46,7 @@ final class HomeViewController: BaseViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         presenter.cancelLoading()
+        stopKanjiPrefetching()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -55,6 +74,9 @@ final class HomeViewController: BaseViewController {
         tableView.backgroundColor = .clear
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.prefetchDataSource = self
+        tableView.keyboardDismissMode = .onDrag
+        tableView.register(J4KanjiGridRowCell.self, forCellReuseIdentifier: J4KanjiGridRowCell.reuseIdentifier)
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 160
         tableView.estimatedSectionHeaderHeight = 32
@@ -133,6 +155,31 @@ final class HomeViewController: BaseViewController {
             stack.addArrangedSubview(lessonsButton)
         }
         [kindControl, totalLabel].forEach(stack.addArrangedSubview)
+        kanjiTools.axis = .vertical
+        kanjiTools.spacing = Design.Spacing.s
+        kanjiSearch.placeholder = NSLocalizedString("Search Kanji", comment: "Search loaded J4 kanji")
+        kanjiSearch.accessibilityIdentifier = "j4_kanji_search"
+        kanjiSearch.returnKeyType = .search
+        kanjiSearch.addAction(UIAction { [weak self] _ in self?.kanjiSearch.resignFirstResponder() }, for: .editingDidEndOnExit)
+        kanjiSearch.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.presenter.searchKanji(self.kanjiSearch.text ?? "")
+        }, for: .editingChanged)
+        kanjiSearch.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        kanjiSearchScope.apply(.metadata)
+        kanjiSearchScope.numberOfLines = 0
+        let selectionActions = UIStackView(arrangedSubviews: [kanjiSelection, kanjiPreview])
+        selectionActions.axis = .vertical
+        selectionActions.spacing = Design.Spacing.xs
+        kanjiSelection.accessibilityIdentifier = "j4_kanji_select"
+        kanjiSelection.addAction(UIAction { [weak self] _ in self?.presenter.toggleKanjiSelection() }, for: .primaryActionTriggered)
+        kanjiPreview.accessibilityIdentifier = "j4_kanji_preview"
+        kanjiPreview.addAction(UIAction { [weak self] _ in
+            self?.kanjiSearch.resignFirstResponder()
+            self?.presenter.previewKanjiGroup()
+        }, for: .primaryActionTriggered)
+        [kanjiSearch, kanjiSearchScope, selectionActions].forEach(kanjiTools.addArrangedSubview)
+        stack.addArrangedSubview(kanjiTools)
         tableView.tableHeaderView = headerView
     }
 
@@ -154,6 +201,21 @@ final class HomeViewController: BaseViewController {
     // MARK: Rendering
 
     private func render() {
+        let showingGrid = presenter.usesKanjiGrid
+        let changedKind = gridIsVisible != showingGrid
+        if gridIsVisible { gridAnchor = currentGridAnchor() }
+        if showingGrid, appliedQuery != presenter.kanjiQuery {
+            if appliedQuery.isEmpty { unfilteredAnchor = gridAnchor }
+            gridAnchor = presenter.kanjiQuery.isEmpty ? unfilteredAnchor : nil
+            appliedQuery = presenter.kanjiQuery
+        }
+        if changedKind && !showingGrid { kanjiSearch.resignFirstResponder() }
+        gridIsVisible = showingGrid
+        gridColumns = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 2
+        gridIDs = showingGrid ? presenter.rows.map(\.id) : []
+        stopKanjiPrefetching()
+        renderKanjiTools()
+
         if presenter.isContent { renderKindChooser() } else { renderSubtitle() }
         sections = Self.makeSections(presenter: presenter, hasStatus: statusText != nil)
         stateView.configure(screenState ?? .empty(title: "", message: nil), onRetry: { [weak self] in self?.presenter.retry() })
@@ -162,7 +224,45 @@ final class HomeViewController: BaseViewController {
         tableView.reloadData()
         // The header's content (kind chooser, total) can change without a view layout pass.
         sizeHeaderToFit()
+        if showingGrid, let gridAnchor, let index = gridIDs.firstIndex(of: gridAnchor.id),
+           let section = sections.firstIndex(of: .content) {
+            let path = IndexPath(row: index / gridColumns, section: section)
+            tableView.layoutIfNeeded()
+            tableView.scrollToRow(at: path, at: .top, animated: false)
+            tableView.layoutIfNeeded()
+            let bottom = max(-tableView.adjustedContentInset.top,
+                             tableView.contentSize.height - tableView.bounds.height + tableView.adjustedContentInset.bottom)
+            let y = tableView.rectForRow(at: path).minY + gridAnchor.offsetWithinRow - tableView.adjustedContentInset.top
+            tableView.setContentOffset(CGPoint(x: 0, y: min(bottom, y)), animated: false)
+        } else if changedKind || showingGrid && !appliedQuery.isEmpty {
+            tableView.setContentOffset(CGPoint(x: 0, y: -tableView.adjustedContentInset.top), animated: false)
+        }
         view.setNeedsLayout()
+    }
+
+    private func currentGridAnchor() -> GridAnchor? {
+        let top = tableView.contentOffset.y + tableView.adjustedContentInset.top
+        guard let section = sections.firstIndex(of: .content),
+              top >= headerView.frame.maxY,
+              let first = tableView.indexPathsForVisibleRows?.first(where: { $0.section == section }),
+              let id = gridIDs.dropFirst(first.row * gridColumns).first else { return nil }
+        return GridAnchor(id: id, offsetWithinRow: top - tableView.rectForRow(at: first).minY)
+    }
+
+    private func renderKanjiTools() {
+        kanjiTools.isHidden = !gridIsVisible
+        guard gridIsVisible else { return }
+        kanjiSearchScope.isHidden = !presenter.canLoadMore
+        kanjiSearchScope.text = NSLocalizedString("Search covers loaded kanji. Load more to include the next page.", comment: "")
+        let selecting = presenter.isSelectingKanji
+        let count = presenter.selectedKanjiIDs.count.formatted(.number.locale(AppLanguage.current.locale))
+        let selectTitle = selecting ? NSLocalizedString("Cancel", comment: "") : NSLocalizedString("Select Kanji to Study", comment: "")
+        kanjiSelection.configuration = Design.Button.secondary(title: selectTitle, traits: traitCollection)
+        kanjiSelection.isEnabled = selecting || !gridIDs.isEmpty
+        kanjiPreview.isHidden = !selecting
+        kanjiPreview.isEnabled = !presenter.selectedKanjiIDs.isEmpty
+        kanjiPreview.configuration = Design.Button.primary(title: String(
+            format: NSLocalizedString("Preview group (%@ of 10)", comment: "Count of kanji selected for study"), count), traits: traitCollection)
     }
 
     /// One line under the large title. Static text (never data-dependent) so the title keeps its height
@@ -183,7 +283,17 @@ final class HomeViewController: BaseViewController {
             totalLabel.text = nil
         }
         totalLabel.isHidden = totalLabel.text == nil
-        guard large else {
+        updateKindMenu(refresh: true)
+    }
+
+    private func updateKindMenu(refresh: Bool = false) {
+        let top = tableView.contentOffset.y + tableView.adjustedContentInset.top
+        let segment = kindControl.convert(kindControl.bounds, to: headerView)
+        let needsMenu = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+            || presenter.hasKanjiGrid && segment.midY < top
+        let hasMenu = navigationItem.rightBarButtonItem != nil
+        guard refresh || hasMenu != needsMenu else { return }
+        guard needsMenu else {
             navigationItem.rightBarButtonItem = nil
             return
         }
@@ -192,7 +302,23 @@ final class HomeViewController: BaseViewController {
                 self?.presenter.selectKind(kind)
             }
         }
-        let item = UIBarButtonItem(title: presenter.kind.title, menu: UIMenu(title: NSLocalizedString("Content", comment: ""), children: actions))
+        var menuItems: [UIMenuElement] = actions
+        if presenter.usesKanjiGrid {
+            let selecting = presenter.isSelectingKanji
+            let selectionAction = UIAction(title: selecting
+                ? NSLocalizedString("Cancel", comment: "")
+                : NSLocalizedString("Select Kanji to Study", comment: "")) { [weak self] _ in
+                    self?.presenter.toggleKanjiSelection()
+                }
+            var studyActions: [UIAction] = [selectionAction]
+            if selecting, !presenter.selectedKanjiIDs.isEmpty {
+                studyActions.append(UIAction(title: kanjiPreview.configuration?.title ?? "") { [weak self] _ in
+                    self?.presenter.previewKanjiGroup()
+                })
+            }
+            menuItems.append(UIMenu(options: .displayInline, children: studyActions))
+        }
+        let item = UIBarButtonItem(title: presenter.kind.title, menu: UIMenu(title: NSLocalizedString("Content", comment: ""), children: menuItems))
         item.accessibilityLabel = String(format: NSLocalizedString("Content type: %@", comment: ""), presenter.kind.title)
         item.accessibilityIdentifier = "level_content_kind"
         navigationItem.rightBarButtonItem = item
@@ -201,6 +327,9 @@ final class HomeViewController: BaseViewController {
     /// Full-area state while there is nothing to list yet.
     private var screenState: StateView.State? {
         guard presenter.rows.isEmpty else { return nil }
+        if gridIsVisible, !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
         if presenter.isLoading { return .loading(NSLocalizedString("Loading…", comment: "")) }
         if let message = presenter.errorMessage { return .error(message: message, retryTitle: NSLocalizedString("Retry", comment: "")) }
         return .empty(title: presenter.isContent ? NSLocalizedString("No content in this section yet.", comment: "") : NSLocalizedString("No levels yet.", comment: ""), message: nil)
@@ -208,11 +337,15 @@ final class HomeViewController: BaseViewController {
 
     /// Footer row once rows exist: loading more, failed page (tap to retry) or "load more".
     private var statusText: String? {
-        guard !presenter.rows.isEmpty else { return nil }
+        let filteredEmpty = gridIsVisible && presenter.rows.isEmpty && !appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !presenter.rows.isEmpty || filteredEmpty else { return nil }
         if presenter.isLoading { return NSLocalizedString("Loading…", comment: "") }
         if let message = presenter.errorMessage { return String(format: NSLocalizedString("%@\nTap to retry.", comment: ""), message) }
-        if presenter.canLoadMore { return NSLocalizedString("Load 30 more", comment: "") }
-        return nil
+        if presenter.canLoadMore {
+            if filteredEmpty { return NSLocalizedString("No matches in loaded kanji. Load more.", comment: "") }
+            return NSLocalizedString("Load 30 more", comment: "")
+        }
+        return filteredEmpty ? NSLocalizedString("No matching kanji.", comment: "") : nil
     }
 }
 
@@ -252,11 +385,17 @@ extension HomeViewController {
 extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int { sections.count }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard presenter != nil, presenter.hasKanjiGrid else { return }
+        updateKindMenu()
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
         case .featured: return 1
         case .levels(let indices): return indices.count
-        case .content: return presenter.rows.count
+        case .content:
+            return gridIsVisible ? (gridIDs.count + gridColumns - 1) / gridColumns : presenter.rows.count
         case .status: return 1
         }
     }
@@ -272,6 +411,16 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if gridIsVisible, sections[indexPath.section] == .content {
+            let cell = tableView.dequeueReusableCell(withIdentifier: J4KanjiGridRowCell.reuseIdentifier, for: indexPath) as! J4KanjiGridRowCell
+            let start = indexPath.row * gridColumns
+            cell.configure(rows: Array(presenter.rows.dropFirst(start).prefix(gridColumns)), columns: gridColumns,
+                           selecting: presenter.isSelectingKanji, selection: presenter.selectedKanjiIDs) { [weak self] id in
+                guard let self, let index = self.presenter.rows.firstIndex(where: { $0.id == id }) else { return }
+                self.presenter.selectRow(at: index)
+            }
+            return cell
+        }
         guard let index = rowIndex(at: indexPath) else { return statusCell(for: tableView) }
         let row = presenter.rows[index]
         let cell: UITableViewCell
@@ -314,8 +463,9 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { .leastNormalMagnitude }
 
     private func statusCell(for tableView: UITableView) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "home_status_cell")
-            ?? UITableViewCell(style: .default, reuseIdentifier: "home_status_cell")
+        let reuseID = gridIsVisible ? "j4_kanji_status_cell" : "home_status_cell"
+        let cell = tableView.dequeueReusableCell(withIdentifier: reuseID)
+            ?? UITableViewCell(style: .default, reuseIdentifier: reuseID)
         var content = cell.defaultContentConfiguration()
         let isError = presenter.errorMessage != nil && !presenter.isLoading
         let actionable = !presenter.isLoading && (isError || presenter.canLoadMore)
@@ -340,12 +490,17 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
         cell.selectionStyle = actionable ? .default : .none
         cell.accessibilityIdentifier = "home_status"
         cell.accessibilityTraits = actionable ? .button : .staticText
+        if gridIsVisible {
+            cell.isAccessibilityElement = true
+            cell.accessibilityLabel = content.text
+        }
         cell.contentConfiguration = content
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+        tableView.deselectRow(at: indexPath, animated: !UIAccessibility.isReduceMotionEnabled)
+        if gridIsVisible, sections[indexPath.section] == .content { return }
         if let index = rowIndex(at: indexPath) {
             presenter.selectRow(at: index)
         } else if presenter.errorMessage != nil {
@@ -353,6 +508,289 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
         } else {
             presenter.loadMore()
         }
+    }
+}
+
+extension HomeViewController: UITableViewDataSourcePrefetching {
+    func tableView(_ tableView: UITableView, prefetchRowsAt indexPaths: [IndexPath]) {
+        guard gridIsVisible else { return }
+        for path in indexPaths.prefix(4) where prefetchers.count < 4 && prefetchers[path] == nil {
+            guard sections.indices.contains(path.section), sections[path.section] == .content else { continue }
+            let urls = presenter.rows.dropFirst(path.row * gridColumns).prefix(gridColumns).compactMap(\.illustrationURL)
+            guard !urls.isEmpty else { continue }
+            let id = UUID()
+            let prefetcher = ImagePrefetcher(urls: urls, options: J4KanjiTile.imageOptions) { [weak self] _, _, _ in
+                guard self?.prefetchers[path]?.id == id else { return }
+                self?.prefetchers.removeValue(forKey: path)
+            }
+            prefetchers[path] = (id, prefetcher)
+            prefetcher.start()
+        }
+    }
+
+    func tableView(_ tableView: UITableView, cancelPrefetchingForRowsAt indexPaths: [IndexPath]) {
+        for path in indexPaths { prefetchers.removeValue(forKey: path)?.task.stop() }
+    }
+
+    private func stopKanjiPrefetching() {
+        let active = prefetchers.values
+        prefetchers.removeAll()
+        active.forEach { $0.task.stop() }
+    }
+}
+
+private final class J4KanjiGridRowCell: UITableViewCell {
+    static let reuseIdentifier = "j4_kanji_grid_row"
+    private let tiles = [J4KanjiTile(), J4KanjiTile()]
+    private let rowStack = UIStackView()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        separatorInset.left = .greatestFiniteMagnitude
+        rowStack.spacing = Design.Spacing.s
+        rowStack.distribution = .fillEqually
+        rowStack.translatesAutoresizingMaskIntoConstraints = false
+        tiles.forEach(rowStack.addArrangedSubview)
+        contentView.addSubview(rowStack)
+        NSLayoutConstraint.activate([
+            rowStack.topAnchor.constraint(equalTo: contentView.topAnchor),
+            rowStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.s),
+            rowStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
+            rowStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.gutter)
+        ])
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        tiles.forEach { $0.clear() }
+    }
+
+    func configure(rows: [HomeRow], columns: Int, selecting: Bool, selection: Set<String>, onTap: @escaping (String) -> Void) {
+        accessibilityElements = Array(tiles.prefix(rows.count))
+        for (index, tile) in tiles.enumerated() {
+            tile.isHidden = index >= columns
+            guard index < rows.count else {
+                tile.clear()
+                tile.alpha = 0
+                continue
+            }
+            tile.alpha = 1
+            let row = rows[index]
+            tile.configure(row, selecting: selecting, selected: selection.contains(row.id),
+                           canSelect: selection.count < J4KanjiStudyGroup.limit) { onTap(row.id) }
+        }
+    }
+}
+
+private final class J4KanjiTile: UIButton {
+    // Fixed display height and a common cache key for the grid, prefetch, and the group preview.
+    static let imageOptions: KingfisherOptionsInfo = [
+        .processor(DownsamplingImageProcessor(size: CGSize(width: 360, height: 360))),
+        .scaleFactor(1)
+    ]
+
+    private let art = UIImageView()
+    private let glyph = UILabel()
+    private let placeholder = UILabel()
+    private let meaning = UILabel()
+    private let reading = UILabel()
+    private let check = UIImageView()
+    private var onTap: (() -> Void)?
+    private var imageURL: URL?
+
+    init() {
+        super.init(frame: .zero)
+        applyCardSurface(radius: Design.Radius.control)
+        let picture = UIView()
+        picture.backgroundColor = Design.Color.highlight
+        picture.layer.cornerRadius = Design.Radius.control
+        picture.clipsToBounds = true
+        art.contentMode = .scaleAspectFit
+        art.translatesAutoresizingMaskIntoConstraints = false
+        picture.addSubview(art)
+        glyph.apply(.title)
+        glyph.adjustsFontForContentSizeCategory = true
+        glyph.textAlignment = .center
+        glyph.accessibilityLanguage = "ja-JP"
+        glyph.font = UIFontMetrics(forTextStyle: .title3).scaledFont(for: .systemFont(ofSize: 22, weight: .semibold))
+        glyph.backgroundColor = Design.Color.surface
+        glyph.layer.cornerRadius = Design.Spacing.xs
+        glyph.clipsToBounds = true
+        glyph.translatesAutoresizingMaskIntoConstraints = false
+        picture.addSubview(glyph)
+        placeholder.font = UIFontMetrics(forTextStyle: .title1).scaledFont(for: .systemFont(ofSize: 38, weight: .semibold))
+        placeholder.adjustsFontForContentSizeCategory = true
+        placeholder.textAlignment = .center
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        picture.addSubview(placeholder)
+
+        check.translatesAutoresizingMaskIntoConstraints = false
+        check.tintColor = Design.Color.accent
+        picture.addSubview(check)
+        meaning.apply(.meaning)
+        reading.apply(.reading)
+        [meaning, reading].forEach { $0.numberOfLines = 0 }
+        let stack = UIStackView(arrangedSubviews: [picture, meaning, reading])
+        stack.axis = .vertical
+        stack.spacing = Design.Spacing.xs
+        stack.isUserInteractionEnabled = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        let pictureHeight = picture.heightAnchor.constraint(equalToConstant: 104)
+        pictureHeight.priority = UILayoutPriority(999)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.s),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Design.Spacing.s),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.s),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.s),
+            pictureHeight,
+            glyph.leadingAnchor.constraint(equalTo: picture.leadingAnchor, constant: Design.Spacing.xs),
+            glyph.bottomAnchor.constraint(equalTo: picture.bottomAnchor, constant: -Design.Spacing.xs),
+            glyph.widthAnchor.constraint(greaterThanOrEqualToConstant: 36),
+            art.leadingAnchor.constraint(equalTo: picture.leadingAnchor),
+            art.trailingAnchor.constraint(equalTo: picture.trailingAnchor),
+            art.topAnchor.constraint(equalTo: picture.topAnchor),
+            art.bottomAnchor.constraint(equalTo: picture.bottomAnchor),
+            placeholder.centerXAnchor.constraint(equalTo: picture.centerXAnchor),
+            placeholder.centerYAnchor.constraint(equalTo: picture.centerYAnchor),
+            check.topAnchor.constraint(equalTo: picture.topAnchor, constant: Design.Spacing.xs),
+            check.trailingAnchor.constraint(equalTo: picture.trailingAnchor, constant: -Design.Spacing.xs)
+        ])
+        addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    func clear() {
+        onTap = nil
+        isEnabled = false
+        meaning.text = nil
+        reading.text = nil
+        loadArt(nil)
+    }
+
+    func configure(_ row: HomeRow, selecting: Bool = false, selected: Bool = false,
+                   canSelect: Bool = true, onTap: (() -> Void)? = nil, revealOnly: Bool = false) {
+        self.onTap = onTap
+        glyph.text = row.title
+        placeholder.text = revealOnly ? nil : row.title
+        meaning.text = row.meaning
+        meaning.isHidden = row.studyMeaning == nil
+        reading.text = row.reading
+        reading.isHidden = row.reading == nil
+        check.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "circle")
+        check.isHidden = !selecting
+        isEnabled = onTap != nil && (!selecting || selected || (canSelect && row.studyMeaning != nil && UUID(uuidString: row.id) != nil))
+        accessibilityIdentifier = "home_row_\(row.id)"
+        accessibilityLabel = [revealOnly ? nil : row.title, row.meaning, row.reading].compactMap { $0 }.joined(separator: ", ")
+        accessibilityTraits = onTap == nil ? .staticText : (selected ? [.button, .selected] : .button)
+        loadArt(row.illustrationURL)
+        glyph.isHidden = revealOnly || art.image == nil
+        placeholder.isHidden = revealOnly || art.image != nil
+        art.superview?.isHidden = revealOnly && row.illustrationURL == nil
+    }
+
+    private func loadArt(_ url: URL?) {
+        guard imageURL != url else { return }
+        imageURL = url
+        art.kf.cancelDownloadTask()
+        art.image = nil
+        if let url {
+            art.kf.setImage(with: url, options: Self.imageOptions) { [weak self] result in
+                guard let self, self.imageURL == url, case .success = result else { return }
+                self.glyph.isHidden = self.placeholder.text == nil
+                self.placeholder.isHidden = true
+            }
+        }
+    }
+}
+
+final class J4KanjiPreviewViewController: UIViewController {
+    private let rows: [HomeRow]
+    var cancel: (() -> Void)?
+    var save: (() -> Void)?
+
+    init(rows: [HomeRow]) {
+        self.rows = rows
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = NSLocalizedString("Preview J4 Group", comment: "")
+        view.backgroundColor = Design.Color.background
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in
+            self?.cancel?()
+        })
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: NSLocalizedString("Save group", comment: ""),
+            primaryAction: UIAction { [weak self] _ in self?.save?() })
+        navigationItem.rightBarButtonItem?.accessibilityIdentifier = "j4_kanji_save"
+
+        let scroll = UIScrollView()
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = Design.Spacing.m
+        stack.isLayoutMarginsRelativeArrangement = true
+        stack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.gutter,
+                                                                 bottom: Design.Spacing.l, trailing: Design.Spacing.gutter)
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor)
+        ])
+
+        let instructions = UILabel()
+        instructions.apply(.metadata)
+        instructions.numberOfLines = 0
+        instructions.text = NSLocalizedString("Recall the meaning before flipping the card.", comment: "")
+        stack.addArrangedSubview(instructions)
+
+        for row in rows {
+            let front = UILabel()
+            front.apply(.title)
+            front.textAlignment = .center
+            front.text = row.title
+            front.accessibilityLanguage = "ja-JP"
+            let back = J4KanjiTile()
+            back.configure(row, revealOnly: true)
+            let pair = UIStackView(arrangedSubviews: [
+                face(NSLocalizedString("Front", comment: ""), content: front),
+                face(NSLocalizedString("Back", comment: ""), content: back)
+            ])
+            pair.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+            pair.distribution = .fillEqually
+            pair.alignment = .top
+            pair.spacing = Design.Spacing.s
+            stack.addArrangedSubview(pair)
+        }
+    }
+
+    private func face(_ title: String, content: UIView) -> UIStackView {
+        let label = UILabel()
+        label.apply(.metadata)
+        label.numberOfLines = 0
+        label.text = title
+        let stack = UIStackView(arrangedSubviews: [label, content])
+        stack.axis = .vertical
+        stack.spacing = Design.Spacing.xs
+        return stack
     }
 }
 

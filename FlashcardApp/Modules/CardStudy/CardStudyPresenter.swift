@@ -18,6 +18,7 @@ struct StudyCardState: Equatable {
     let isFlipped: Bool
     /// "Photo by …" for a picture chosen from a provider; empty when there is none to show.
     var imageCredit: String = ""
+    var revealsReadingOnBack = false
 }
 
 struct StudyQuizState: Equatable {
@@ -106,6 +107,7 @@ struct CardStudyState: Equatable {
     var summary: StudySummary
     /// Every card has a kana reading to type, so the typing mode is available.
     var canType = false
+    var isKanjiRecall = false
     var typing: StudyTypingState?
 }
 
@@ -152,6 +154,9 @@ protocol CardStudyPresenterInterface: AnyObject {
 
 final class CardStudyPresenter {
     private let deckId: String
+    private var isKanjiRecall: Bool {
+        deckId == J4KanjiStudyGroup.deckKey || deck?.clientDeckKey == J4KanjiStudyGroup.deckKey
+    }
     /// Study only these cards, in this order (a session planned on Today); nil studies the whole deck.
     private let cardIDs: [String]?
     private let interactor: CardStudyInteractorInterface
@@ -245,7 +250,7 @@ final class CardStudyPresenter {
         if changed {
             // A planned session keeps the order it was planned in (oldest due first).
             // The quiz of a planned session draws its wrong answers from the whole deck, so it is a quiz even for one due card.
-            session = StudySession(cards: cards, quizPool: cardIDs == nil ? nil : wholeDeck, mode: preferences.mode,
+            session = StudySession(cards: cards, quizPool: cardIDs == nil ? nil : wholeDeck, mode: isKanjiRecall ? .flip : preferences.mode,
                                    shuffled: cardIDs == nil && preferences.isShuffled, random: random)
             startRun()
             preloadCredits(for: cards)
@@ -341,7 +346,7 @@ final class CardStudyPresenter {
     private func publish(_ transition: CardStudyTransition) {
         guard let deck else { return }
         // The reading in view before the answer is help; the result is recorded as such.
-        if preferences.isReadingVisible, session.mode != .type, let card = session.current, !card.reading.isEmpty { session.noteHint(.reading) }
+        if !isKanjiRecall, preferences.isReadingVisible, session.mode != .type, let card = session.current, !card.reading.isEmpty { session.noteHint(.reading) }
         syncExamples(deck: deck)
         view?.render(makeState(deck: deck), transition: transition)
         if transition != .none, !session.isFinished, session.current != nil { autoSpeakIfNeeded() }
@@ -362,8 +367,11 @@ final class CardStudyPresenter {
         let progressText = String(format: NSLocalizedString("%1$lld of %2$lld", comment: "Study progress: position of total"),
                                   min(session.position + 1, max(session.count, 1)), session.count)
         let card = current.map {
-            StudyCardState(front: $0.front, back: $0.back, reading: $0.reading, note: $0.note,
-                           imageReference: $0.imageReference, isFlipped: session.isFlipped, imageCredit: credit(for: $0.imageReference))
+            let revealsHints = !isKanjiRecall || session.isFlipped
+            let image = revealsHints ? $0.imageReference : ""
+            return StudyCardState(front: $0.front, back: $0.back, reading: revealsHints ? $0.reading : "", note: $0.note,
+                                  imageReference: image, isFlipped: session.isFlipped, imageCredit: credit(for: image),
+                                  revealsReadingOnBack: isKanjiRecall)
         }
         var quiz: StudyQuizState?
         if session.mode == .quiz, let current { quiz = StudyQuizState(options: session.options, selected: session.selectedOption, correct: current.back) }
@@ -381,12 +389,12 @@ final class CardStudyPresenter {
             deckName: deck.name,
             direction: deck.sortingLanguage,
             mode: session.mode,
-            canQuiz: session.canQuiz,
+            canQuiz: !isKanjiRecall && session.canQuiz,
             isShuffled: session.isShuffled,
             // The reading is the answer when typing: it is never on the front then.
-            readingVisible: preferences.isReadingVisible && session.mode != .type,
-            imagesVisible: preferences.areImagesVisible,
-            autoSpeak: preferences.autoSpeak,
+            readingVisible: isKanjiRecall ? session.isFlipped : preferences.isReadingVisible && session.mode != .type,
+            imagesVisible: isKanjiRecall || preferences.areImagesVisible,
+            autoSpeak: !isKanjiRecall && preferences.autoSpeak,
             deckHasImages: session.cards.contains { !$0.imageReference.isEmpty },
             progressText: progressText,
             progress: session.count == 0 ? 0 : Float(savedAttemptIds.count) / Float(session.count),
@@ -400,7 +408,8 @@ final class CardStudyPresenter {
             isPrimaryEnabled: enabled,
             review: review,
             summary: makeSummary(),
-            canType: session.canType,
+            canType: !isKanjiRecall && session.canType,
+            isKanjiRecall: isKanjiRecall,
             typing: typing)
     }
 
@@ -489,7 +498,7 @@ final class CardStudyPresenter {
     }
 
     private func autoSpeakIfNeeded() {
-        guard preferences.autoSpeak else { return }
+        guard !isKanjiRecall, preferences.autoSpeak else { return }
         speakCurrent()
     }
 }
@@ -572,7 +581,7 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
     }
 
     func setMode(_ mode: StudyMode) {
-        guard canChange else { return }
+        guard !isKanjiRecall, canChange else { return }
         preferences.mode = mode
         session.setMode(mode)
         startRun()
@@ -588,16 +597,19 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
     }
 
     func setReadingVisible(_ visible: Bool) {
+        guard !isKanjiRecall else { return }
         preferences.isReadingVisible = visible
         publish(.none)
     }
 
     func setImagesVisible(_ visible: Bool) {
+        guard !isKanjiRecall else { return }
         preferences.areImagesVisible = visible
         publish(.none)
     }
 
     func setAutoSpeak(_ enabled: Bool) {
+        guard !isKanjiRecall else { return }
         preferences.autoSpeak = enabled
         if enabled { speakCurrent() } else { speech.stop() }
         publish(.none)
@@ -607,6 +619,7 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
     func speakCurrent() {
         guard let card = session.current else { return }
         let showingBack = session.mode == .flip && session.isFlipped
+        guard !isKanjiRecall || showingBack else { return }
         let text = showingBack ? card.back : card.front
         if !showingBack { session.noteHint(.audio) }
         speech.speak(text, languageCode: languageCode(for: card, front: !showingBack))

@@ -11,6 +11,14 @@ struct KanjiWritingQuestion: Equatable {
 }
 
 enum KanjiWritingQuestions {
+    static let bundledTemplates = Result { try HandwritingTemplateStore.load() }
+    private static let knownScalars = Set((try? bundledTemplates.get())?.templates.map(\.scalar) ?? [])
+
+    static func hasTemplate(_ text: String) -> Bool {
+        guard text.unicodeScalars.count == 1, let scalar = text.unicodeScalars.first else { return false }
+        return knownScalars.contains(scalar.value)
+    }
+
     /// A CJK ideograph (kanji), not kana or Latin.
     static func isKanji(_ character: Character) -> Bool {
         character.unicodeScalars.count == 1 && character.unicodeScalars.allSatisfy {

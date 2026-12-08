@@ -15,8 +15,8 @@ class DeskManagement: DeskRepositoryInterface {
     static let shared = DeskManagement()
     static let didDeleteDeck = Notification.Name("DeskManagement.didDeleteDeck")
 
-    static let systemDeckKeys: Set<String> = ["dictionary-saved", "lesson-words", "magazine", "life-learning"]
-    static let systemCardPrefixes: [String] = ["dict:", "lesson:", "magazine:", "life:"]
+    static let systemDeckKeys: Set<String> = ["dictionary-saved", "lesson-words", "magazine", "life-learning", "j4-kanji"]
+    static let systemCardPrefixes: [String] = ["dict:", "lesson:", "magazine:", "life:", "j4-kanji:"]
 
     /// Hook invoked on the main thread after a signed-in account mutates a deck or card locally.
     static var onLocalMutation: ((String) -> Void)?

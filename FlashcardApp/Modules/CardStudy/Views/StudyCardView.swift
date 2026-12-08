@@ -87,6 +87,9 @@ final class StudyCardView: UIView {
         addSubview(stack)
         addSubview(creditButton)
         imageHeight = imageView.heightAnchor.constraint(equalToConstant: 200)
+        imageHeight.priority = UILayoutPriority(999)
+        let speakerWidth = speakButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        speakerWidth.priority = UILayoutPriority(999)
         stackBottom = stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -Design.Spacing.xl)
         let stackCenterY = stack.centerYAnchor.constraint(equalTo: centerYAnchor)
         stackCenterY.priority = .defaultHigh
@@ -99,7 +102,7 @@ final class StudyCardView: UIView {
             stackCenterY,
             stack.topAnchor.constraint(greaterThanOrEqualTo: headerRow.bottomAnchor, constant: Design.Spacing.s),
             stackBottom,
-            speakButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            speakerWidth,
             speakButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             creditButton.trailingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: -6),
             creditButton.bottomAnchor.constraint(equalTo: imageView.bottomAnchor, constant: -6),
@@ -189,7 +192,7 @@ final class StudyCardView: UIView {
         // The headword is the big mark; a meaning in the learner's language is set a size down.
         let big = japaneseVisible || !showingBack
         termLabel.font = big ? termFont : answerFont
-        let reading = showingBack ? "" : card.reading
+        let reading = showingBack == card.revealsReadingOnBack ? card.reading : ""
         readingLabel.text = reading
         readingLabel.isHidden = reading.isEmpty || !readingVisible
         let note = showingBack ? card.note : ""

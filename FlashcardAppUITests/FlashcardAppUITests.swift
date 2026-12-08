@@ -77,6 +77,77 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    func testJ4KanjiGridSearchWritingAndRecall() {
+        let app = makeApp()
+        app.launch()
+        openLevels(app)
+        let levels = app.tables["home_levels"]
+        let kanji = app.buttons["home_kind_J4_kanji"]
+        XCTAssertTrue(kanji.waitForExistence(timeout: 20))
+        for _ in 0..<3 where !kanji.isHittable { levels.swipeUp() }
+        kanji.tap()
+
+        let content = app.tables["level_content"]
+        let field = content.descendants(matching: .any)["j4_kanji_search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let first = content.buttons["home_row_e40805a8-02cd-4fde-a535-8aafc5236067"]
+        let second = content.buttons["home_row_96fdfafd-206a-4da9-ab4f-f3bff49835b9"]
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
+        XCTAssertEqual(first.frame.minY, second.frame.minY, accuracy: 1)
+        attachScreenshot(app, name: "j4-kanji-grid")
+
+        field.tap()
+        field.typeText("hoi\n")
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertFalse(second.exists)
+        first.tap()
+        let writing = app.buttons["level_entry_write_kanji"]
+        XCTAssertTrue(writing.waitForExistence(timeout: 10))
+        for _ in 0..<3 where !writing.isHittable { app.scrollViews["level_entry_detail"].swipeUp() }
+        writing.tap()
+        XCTAssertTrue(app.staticTexts["kanji_writing_word"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["kanji_writing_word"].label, "□")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertFalse(second.exists)
+        app.buttons["j4_kanji_select"].tap()
+        first.tap()
+        app.buttons["j4_kanji_preview"].tap()
+        XCTAssertTrue(app.buttons["j4_kanji_save"].waitForExistence(timeout: 10))
+        app.buttons["j4_kanji_save"].tap()
+        let result = app.alerts.firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.buttons["Học ngay"].tap()
+        let card = app.buttons["study_card"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("会"))
+        XCTAssertFalse(card.label.contains("HỘI"))
+        XCTAssertFalse(card.label.contains("カイ"))
+        app.buttons["study_primary"].tap()
+        XCTAssertTrue(card.label.contains("HỘI"))
+        XCTAssertTrue(card.label.contains("カイ"))
+        app.buttons["study_rate_remembered"].tap()
+        XCTAssertTrue(app.staticTexts["study_save_status"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3) + "nhuc\n")
+        XCTAssertEqual(field.value as? String, "nhuc")
+        let meat = content.buttons["home_row_f88a033b-75b5-41b1-a7de-51428b7b36a4"]
+        let loadMore = content.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "home_status", "Tải thêm")).firstMatch
+        for _ in 0..<5 {
+            XCTAssertTrue(loadMore.waitForExistence(timeout: 10))
+            loadMore.tap()
+        }
+        XCTAssertTrue(meat.waitForExistence(timeout: 10))
+        XCTAssertTrue(meat.label.contains("肉"))
+        XCTAssertFalse(loadMore.exists)
+        attachScreenshot(app, name: "j4-kanji-last-page-art")
+    }
+
     func testLiveDictionarySearchDisplaysJapaneseAndVietnamese() {
         let app = makeApp()
         app.launch()

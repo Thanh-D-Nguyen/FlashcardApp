@@ -53,8 +53,8 @@ final class CardStudyPresenterTests: XCTestCase {
         return entity
     }
 
-    private func start(onFirstSavedAttempt: (() -> Void)? = nil) {
-        presenter = CardStudyPresenter(deckId: "deck", interactor: interactor, wireframe: wireframe, preferences: preferences,
+    private func start(deckID: String = "deck", onFirstSavedAttempt: (() -> Void)? = nil) {
+        presenter = CardStudyPresenter(deckId: deckID, interactor: interactor, wireframe: wireframe, preferences: preferences,
                                        speech: speech, random: { $0.lowerBound }, examples: examples,
                                        exampleStore: exampleStore ?? RealmCardExampleStore(), reviewHistory: history, ownerKey: { [unowned self] in owner },
                                        onFirstSavedAttempt: onFirstSavedAttempt)
@@ -63,6 +63,41 @@ final class CardStudyPresenterTests: XCTestCase {
     }
 
     private var state: CardStudyState { view.renders.last!.state }
+
+    func testJ4RecallRevealsArtAndReadingOnlyAfterFlipAndRatesOnce() {
+        let deck = makeDeck(1)
+        let card = deck.cards[0]
+        card.frontText = "会"
+        card.frontExtraText = "カイ"
+        card.backText = "HỘI"
+        card.imageUrl = "https://example.com/art.webp"
+        deck.clientDeckKey = J4KanjiStudyGroup.deckKey
+        interactor.deck = deck
+        preferences.mode = .quiz
+        preferences.isReadingVisible = true
+        preferences.areImagesVisible = false
+        preferences.autoSpeak = true
+        start(deckID: UUID().uuidString)
+
+        XCTAssertEqual(state.mode, .flip)
+        XCTAssertEqual(state.card?.front, "会")
+        XCTAssertEqual(state.card?.reading, "")
+        XCTAssertEqual(state.card?.imageReference, "")
+        XCTAssertFalse(state.review.canRate)
+        XCTAssertFalse(state.review.usedReadingHint)
+        presenter.speakCurrent()
+        XCTAssertTrue(speech.spoken.isEmpty)
+        presenter.flip()
+        XCTAssertEqual(state.card?.back, "HỘI")
+        XCTAssertEqual(state.card?.reading, "カイ")
+        XCTAssertEqual(state.card?.imageReference, card.imageUrl)
+        XCTAssertTrue(state.review.canRate)
+        XCTAssertEqual(state.review.savedCount, 0)
+        presenter.rate(.remembered)
+        presenter.rate(.remembered)
+        XCTAssertEqual(state.review.savedCount, 1)
+        XCTAssertFalse(state.review.usedReadingHint)
+    }
 
     func test_opensOnTheFirstCardWithAShowAnswerButton() {
         start()

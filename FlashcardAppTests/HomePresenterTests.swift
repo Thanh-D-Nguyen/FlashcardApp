@@ -1,3 +1,4 @@
+import RealmSwift
 import RxSwift
 import XCTest
 @testable import FlashcardApp
@@ -252,6 +253,112 @@ final class HomePresenterTests: XCTestCase {
         XCTAssertNil(plusWireframe.lessonsLevel)
     }
 
+    func testJ4RestoresLoadedKanjiAfterSwitchingTabs() {
+        let interactor = LevelHomeInteractorStub()
+        let level = BJTLevelDTO(code: "J4", nameVi: "J4", descriptionVi: "", vocabCount: 60, kanjiCount: 40, grammarCount: 20)
+        let presenter = HomePresenter(interactor: interactor, wireframe: LevelHomeWireframeSpy(), level: level, kind: .kanji)
+        presenter.viewDidLoad()
+        interactor.pages[0].onNext(makeRows(30))
+        presenter.selectKind(.grammar)
+        presenter.selectKind(.kanji)
+        XCTAssertEqual(presenter.rows.map(\.id), makeRows(30).map(\.id))
+        XCTAssertTrue(presenter.canLoadMore)
+        presenter.loadMore()
+        XCTAssertEqual(interactor.offsets, [0, 0, 30])
+    }
+
+    func testJ4SearchMatchesVietnameseWithoutAccentsAndFindsLaterPages() {
+        let interactor = LevelHomeInteractorStub()
+        let presenter = HomePresenter(interactor: interactor, wireframe: LevelHomeWireframeSpy(), level: j4, kind: .kanji)
+        presenter.viewDidLoad()
+        interactor.pages[0].onNext(makeRows(30))
+        presenter.searchKanji(" dong ")
+        XCTAssertTrue(presenter.rows.isEmpty)
+        XCTAssertTrue(presenter.canLoadMore)
+        presenter.loadMore()
+        interactor.pages[1].onNext([HomeRow(id: UUID().uuidString, title: "同", subtitle: "", detail: "",
+                                           reading: "ドウ", meaning: "ĐỒNG")])
+        XCTAssertEqual(presenter.rows.map(\.title), ["同"])
+        XCTAssertFalse(presenter.canLoadMore)
+        presenter.searchKanji("ドウ")
+        XCTAssertEqual(presenter.rows.map(\.title), ["同"])
+        presenter.searchKanji("")
+        XCTAssertEqual(presenter.rows.count, 31)
+    }
+
+    func testJ4ArtAndGroupSelectionFollowSourceIdentity() {
+        let interactor = LevelHomeInteractorStub()
+        let wireframe = LevelHomeWireframeSpy()
+        let source = (0..<12).map { index in
+            HomeRow(id: UUID().uuidString, title: index == 0 ? "会" : "同", subtitle: "", detail: "", meaning: "Nghĩa")
+        }
+        interactor.art = ["会", "日"].enumerated().map { index, glyph in
+            KanjiCardItem(.init(id: source[index].id.lowercased(), character: glyph, position: index,
+                                illustrationUrl: "https://example.com/\(index).webp"))
+        }
+        let presenter = HomePresenter(interactor: interactor, wireframe: wireframe, level: j4, kind: .kanji)
+        presenter.viewDidLoad()
+        interactor.pages[0].onNext(source)
+        XCTAssertEqual(presenter.rows.map(\.id), source.map(\.id))
+        XCTAssertNotNil(presenter.rows[0].illustrationURL)
+        XCTAssertNil(presenter.rows[1].illustrationURL, "A different glyph must never get this illustration")
+        presenter.toggleKanjiSelection()
+        for index in presenter.rows.indices { presenter.selectRow(at: index) }
+        XCTAssertNil(wireframe.openedEntry)
+        presenter.searchKanji("会")
+        presenter.previewKanjiGroup()
+        XCTAssertEqual(wireframe.previewed.map(\.id), source.prefix(10).map(\.id))
+        presenter.selectRow(at: 0)
+        XCTAssertEqual(presenter.selectedKanjiIDs.count, 9)
+    }
+
+    func testJ4GroupIsIdempotentAndSeparateForEachRealmOwner() throws {
+        let previous = RealmService.shared.realm
+        let realm = try Realm(configuration: Realm.Configuration(inMemoryIdentifier: UUID().uuidString, objectTypes: RealmService.storedTypes))
+        RealmService.shared.realm = realm
+        defer { RealmService.shared.realm = previous }
+        var owner = ""
+        let repository = DeskManagement(ownerKey: { owner })
+        let cards = CardManagement(desks: repository)
+        let id = UUID()
+        let art = URL(string: "https://example.com/art.webp")
+        let first = HomeRow(id: id.uuidString, title: "会", subtitle: "", detail: "", reading: "カイ", meaning: "HỘI", illustrationURL: art)
+        let repeated = HomeRow(id: id.uuidString.lowercased(), title: "会", subtitle: "", detail: "", meaning: "HỘI")
+        let missing = HomeRow(id: UUID().uuidString, title: "空", subtitle: "", detail: "")
+        let result = try J4KanjiStudyGroup.save([first, repeated, missing], decks: repository, cards: cards)
+        XCTAssertEqual(result.added, 1)
+        XCTAssertEqual(result.alreadySaved, 0)
+        XCTAssertTrue(try XCTUnwrap(result.cardIDs.first).hasSuffix(id.uuidString.lowercased()))
+        let stored = try XCTUnwrap(repository.desk(withId: result.deckID)?.cards.first)
+        XCTAssertEqual(stored.frontText, first.title)
+        XCTAssertEqual(stored.backText, first.meaning)
+        XCTAssertEqual(stored.imageUrl, art?.absoluteString)
+        let again = try J4KanjiStudyGroup.save([repeated], decks: repository, cards: cards)
+        XCTAssertEqual(again.added, 0)
+        XCTAssertEqual(again.alreadySaved, 1)
+        XCTAssertEqual(again.cardIDs, result.cardIDs)
+        owner = UUID().uuidString
+        let other = try J4KanjiStudyGroup.save([first], decks: repository, cards: cards)
+        XCTAssertEqual(other.added, 1)
+        XCTAssertNotEqual(other.deckID, result.deckID)
+        XCTAssertNotEqual(other.cardIDs, result.cardIDs)
+        let otherAgain = try J4KanjiStudyGroup.save([repeated], decks: repository, cards: cards)
+        XCTAssertEqual(otherAgain.alreadySaved, 1)
+        XCTAssertEqual(otherAgain.cardIDs, other.cardIDs)
+        XCTAssertEqual(repository.getAll().count, 1)
+
+        // Guest merge has the same logical deck/card keys despite distinct Realm primary keys.
+        try SyncCoordinator(realmProvider: { realm }).mergeGuestData(into: owner)
+        let afterMerge = try J4KanjiStudyGroup.save([repeated], decks: repository, cards: cards)
+        XCTAssertEqual(afterMerge.alreadySaved, 1)
+        XCTAssertEqual(afterMerge.cardIDs, other.cardIDs)
+        XCTAssertEqual(repository.getAll().first?.cards.count, 1)
+    }
+
+    private var j4: BJTLevelDTO {
+        BJTLevelDTO(code: "J4", nameVi: "J4", descriptionVi: "", vocabCount: 60, kanjiCount: 167, grammarCount: 20)
+    }
+
     private func makeRows(_ count: Int) -> [HomeRow] {
         (0..<count).map { HomeRow(id: "id-\($0)", title: "語", subtitle: "Nghĩa", detail: "Nghĩa đầy đủ") }
     }
@@ -260,6 +367,8 @@ final class HomePresenterTests: XCTestCase {
 private final class LevelHomeInteractorStub: HomeInteractorInterface {
     var levels: Single<[BJTLevelDTO]> = .just([])
     var listCalls = 0
+    var art: [KanjiCardItem] = []
+    func kanjiArt() -> Single<[KanjiCardItem]> { .just(art) }
     var pages: [PublishSubject<[HomeRow]>] = []
     var offsets: [Int] = []
     var kinds: [HomeContentKind] = []
@@ -285,4 +394,6 @@ private final class LevelHomeWireframeSpy: HomeWireframeInterface {
     func showLevel(_ level: BJTLevelDTO, kind: HomeContentKind) { openedLevel = level; openedKind = kind }
     func showEntry(_ entry: LevelEntry, level: BJTLevelDTO) { openedEntry = entry; openedEntryLevel = level }
     func showLessons(level: BJTLevelDTO) { lessonsLevel = level }
+    var previewed: [HomeRow] = []
+    func showKanjiPreview(_ rows: [HomeRow], save: @escaping () throws -> J4KanjiStudyGroup) { previewed = rows }
 }

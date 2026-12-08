@@ -431,11 +431,18 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
                                readingVisible: state.readingVisible, imagesVisible: state.imagesVisible, style: state.style)
             cardView.accessibilityHint = isQuiz ? nil : NSLocalizedString("Double-tap to flip the card", comment: "")
             cardView.isAccessibilityElement = true
+            let canSpeak = !state.isKanjiRecall || card.isFlipped
+            cardView.speakButton.isHidden = !canSpeak
             cardView.accessibilityCustomActions = [
-                UIAccessibilityCustomAction(name: NSLocalizedString("Read aloud", comment: "")) { [weak self] _ in self?.presenter.speakCurrent(); return true },
                 UIAccessibilityCustomAction(name: NSLocalizedString("Next card", comment: "")) { [weak self] _ in self?.presenter.next(); return true },
                 UIAccessibilityCustomAction(name: NSLocalizedString("Previous card", comment: "")) { [weak self] _ in self?.presenter.previous(); return true }
             ]
+            if canSpeak {
+                cardView.accessibilityCustomActions?.insert(UIAccessibilityCustomAction(name: NSLocalizedString("Read aloud", comment: "")) { [weak self] _ in
+                    self?.presenter.speakCurrent()
+                    return true
+                }, at: 0)
+            }
             cardView.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }.forEach { $0.isEnabled = !isQuiz }
             renderOptions(state.quiz)
         }
@@ -556,9 +563,9 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
             UIAction(title: NSLocalizedString("Type the reading", comment: "Study mode: type the kana reading"), image: UIImage(systemName: "keyboard"),
                      attributes: state.canType ? locked : .disabled, state: state.mode == .type ? .on : .off) { [weak self] _ in self?.presenter.setMode(.type) }
         ])
-        let options = UIMenu(options: .displayInline, children: [
-            UIAction(title: NSLocalizedString("Shuffle", comment: ""), image: UIImage(systemName: "shuffle"), attributes: locked,
-                     state: state.isShuffled ? .on : .off) { [weak self] _ in self?.presenter.setShuffled(!state.isShuffled) },
+        let shuffle = UIAction(title: NSLocalizedString("Shuffle", comment: ""), image: UIImage(systemName: "shuffle"), attributes: locked,
+                               state: state.isShuffled ? .on : .off) { [weak self] _ in self?.presenter.setShuffled(!state.isShuffled) }
+        let options = UIMenu(options: .displayInline, children: [shuffle,
             UIAction(title: NSLocalizedString("Show reading", comment: ""), image: UIImage(systemName: "character.textbox"), state: state.readingVisible ? .on : .off) { [weak self] _ in self?.presenter.setReadingVisible(!state.readingVisible) },
             UIAction(title: NSLocalizedString("Show pictures", comment: ""), image: UIImage(systemName: "photo"),
                      attributes: state.deckHasImages ? [] : .disabled, state: state.imagesVisible ? .on : .off) { [weak self] _ in self?.presenter.setImagesVisible(!state.imagesVisible) },
@@ -571,6 +578,7 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         appearance.accessibilityIdentifier = "study_card_style"
         let restart = UIAction(title: NSLocalizedString("Start over", comment: ""), image: UIImage(systemName: "arrow.counterclockwise"), attributes: locked) { [weak self] _ in self?.presenter.restart() }
         writing.accessibilityIdentifier = "study_write_kanji"
-        return UIMenu(children: [edit, modes, options, UIMenu(options: .displayInline, children: [writing, appearance]), restart])
+        let settings: [UIMenuElement] = state.isKanjiRecall ? [shuffle] : [modes, options]
+        return UIMenu(children: [edit] + settings + [UIMenu(options: .displayInline, children: [writing, appearance]), restart])
     }
 }

@@ -95,7 +95,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
             stack.addArrangedSubview(makeEmptyCard())
         }
 
-        if state.canOpenDictionary || state.lessonsButtonTitle != nil {
+        if state.canOpenDictionary || state.canPractiseWriting || state.lessonsButtonTitle != nil {
             stack.addArrangedSubview(makeActionsStack(state))
         }
     }
@@ -311,6 +311,20 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
             button.accessibilityIdentifier = "level_entry_open_dictionary"
             button.addAction(UIAction { [weak self] _ in self?.presenter.openDictionaryEntry() }, for: .primaryActionTriggered)
+            actions.addArrangedSubview(button)
+        }
+
+        if state.canPractiseWriting {
+            let button = UIButton(type: .system)
+            button.configuration = Design.Button.secondary(
+                title: NSLocalizedString("Practise writing this kanji", comment: ""),
+                systemImage: "pencil.and.scribble",
+                traits: traitCollection
+            )
+            button.enableAdaptiveCornerStyle()
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+            button.accessibilityIdentifier = "level_entry_write_kanji"
+            button.addAction(UIAction { [weak self] _ in self?.presenter.practiseWriting() }, for: .primaryActionTriggered)
             actions.addArrangedSubview(button)
         }
 

@@ -6,6 +6,18 @@ import XCTest
 final class LevelEntryDetailPresenterTests: XCTestCase {
     private let validUUID = "d5e13c40-fad5-4042-a364-b22e66b8b9b9"
 
+    func testJ4WritingQuestionUsesTheExactGlyphAndRequiresATemplate() {
+        let entry = LevelEntry(id: validUUID, kind: .kanji, levelCode: "J4", levelName: "J4", title: "会",
+                               reading: "カイ", onyomi: "カイ", kunyomi: nil, shortMeaning: "HỘI",
+                               explanations: [], hasLessons: true)
+        XCTAssertNil(entry.writingQuestion { $0 == "會" })
+        let question = entry.writingQuestion(canCheck: KanjiWritingQuestions.hasTemplate)
+        XCTAssertEqual(question?.target, "会")
+        XCTAssertEqual(question?.maskedWord, "□")
+        XCTAssertEqual(question?.meaning, "HỘI")
+        XCTAssertEqual(question?.cardID, validUUID)
+    }
+
     func testVocabularyStateRendersHeadwordReadingSensesAndDictionaryAction() {
         let entry = LevelEntry(
             id: validUUID,
@@ -291,6 +303,7 @@ private final class LevelEntryDetailViewSpy: LevelEntryDetailViewInterface {
 }
 
 private final class LevelEntryDetailWireframeSpy: LevelEntryDetailWireframeInterface {
+    func showWriting(_ question: KanjiWritingQuestion) {}
     var openedDictionaryItem: DictionaryItem?
     var openedLessonsCount = 0
     var sharedText: String?
