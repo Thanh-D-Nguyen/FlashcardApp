@@ -431,8 +431,8 @@ final class PaywallPresenter: PaywallPresenterInterface {
         [
             PaywallBenefit(
                 iconName: "book.closed.fill",
-                title: NSLocalizedString("Full J4–J1 & Advanced Lessons", comment: "Paywall benefit title"),
-                detail: NSLocalizedString("Unlock structured J4 to J1 lessons and advanced life & work scenarios.", comment: "Paywall benefit detail")
+                title: NSLocalizedString("J4–J1 Lessons", comment: "Paywall benefit title"),
+                detail: NSLocalizedString("Unlock structured J4 to J1 lessons.", comment: "Paywall benefit detail")
             ),
             PaywallBenefit(
                 iconName: "viewfinder",
@@ -440,19 +440,9 @@ final class PaywallPresenter: PaywallPresenterInterface {
                 detail: NSLocalizedString("Remove the 5/day free limit across camera scan, voice search, and kanji drawing.", comment: "Paywall benefit detail")
             ),
             PaywallBenefit(
-                iconName: "chart.line.uptrend.xyaxis",
-                title: NSLocalizedString("Advanced Study Statistics", comment: "Paywall benefit title"),
-                detail: NSLocalizedString("See deeper memory forecasts, often-missed cards, and level progress.", comment: "Paywall benefit detail")
-            ),
-            PaywallBenefit(
                 iconName: "nosign",
                 title: NSLocalizedString("Ad-Free Learning", comment: "Paywall benefit title"),
                 detail: NSLocalizedString("Remove banner ads across the app for distraction-free study.", comment: "Paywall benefit detail")
-            ),
-            PaywallBenefit(
-                iconName: "flame.fill",
-                title: NSLocalizedString("Streak Freeze", comment: "Paywall benefit title"),
-                detail: NSLocalizedString("Protect your study streak on busy days.", comment: "Paywall benefit detail")
             )
         ]
     }

@@ -34201,48 +34201,48 @@
         }
       }
     },
-    "Full J4–J1 & Advanced Lessons": {
+    "J4–J1 Lessons": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full J4–J1 & Advanced Lessons"
+            "value": "J4–J1 Lessons"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trọn bộ bài J4–J1 & bài học nâng cao"
+            "value": "Bài học J4–J1"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "J4〜J1レッスン＆応用シナリオ"
+            "value": "J4〜J1のレッスン"
           }
         }
       }
     },
-    "Unlock structured J4 to J1 lessons and advanced life & work scenarios.": {
+    "Unlock structured J4 to J1 lessons.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlock structured J4 to J1 lessons and advanced life & work scenarios."
+            "value": "Unlock structured J4 to J1 lessons."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mở khóa toàn bộ lộ trình J4 đến J1 cùng các bài đời sống và công sở nâng cao."
+            "value": "Mở khóa lộ trình bài học từ J4 đến J1."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "J4からJ1までの体系的なレッスンと応用的な生活・仕事シナリオを解放します。"
+            "value": "J4からJ1までの体系的なレッスンを利用できます。"
           }
         }
       }
@@ -34293,52 +34293,6 @@
         }
       }
     },
-    "Advanced Study Statistics": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Advanced Study Statistics"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thống kê học tập nâng cao"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "高度な学習統計"
-          }
-        }
-      }
-    },
-    "See deeper memory forecasts, often-missed cards, and level progress.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See deeper memory forecasts, often-missed cards, and level progress."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Xem dự báo trí nhớ chuyên sâu, thẻ hay quên và tiến độ theo từng cấp độ."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "記憶予測、間違えやすいカード、レベル別の進捗を詳しく確認できます。"
-          }
-        }
-      }
-    },
     "Ad-Free Learning": {
       "extractionState": "manual",
       "localizations": {
@@ -34381,52 +34335,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "アプリ内のバナー広告を非表示にし、学習に集中できます。"
-          }
-        }
-      }
-    },
-    "Streak Freeze": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Streak Freeze"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đóng băng chuỗi học"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ストリークフリーズ"
-          }
-        }
-      }
-    },
-    "Protect your study streak on busy days.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Protect your study streak on busy days."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bảo vệ chuỗi ngày học của bạn vào những hôm bận rộn."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "忙しい日でも連続学習記録を守ります。"
           }
         }
       }
