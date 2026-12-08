@@ -1,3 +1,4 @@
+import Kingfisher
 import UIKit
 
 /// Shared press / selection feedback: a faint accent wash instead of the system gray.
@@ -441,6 +442,9 @@ final class ContentRowCell: UITableViewCell {
     private let meaningLabel = UILabel()
     private let textStack = UIStackView()
     private let rootStack = UIStackView()
+    /// Picture from the API (vocabulary `imageUrl`, kanji `illustrationUrl`); hidden when the API sends none.
+    private let thumbnail = UIImageView()
+    private var thumbnailURL: URL?
     private var isGlyph = false
     /// Which text order `textStack` currently holds; nil until the first layout.
     private var arrangedForGlyph: Bool?
@@ -460,12 +464,25 @@ final class ContentRowCell: UITableViewCell {
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.addArrangedSubview(headwordLabel)
         rootStack.addArrangedSubview(textStack)
-        contentView.addSubview(rootStack)
+        thumbnail.contentMode = .scaleAspectFill
+        thumbnail.clipsToBounds = true
+        thumbnail.layer.cornerRadius = Design.Spacing.s
+        thumbnail.backgroundColor = Design.Color.highlight
+        thumbnail.isHidden = true
+        thumbnail.setContentHuggingPriority(.required, for: .horizontal)
+        thumbnail.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let outer = UIStackView(arrangedSubviews: [rootStack, thumbnail])
+        outer.alignment = .center
+        outer.spacing = Design.Spacing.m
+        outer.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(outer)
         NSLayoutConstraint.activate([
-            rootStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Design.Spacing.m),
-            rootStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.m),
-            rootStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
-            rootStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.s)
+            outer.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Design.Spacing.m),
+            outer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.m),
+            outer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
+            outer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.s),
+            thumbnail.widthAnchor.constraint(equalToConstant: 48),
+            thumbnail.heightAnchor.constraint(equalToConstant: 48)
         ])
         updateLayout()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: ContentRowCell, _) in
@@ -474,6 +491,25 @@ final class ContentRowCell: UITableViewCell {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        loadThumbnail(nil)
+    }
+
+    private func loadThumbnail(_ url: URL?) {
+        guard thumbnailURL != url else { return }
+        thumbnailURL = url
+        thumbnail.kf.cancelDownloadTask()
+        thumbnail.image = nil
+        // Reserved before the download so the row height never changes under the reader; a failed
+        // download leaves the tinted square. Rows without a picture keep the plain text layout.
+        thumbnail.isHidden = url == nil
+        guard let url else { return }
+        thumbnail.kf.setImage(with: url, options: [
+            .processor(DownsamplingImageProcessor(size: CGSize(width: 96, height: 96))), .scaleFactor(2)
+        ])
+    }
 
     /// Side by side for a kanji glyph at regular sizes; stacked for everything else and at accessibility sizes.
     private func updateLayout() {
@@ -500,6 +536,7 @@ final class ContentRowCell: UITableViewCell {
         meaningLabel.text = structured ? row.meaning : row.subtitle
         readingLabel.isHidden = (readingLabel.text ?? "").isEmpty
         meaningLabel.isHidden = (meaningLabel.text ?? "").isEmpty
+        loadThumbnail(row.illustrationURL)
         isAccessibilityElement = true
         accessibilityLabel = [row.title, readingLabel.text, meaningLabel.text]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
