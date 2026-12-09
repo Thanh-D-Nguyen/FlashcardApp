@@ -60,6 +60,8 @@ enum Design {
         static let surfaceTint = dynamic(light: 0xECE8DF, dark: 0x242426)
         static let textPrimary = UIColor.label
         static let textSecondary = UIColor.secondaryLabel
+        /// Secondary text for pronunciations and study metadata on paper and card surfaces.
+        static let studySecondary = dynamic(light: 0x55555C, dark: 0xBABAC2)
         static let placeholder = UIColor.placeholderText
         static let separator = UIColor.separator
         /// Hairline border around surfaces and inputs.

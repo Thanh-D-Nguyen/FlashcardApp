@@ -10,6 +10,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
     let stack = UIStackView()
     private let toast = NoticeToastView()
     private var renderedState: DictionaryEntryState?
+    private var entryIllustration: (url: URL, view: EntryIllustrationView)?
     /// Kept across renders so a stroke animation is not restarted every time something else on the screen changes.
     var strokeView: StrokeOrderView?
     var strokeKanjiID: String?
@@ -204,7 +205,9 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
         if let speak {
             let pronunciation = Pronunciation(text: speak, audioURL: audioURL)
             buttons.append(actionButton(title: NSLocalizedString("Listen", comment: "Speak the word aloud"), symbol: "speaker.wave.2",
-                                        identifier: "entry_speak") { [weak self] in self?.presenter.pronounce(pronunciation) })
+                                        identifier: "entry_speak", emphasized: state.item.kind != .sentence) { [weak self] in
+                self?.presenter.pronounce(pronunciation)
+            })
         }
         if state.favorite != .unavailable {
             let on = state.favorite.isOn
@@ -226,7 +229,15 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
         return spaced(row, before: Design.Spacing.l)
     }
 
-    private func actionButton(title: String, symbol: String, identifier: String, action: @escaping () -> Void) -> UIButton {
+    func illustration(url: URL, title: String, identifier: String, width: CGFloat? = nil) -> EntryIllustrationView {
+        if let entryIllustration, entryIllustration.url == url { return entryIllustration.view }
+        let illustration = EntryIllustrationView(url: url, title: title, identifier: identifier, width: width)
+        entryIllustration = (url, illustration)
+        return illustration
+    }
+
+    private func actionButton(title: String, symbol: String, identifier: String, emphasized: Bool = false,
+                              action: @escaping () -> Void) -> UIButton {
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.filled()
         configuration.title = title
@@ -237,7 +248,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
         configuration.background.cornerRadius = Design.Radius.control
         configuration.background.strokeColor = Design.Color.border
         configuration.background.strokeWidth = 1
-        configuration.baseBackgroundColor = Design.Color.surface
+        configuration.baseBackgroundColor = emphasized ? Design.Color.highlight : Design.Color.surface
         configuration.baseForegroundColor = Design.Color.accent
         configuration.contentInsets = NSDirectionalEdgeInsets(top: Design.Spacing.m, leading: Design.Spacing.s, bottom: Design.Spacing.m, trailing: Design.Spacing.s)
         configuration.titleAlignment = .center

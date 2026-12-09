@@ -2,6 +2,40 @@ import XCTest
 @testable import FlashcardApp
 
 final class DictionaryEntryMapperTests: XCTestCase {
+    func testVocabularyIllustrationResolvesRelativeToTheAPIAndIgnoresMalformedValues() throws {
+        let decoder = JSONDecoder()
+        let payload = """
+        {"id":"word","headword":"傘","imageUrl":"/api/media/vocab-illustrations/umbrella.webp"}
+        """
+        let dto = try decoder.decode(BJTLexemeDetailDTO.self, from: Data(payload.utf8))
+        let apiBase = "http://localhost:18081/api"
+        let detail = DictionaryEntryMapper.vocabulary(dto, apiBaseURL: apiBase)
+        XCTAssertEqual(detail.illustrationURL?.absoluteString,
+                       "http://localhost:18081/api/media/vocab-illustrations/umbrella.webp")
+
+        let malformed = """
+        {"id":"word","headword":"傘","shortMeaningVi":"ô","imageUrl":false}
+        """
+        let malformedDTO = try decoder.decode(BJTLexemeDetailDTO.self, from: Data(malformed.utf8))
+        let withoutPicture = DictionaryEntryMapper.vocabulary(malformedDTO, apiBaseURL: apiBase)
+        XCTAssertNil(withoutPicture.illustrationURL)
+        XCTAssertEqual(withoutPicture.meanings.first?.text, "ô")
+    }
+
+    func testKanjiDetailUsesThePublishedIllustrationAndPreservesMissingImages() throws {
+        let decoder = JSONDecoder()
+        let payload = """
+        {"id":"kanji","character":"傘","illustrationUrl":"https://example.com/umbrella.webp"}
+        """
+        let dto = try decoder.decode(BJTKanjiDetailDTO.self, from: Data(payload.utf8))
+        XCTAssertEqual(DictionaryEntryMapper.kanji(dto).illustrationURL?.absoluteString,
+                       "https://example.com/umbrella.webp")
+        let missingPicture = try decoder.decode(BJTKanjiDetailDTO.self, from: Data("""
+        {"id":"kanji","character":"傘"}
+        """.utf8))
+        XCTAssertNil(DictionaryEntryMapper.kanji(missingPicture).illustrationURL)
+    }
+
     func testVocabularyWithoutSensesUsesTheShortMeaningAsTheOnlyGloss() {
         let dto = BJTLexemeDetailDTO(id: "w1", headword: "食べる", reading: " たべる ", kanjiMeaningVi: "THỰC", jlptLevel: "N5", shortMeaningVi: "ăn",
                                      pronunciation: [.init(kana: "たべる", accent: "LHL-L", morae: ["た", "べ", "る"])])

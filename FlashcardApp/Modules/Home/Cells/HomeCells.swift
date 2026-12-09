@@ -442,6 +442,7 @@ final class ContentRowCell: UITableViewCell {
     private let meaningLabel = UILabel()
     private let textStack = UIStackView()
     private let rootStack = UIStackView()
+    private let outerStack = UIStackView()
     /// Picture from the API (vocabulary `imageUrl`, kanji `illustrationUrl`); hidden when the API sends none.
     private let thumbnail = UIImageView()
     private var thumbnailURL: URL?
@@ -455,6 +456,7 @@ final class ContentRowCell: UITableViewCell {
         accessoryType = .disclosureIndicator
         headwordLabel.apply(.headword)
         readingLabel.apply(.reading)
+        readingLabel.textColor = Design.Color.studySecondary
         meaningLabel.apply(.meaning)
         headwordLabel.setContentHuggingPriority(.required, for: .horizontal)
         headwordLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -464,25 +466,24 @@ final class ContentRowCell: UITableViewCell {
         rootStack.translatesAutoresizingMaskIntoConstraints = false
         rootStack.addArrangedSubview(headwordLabel)
         rootStack.addArrangedSubview(textStack)
-        thumbnail.contentMode = .scaleAspectFill
+        thumbnail.contentMode = .scaleAspectFit
         thumbnail.clipsToBounds = true
-        thumbnail.layer.cornerRadius = Design.Spacing.s
-        thumbnail.backgroundColor = Design.Color.highlight
-        thumbnail.isHidden = true
-        thumbnail.setContentHuggingPriority(.required, for: .horizontal)
-        thumbnail.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let outer = UIStackView(arrangedSubviews: [rootStack, thumbnail])
-        outer.alignment = .center
-        outer.spacing = Design.Spacing.m
-        outer.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(outer)
+        thumbnail.layer.cornerRadius = Design.Radius.chip
+        thumbnail.layer.cornerCurve = .continuous
+        thumbnail.backgroundColor = Design.Color.surfaceTint
+        thumbnail.translatesAutoresizingMaskIntoConstraints = false
+        outerStack.addArrangedSubview(rootStack)
+        outerStack.alignment = .center
+        outerStack.spacing = Design.Spacing.s
+        outerStack.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(outerStack)
         NSLayoutConstraint.activate([
-            outer.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Design.Spacing.m),
-            outer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.m),
-            outer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
-            outer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.s),
-            thumbnail.widthAnchor.constraint(equalToConstant: 48),
-            thumbnail.heightAnchor.constraint(equalToConstant: 48)
+            outerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Design.Spacing.m),
+            outerStack.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Design.Spacing.m),
+            outerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Design.Spacing.gutter),
+            outerStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Design.Spacing.s),
+            thumbnail.widthAnchor.constraint(equalToConstant: 56),
+            thumbnail.heightAnchor.constraint(equalTo: thumbnail.widthAnchor)
         ])
         updateLayout()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (cell: ContentRowCell, _) in
@@ -504,10 +505,13 @@ final class ContentRowCell: UITableViewCell {
         thumbnail.image = nil
         // Reserved before the download so the row height never changes under the reader; a failed
         // download leaves the tinted square. Rows without a picture keep the plain text layout.
-        thumbnail.isHidden = url == nil
-        guard let url else { return }
+        guard let url else {
+            thumbnail.removeFromSuperview()
+            return
+        }
+        if thumbnail.superview == nil { outerStack.addArrangedSubview(thumbnail) }
         thumbnail.kf.setImage(with: url, options: [
-            .processor(DownsamplingImageProcessor(size: CGSize(width: 96, height: 96))), .scaleFactor(2)
+            .processor(DownsamplingImageProcessor(size: CGSize(width: 168, height: 168))), .scaleFactor(1)
         ])
     }
 

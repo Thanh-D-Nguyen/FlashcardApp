@@ -264,7 +264,8 @@ final class HomePresenter: HomePresenterInterface {
                 shortMeaning: row.meaning,
                 explanations: fallbackExplanations,
                 hasLessons: canShowLessons,
-                audioURL: row.audioURL
+                audioURL: row.audioURL,
+                illustrationURL: row.illustrationURL
             )
             wireframe.showEntry(entry, level: level)
         }

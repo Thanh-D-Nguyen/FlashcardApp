@@ -16,6 +16,7 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
     /// Empty for most of the current content: the short meaning is then the only gloss.
     let senses: [Sense]
     let pronunciation: [Pronunciation]
+    let imageUrl: String?
     /// Hosted TTS clip of the kana reading; absent until the backend publishes one.
     let audioUrl: String?
 
@@ -84,7 +85,7 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, headword, reading, kanjiMeaningVi, jlptLevel, shortMeaningVi, senses, pronunciation, audioUrl
+        case id, headword, reading, kanjiMeaningVi, jlptLevel, shortMeaningVi, senses, pronunciation, audioUrl, imageUrl
     }
 
     init(from decoder: Decoder) throws {
@@ -98,12 +99,14 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
         senses = (try? container.decodeIfPresent([Sense].self, forKey: .senses)) ?? []
         // The backend stores pronunciation as free JSON: an unexpected shape means "no pitch data", not a failed lookup.
         pronunciation = (try? container.decodeIfPresent([Pronunciation].self, forKey: .pronunciation)) ?? []
+        imageUrl = (try? container.decodeIfPresent(String.self, forKey: .imageUrl)) ?? nil
         // Audio is an aid: a malformed value means "no clip", never a failed entry.
         audioUrl = (try? container.decodeIfPresent(String.self, forKey: .audioUrl)) ?? nil
     }
 
     init(id: String, headword: String, reading: String? = nil, kanjiMeaningVi: String? = nil, jlptLevel: String? = nil,
-         shortMeaningVi: String? = nil, senses: [Sense] = [], pronunciation: [Pronunciation] = [], audioUrl: String? = nil) {
+         shortMeaningVi: String? = nil, senses: [Sense] = [], pronunciation: [Pronunciation] = [],
+         audioUrl: String? = nil, imageUrl: String? = nil) {
         self.id = id
         self.headword = headword
         self.reading = reading
@@ -112,6 +115,7 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
         self.shortMeaningVi = shortMeaningVi
         self.senses = senses
         self.pronunciation = pronunciation
+        self.imageUrl = imageUrl
         self.audioUrl = audioUrl
     }
 }
@@ -178,6 +182,7 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
     /// Hosted TTS clips, one per raw reading token exactly as it appears in `onyomi`/`kunyomi` ("い.きる").
     let readingAudio: [ReadingAudio]
     let audioUrl: String?
+    let illustrationUrl: String?
 
     struct ReadingAudio: Decodable, Equatable {
         let reading: String
@@ -224,7 +229,7 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, character, meaningVi, onyomi, kunyomi, strokeCount, level, frequency, detail, tip, strokeSvgHash, examples, components, readingAudio, audioUrl
+        case id, character, meaningVi, onyomi, kunyomi, strokeCount, level, frequency, detail, tip, strokeSvgHash, examples, components, readingAudio, audioUrl, illustrationUrl
     }
 
     init(from decoder: Decoder) throws {
@@ -244,11 +249,13 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
         components = try container.decodeIfPresent([Component].self, forKey: .components) ?? []
         audioUrl = try? container.decodeIfPresent(String.self, forKey: .audioUrl)
         readingAudio = (try? container.decodeIfPresent([ReadingAudio].self, forKey: .readingAudio)) ?? []
+        illustrationUrl = try? container.decodeIfPresent(String.self, forKey: .illustrationUrl)
     }
 
     init(id: String, character: String, meaningVi: String? = nil, onyomi: String? = nil, kunyomi: String? = nil,
          strokeCount: Int? = nil, level: Int? = nil, frequency: Int? = nil, detail: String? = nil, tip: String? = nil,
-         strokeSvgHash: String? = nil, examples: [Example] = [], components: [Component] = [], readingAudio: [ReadingAudio] = [], audioUrl: String? = nil) {
+         strokeSvgHash: String? = nil, examples: [Example] = [], components: [Component] = [], readingAudio: [ReadingAudio] = [],
+         audioUrl: String? = nil, illustrationUrl: String? = nil) {
         self.id = id
         self.character = character
         self.meaningVi = meaningVi
@@ -264,6 +271,7 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
         self.components = components
         self.readingAudio = readingAudio
         self.audioUrl = audioUrl
+        self.illustrationUrl = illustrationUrl
     }
 }
 

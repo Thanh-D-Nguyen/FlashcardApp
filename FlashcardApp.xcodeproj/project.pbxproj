@@ -322,6 +322,7 @@
 		93C63CAB1642EC80FAFBB221 /* AuthSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9DC789F28A351A8BE56E8BA /* AuthSessionTests.swift */; };
 		952FC8DC9C914723C9E032CB /* DictionaryVoiceInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A05AA026429709497F2365CD /* DictionaryVoiceInteractor.swift */; };
 		954A1E2E95AA02D9E017EC63 /* CardImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1575B578C6A276BCF1B2746 /* CardImageView.swift */; };
+		6DDA5AE42616AB19DDAA17B1 /* EntryIllustrationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F4627CA8F6E167B44B314C8 /* EntryIllustrationView.swift */; };
 		95513AC7978FF1E10B37E372 /* DictionaryDeckWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA14151A043608A338FF18E /* DictionaryDeckWriter.swift */; };
 		959101EB8F3699DFE462A6A6 /* DictionaryHandwritingPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4BF26ADCC16108B0B2BD516 /* DictionaryHandwritingPresenterTests.swift */; };
 		96849AF941A2ADF245F0300F /* TextHighlightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9787702F087FE5D2C28A6945 /* TextHighlightTests.swift */; };
@@ -911,6 +912,7 @@
 		B08C758364F30545E6BB1188 /* MagazineAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagazineAPITests.swift; sourceTree = "<group>"; };
 		B13B665F5C513DEBDD8A6E8C /* CardMediaTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardMediaTests.swift; sourceTree = "<group>"; };
 		B1575B578C6A276BCF1B2746 /* CardImageView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CardImageView.swift; sourceTree = "<group>"; };
+		5F4627CA8F6E167B44B314C8 /* EntryIllustrationView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EntryIllustrationView.swift; sourceTree = "<group>"; };
 		B25FF1A1ECC9E65E66410471 /* HandwritingTemplates.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = HandwritingTemplates.bin; sourceTree = "<group>"; };
 		B29806379570F82DF1A17172 /* AddCardCell.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AddCardCell.swift; sourceTree = "<group>"; };
 		B3AB8D23D98886F84B3D655B /* BJTLifeFeedAPI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BJTLifeFeedAPI.swift; sourceTree = "<group>"; };
@@ -1613,6 +1615,7 @@
 				55AFC78D9266C6D8BE5ABCAE /* StateView.swift */,
 				555DF104B67AC6EAD8F3542B /* LifeSceneView.swift */,
 				B1575B578C6A276BCF1B2746 /* CardImageView.swift */,
+				5F4627CA8F6E167B44B314C8 /* EntryIllustrationView.swift */,
 				8B799A37BDC22CAB45D3BBCB /* CardSurfaceView.swift */,
 				12A28EC0D989511B7F733297 /* NoticeToastView.swift */,
 			);
@@ -2632,6 +2635,7 @@
 				6A005BA4510ADC8E49785E5C /* LifeLessonPreferences.swift in Sources */,
 				F7434E7D17D8A98B636622AF /* LifePlaceProvider.swift in Sources */,
 				954A1E2E95AA02D9E017EC63 /* CardImageView.swift in Sources */,
+				6DDA5AE42616AB19DDAA17B1 /* EntryIllustrationView.swift in Sources */,
 				2349929752DB9DFBD7B6C758 /* PlaceholderTextView.swift in Sources */,
 				2C2298CEFD0E65B39B1CF491 /* TextEntryCell.swift in Sources */,
 				B79BF51CC3AAFB7445C57B4C /* DeckDirectionCell.swift in Sources */,

@@ -4,19 +4,28 @@ extension DictionaryEntryViewController {
     func vocabularyContents(_ vocabulary: VocabularyDetail, state: DictionaryEntryState) -> [UIView] {
         var views: [UIView] = []
         if let reading = vocabulary.reading {
-            let readingLabel = label(.reading, reading)
+            let readingLabel = label(.reading, reading, color: Design.Color.studySecondary)
+            readingLabel.accessibilityLanguage = "ja"
             readingLabel.accessibilityIdentifier = "entry_reading"
             views.append(readingLabel)
         }
         let headword = label(.entryHeadword, vocabulary.headword)
         headword.accessibilityIdentifier = "entry_title"
         headword.accessibilityTraits = .header
+        headword.accessibilityLanguage = "ja"
         views.append(headword)
-        if let metadata = metadataLine(level: vocabulary.level, hanViet: vocabulary.hanViet) { views.append(spaced(metadata, before: Design.Spacing.xs)) }
-        for pattern in vocabulary.pitch { views.append(pitchBlock(pattern)) }
+        if let metadata = metadataLine(level: vocabulary.level, hanViet: vocabulary.hanViet, color: Design.Color.studySecondary) {
+            views.append(spaced(metadata, before: Design.Spacing.xs))
+        }
         let spoken = (vocabulary.reading?.split(separator: " ").first).map(String.init) ?? vocabulary.headword
         views.append(actionRow(speak: spoken, audioURL: vocabulary.audioURL, state: state))
 
+        if let url = vocabulary.illustrationURL {
+            let picture = illustration(url: url, title: vocabulary.headword, identifier: "entry_vocabulary_illustration")
+            views.append(spaced(picture, before: Design.Spacing.l))
+        }
+
+        for pattern in vocabulary.pitch { views.append(pitchBlock(pattern)) }
         views += meaningSection(vocabulary.meanings)
         views += kanjiSection(title: NSLocalizedString("Kanji in this word", comment: "Section title"), state: state.kanji)
         views += examplesSection(state: state, terms: TextHighlight.terms(forHeadword: vocabulary.headword),
@@ -26,13 +35,13 @@ extension DictionaryEntryViewController {
 
     // MARK: Pieces shared by the entry kinds
 
-    func metadataLine(level: String?, hanViet: String?, extra: [String] = []) -> UIView? {
+    func metadataLine(level: String?, hanViet: String?, extra: [String] = [], color: UIColor? = nil) -> UIView? {
         var parts: [String] = []
         if let level { parts.append(String(format: NSLocalizedString("JLPT level %@", comment: "Level tag; %@ is N5…N1"), level)) }
         if let hanViet { parts.append(String(format: NSLocalizedString("Sino-Vietnamese: %@", comment: "Hán Việt reading; %@ is the reading"), hanViet)) }
         parts += extra
         guard !parts.isEmpty else { return nil }
-        let line = label(.metadata, parts.joined(separator: "  ·  "))
+        let line = label(.metadata, parts.joined(separator: "  ·  "), color: color)
         line.accessibilityIdentifier = "entry_metadata"
         return line
     }

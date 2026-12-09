@@ -17,6 +17,7 @@ struct LevelEntry: Equatable {
     let explanations: [String]
     let hasLessons: Bool
     var audioURL: URL? = nil
+    var illustrationURL: URL? = nil
 
     /// Non-nil when `id` is a valid backend UUID that can be opened in `DictionaryEntry`.
     var dictionaryItem: DictionaryItem? {
@@ -122,6 +123,7 @@ struct LevelEntryDetailState: Equatable {
     let detailItems: [String]
     let hasBodyContent: Bool
     let canSpeak: Bool
+    let illustrationURL: URL?
     let canOpenDictionary: Bool
     let lessonsButtonTitle: String?
     let canPractiseWriting: Bool
@@ -268,6 +270,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
             detailItems: details,
             hasBodyContent: hasBody,
             canSpeak: entry.spokenText != nil,
+            illustrationURL: entry.illustrationURL,
             canOpenDictionary: entry.dictionaryItem != nil,
             lessonsButtonTitle: lessonsTitle,
             canPractiseWriting: canPractiseWriting

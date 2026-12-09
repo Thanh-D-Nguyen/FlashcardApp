@@ -6387,6 +6387,29 @@
         }
       }
     },
+    "Picture unavailable": {
+      "comment": "Published entry illustration failed to load",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picture unavailable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を表示できません"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tải được hình minh họa"
+          }
+        }
+      }
+    },
     "Picture unavailable. Tap to try again.": {
       "comment": "Image failed to load",
       "extractionState": "manual",

@@ -1,4 +1,3 @@
-import Kingfisher
 import UIKit
 
 extension DictionaryEntryViewController {
@@ -62,6 +61,7 @@ extension DictionaryEntryViewController {
             readingLabel.text = primaryReading
             readingLabel.numberOfLines = 0
             readingLabel.accessibilityIdentifier = "entry_kanji_reading"
+            readingLabel.accessibilityLanguage = "ja"
             topRow.addArrangedSubview(readingLabel)
         }
         if !metaParts.isEmpty {
@@ -147,8 +147,10 @@ extension DictionaryEntryViewController {
         heroRow.spacing = Design.Spacing.l
         heroRow.addArrangedSubview(glyph)
 
-        if let url = poster?.illustrationURL {
-            let illustrationBox = makePosterIllustrationView(url: url)
+        let illustrationURL = poster?.illustrationURL ?? kanji.illustrationURL
+        if let url = illustrationURL {
+            let illustrationBox = illustration(url: url, title: kanji.character,
+                                               identifier: "entry_kanji_illustration", width: 128)
             heroRow.addArrangedSubview(illustrationBox)
         }
 
@@ -157,7 +159,7 @@ extension DictionaryEntryViewController {
         root.alignment = .fill
         root.spacing = Design.Spacing.m
         if !topRow.arrangedSubviews.isEmpty { root.addArrangedSubview(topRow) }
-        if poster?.illustrationURL != nil {
+        if illustrationURL != nil {
             // With an illustration beside the large glyph, facts sit cleanly below both like a poster caption.
             root.addArrangedSubview(heroRow)
             if !facts.arrangedSubviews.isEmpty { root.addArrangedSubview(facts) }
@@ -177,45 +179,6 @@ extension DictionaryEntryViewController {
         return card
     }
 
-    private func makePosterIllustrationView(url: URL) -> UIView {
-        let box = UIView()
-        box.backgroundColor = KanjiPosterPalette.tileFill
-        box.layer.cornerRadius = Design.Radius.chip
-        box.layer.cornerCurve = .continuous
-        box.clipsToBounds = true
-        box.accessibilityIdentifier = "entry_kanji_illustration"
-        box.translatesAutoresizingMaskIntoConstraints = false
-
-        let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFit
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        box.addSubview(imageView)
-
-        let side: CGFloat = 104
-        NSLayoutConstraint.activate([
-            box.widthAnchor.constraint(equalToConstant: side),
-            box.heightAnchor.constraint(equalToConstant: side),
-            imageView.topAnchor.constraint(equalTo: box.topAnchor, constant: Design.Spacing.xs),
-            imageView.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -Design.Spacing.xs),
-            imageView.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: Design.Spacing.xs),
-            imageView.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -Design.Spacing.xs)
-        ])
-
-        let scale = max(traitCollection.displayScale, 2)
-        let targetPixels = CGSize(width: side * scale, height: side * scale)
-        let options: KingfisherOptionsInfo = [
-            .processor(DownsamplingImageProcessor(size: targetPixels)),
-            .scaleFactor(1),
-            .cacheOriginalImage
-        ]
-        imageView.kf.setImage(with: url, options: options) { [weak box] result in
-            if case .failure = result {
-                box?.isHidden = true
-            }
-        }
-        return box
-    }
-
     // MARK: Readings
 
     private func readingsSection(_ kanji: KanjiDetail) -> [UIView] {
@@ -226,7 +189,7 @@ extension DictionaryEntryViewController {
             flow.setChips(readings.map { reading in
                 readingChip(reading, audioURL: kanji.readingAudio[reading], identifier: "\(identifier)_\(reading)")
             })
-            let heading = label(.metadata, title)
+            let heading = label(.metadata, title, color: Design.Color.studySecondary)
             heading.font = Design.TextRole.weighted(.footnote, weight: .semibold)
             let box = UIStackView(arrangedSubviews: [heading, flow])
             box.axis = .vertical

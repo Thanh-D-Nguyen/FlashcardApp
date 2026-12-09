@@ -56,6 +56,83 @@ final class FlashcardAppUITests: XCTestCase {
         return station
     }
 
+    func testPublishedIllustrationsAppearInLevelAndDictionaryDetails() {
+        verifyPublishedIllustrations(appearance: "light", suffix: "")
+    }
+
+    func testUIProCaptureDarkAccessibilityDetails() {
+        verifyPublishedIllustrations(appearance: "dark", suffix: "-dark-ax", accessibility: true)
+    }
+
+    private func verifyPublishedIllustrations(appearance: String, suffix: String, accessibility: Bool = false) {
+        let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.settings.appearance", appearance]
+        if accessibility {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        app.launchArguments += ["-disableAds", "-com.flashcardapp.level.recallEnabled", "NO"]
+        app.launch()
+        openLevels(app)
+        let levels = app.tables["home_levels"]
+        let layout = app.buttons["level_content_layout"]
+        let content = app.tables["level_content"]
+
+        for (name, kind, firstID, itemID) in [
+            ("kanji", "kanji", "e40805a8-02cd-4fde-a535-8aafc5236067", "e40805a8-02cd-4fde-a535-8aafc5236067"),
+            ("vocab", "vocabulary", "d5e13c40-fad5-4042-a364-b22e66b8b9b9", "abe36bfc-6fe0-4b5e-a517-00c6d655bd2d")
+        ] {
+            let kindButton = levels.buttons["home_kind_J4_\(kind)"]
+            XCTAssertTrue(levels.waitForExistence(timeout: 15))
+            if !kindButton.exists && !levels.cells["home_row_J4"].exists {
+                XCTAssertTrue(levels.buttons["home_start"].waitForExistence(timeout: 20))
+            }
+            for _ in 0..<5 where !kindButton.isHittable { levels.swipeUp(velocity: .slow) }
+            XCTAssertTrue(kindButton.isHittable)
+            kindButton.tap()
+            XCTAssertTrue(layout.waitForExistence(timeout: 15))
+            if layout.label == "Danh sách" { layout.tap() }
+            let id = "home_row_\(itemID)"
+            XCTAssertTrue(content.cells["home_row_\(firstID)"].waitForExistence(timeout: 20))
+            let row = content.cells[id]
+            for _ in 0..<4 where !row.isHittable { content.swipeUp(velocity: .slow) }
+            XCTAssertTrue(row.isHittable)
+            attachScreenshot(app, name: "\(name)-list\(suffix)")
+            for _ in 0..<4 where !layout.isHittable { content.swipeDown(velocity: .slow) }
+            layout.tap()
+            let tile = content.buttons[id]
+            for _ in 0..<5 where !tile.isHittable { content.swipeUp(velocity: .slow) }
+            XCTAssertTrue(tile.isHittable)
+            attachScreenshot(app, name: "\(name)-grid\(suffix)")
+            tile.tap()
+            let detail = app.scrollViews["level_entry_detail"]
+            XCTAssertTrue(detail.waitForExistence(timeout: 10))
+            let listen = app.buttons["level_entry_listen"]
+            XCTAssertTrue(listen.exists)
+            XCTAssertGreaterThanOrEqual(listen.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(listen.frame.width, 44)
+            let picture = app.images["level_entry_illustration"]
+            XCTAssertTrue(picture.waitForExistence(timeout: 12))
+            if accessibility {
+                for _ in 0..<3 where !picture.isHittable { detail.swipeUp() }
+            }
+            attachScreenshot(app, name: "\(name)-detail\(suffix)")
+            let dictionary = app.buttons["level_entry_open_dictionary"]
+            for _ in 0..<3 where !dictionary.isHittable { detail.swipeUp() }
+            dictionary.tap()
+            XCTAssertTrue(app.staticTexts["entry_title"].waitForExistence(timeout: 15))
+            let imageID = name == "vocab" ? "entry_vocabulary_illustration" : "entry_kanji_illustration"
+            let dictionaryPicture = app.images[imageID]
+            XCTAssertTrue(dictionaryPicture.waitForExistence(timeout: 12))
+            if accessibility {
+                for _ in 0..<3 where !dictionaryPicture.isHittable { app.swipeUp() }
+            }
+            attachScreenshot(app, name: "dictionary-\(name)-detail\(suffix)")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+    }
+
     func testLiveLevelsAndContentCanBeBrowsedWithoutLogin() {
         let app = makeApp()
         app.launchArguments += ["-com.flashcardapp.level.recallEnabled", "NO"]

@@ -626,7 +626,7 @@ private final class J4KanjiGridRowCell: UITableViewCell {
         backgroundColor = .clear
         selectionStyle = .none
         separatorInset.left = .greatestFiniteMagnitude
-        rowStack.spacing = catalogue ? Design.Spacing.m : Design.Spacing.s
+        rowStack.spacing = Design.Spacing.s
         rowStack.distribution = .fillEqually
         rowStack.translatesAutoresizingMaskIntoConstraints = false
         tiles.forEach(rowStack.addArrangedSubview)
@@ -685,9 +685,9 @@ private final class J4KanjiTile: UIButton {
         super.init(frame: .zero)
         applyCardSurface(radius: Design.Radius.control)
         let picture = UIView()
-        picture.backgroundColor = catalogue ? Design.Color.surfaceTint : Design.Color.highlight
-        picture.layer.cornerRadius = catalogue ? Design.Radius.chip : Design.Radius.control
-        if catalogue { picture.layer.cornerCurve = .continuous }
+        picture.backgroundColor = Design.Color.surfaceTint
+        picture.layer.cornerRadius = Design.Radius.chip
+        picture.layer.cornerCurve = .continuous
         picture.clipsToBounds = true
         art.contentMode = .scaleAspectFit
         art.translatesAutoresizingMaskIntoConstraints = false
@@ -720,6 +720,7 @@ private final class J4KanjiTile: UIButton {
         picture.addSubview(check)
         meaning.apply(.meaning)
         reading.apply(.reading)
+        reading.textColor = Design.Color.studySecondary
         [meaning, reading].forEach { $0.numberOfLines = 0 }
         let stack: UIStackView
         if catalogue {
@@ -728,7 +729,6 @@ private final class J4KanjiTile: UIButton {
             caption.spacing = 2
             meaning.font = Design.TextRole.weighted(.subheadline, weight: .semibold)
             reading.font = .preferredFont(forTextStyle: .footnote)
-            reading.textColor = Design.Color.textPrimary.withAlphaComponent(0.72)
             caption.isLayoutMarginsRelativeArrangement = true
             caption.directionalLayoutMargins = NSDirectionalEdgeInsets(
                 top: 0, leading: Design.Spacing.xs, bottom: 0, trailing: Design.Spacing.xs
@@ -749,11 +749,11 @@ private final class J4KanjiTile: UIButton {
             stack = UIStackView(arrangedSubviews: [picture, meaning, reading])
         }
         stack.axis = .vertical
-        stack.spacing = catalogue ? Design.Spacing.s : Design.Spacing.xs
+        stack.spacing = Design.Spacing.s
         stack.isUserInteractionEnabled = false
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
-        let pictureHeight = picture.heightAnchor.constraint(equalToConstant: catalogue ? 108 : 104)
+        let pictureHeight = picture.heightAnchor.constraint(equalToConstant: 112)
         pictureHeight.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.s),

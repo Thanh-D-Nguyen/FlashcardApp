@@ -9,6 +9,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
     private let stack = UIStackView()
     private let toast = NoticeToastView()
     private var currentState: LevelEntryDetailState?
+    private var illustration: EntryIllustrationView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -83,6 +84,13 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
 
         stack.addArrangedSubview(makeHeaderCard(state))
 
+        if let url = state.illustrationURL {
+            if illustration == nil {
+                illustration = EntryIllustrationView(url: url, title: state.title, identifier: "level_entry_illustration")
+            }
+            if let illustration { stack.addArrangedSubview(illustration) }
+        }
+
         if state.onyomi != nil || state.kunyomi != nil {
             stack.addArrangedSubview(makeKanjiReadingsCard(onyomi: state.onyomi, kunyomi: state.kunyomi))
         }
@@ -131,6 +139,9 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
 
         let headword = UILabel()
         headword.apply(state.isKanjiGlyph ? .kanjiGlyph : .entryHeadword)
+        if state.isKanjiGlyph {
+            headword.font = Design.TextRole.mincho(size: 88, style: .largeTitle, maximum: 144)
+        }
         headword.text = state.title
         headword.textAlignment = state.isKanjiGlyph ? .center : .natural
         headword.accessibilityTraits = .header
@@ -145,6 +156,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
         if let reading = state.reading {
             let readingLabel = UILabel()
             readingLabel.apply(.reading)
+            readingLabel.textColor = Design.Color.studySecondary
             readingLabel.text = reading
             readingLabel.accessibilityLanguage = "ja"
             readingLabel.accessibilityIdentifier = "level_entry_reading"
@@ -154,7 +166,9 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
         if let shortMeaning = state.shortMeaning {
             let meaningLabel = UILabel()
             meaningLabel.apply(.answer)
-            meaningLabel.font = meaningLabel.font.withWeight(.medium)
+            meaningLabel.font = state.canSpeak
+                ? Design.TextRole.weighted(.title2, weight: .semibold)
+                : meaningLabel.font.withWeight(.medium)
             meaningLabel.text = shortMeaning
             meaningLabel.textAlignment = state.isKanjiGlyph ? .center : .natural
             meaningLabel.accessibilityIdentifier = "level_entry_meaning"
@@ -164,27 +178,27 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
 
         if state.canSpeak {
             let listen = UIButton(type: .system)
-            listen.configuration = Design.Button.surfaceChip(
+            listen.configuration = Design.Button.secondary(
                 title: NSLocalizedString("Listen", comment: ""),
                 systemImage: "speaker.wave.2",
                 traits: traitCollection
             )
+            listen.configuration?.titleLineBreakMode = .byWordWrapping
             listen.enableAdaptiveCornerStyle()
             listen.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
             listen.accessibilityIdentifier = "level_entry_listen"
             listen.addAction(UIAction { [weak self] _ in self?.presenter.speak() }, for: .primaryActionTriggered)
 
-            let row = UIStackView(arrangedSubviews: [listen, UIView()])
-            row.axis = .horizontal
-            row.alignment = .center
-            content.addArrangedSubview(row)
+            listen.widthAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+            content.addArrangedSubview(listen)
             content.setCustomSpacing(Design.Spacing.l, after: content.arrangedSubviews[content.arrangedSubviews.count - 2])
         }
 
         card.addSubview(content)
+        let verticalInset = state.canSpeak ? Design.Spacing.l : Design.Spacing.xl
         NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: card.topAnchor, constant: Design.Spacing.xl),
-            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -Design.Spacing.xl),
+            content.topAnchor.constraint(equalTo: card.topAnchor, constant: verticalInset),
+            content.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -verticalInset),
             content.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: Design.Spacing.l),
             content.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -Design.Spacing.l)
         ])
@@ -197,6 +211,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
 
         let heading = UILabel()
         heading.apply(.sectionTitle)
+        heading.textColor = Design.Color.studySecondary
         heading.text = NSLocalizedString("Readings", comment: "Section title")
         heading.accessibilityTraits = .header
 
@@ -208,6 +223,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
         func addReading(title: String, value: String, identifier: String) {
             let label = UILabel()
             label.apply(.metadata)
+            label.textColor = Design.Color.studySecondary
             label.font = Design.TextRole.weighted(.footnote, weight: .semibold)
             label.text = title
             let valueLabel = UILabel()

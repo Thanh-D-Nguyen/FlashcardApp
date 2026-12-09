@@ -69,6 +69,7 @@ struct VocabularyDetail: Equatable {
     /// The server's recorded reading of the word; `nil` means the device voice reads it.
     var audioURL: URL? = nil
     var linkedExamples: [CardExample] = []
+    var illustrationURL: URL? = nil
 
     var item: DictionaryItem {
         DictionaryItem(kind: .vocabulary, id: id, title: headword, reading: reading, meaning: meanings.first?.text, level: level)
@@ -121,6 +122,7 @@ struct KanjiDetail: Equatable {
     /// Recorded clips keyed by the raw reading token as displayed ("い.きる"). Readings without one use the device voice.
     var readingAudio: [String: URL] = [:]
     var audioURL: URL? = nil
+    var illustrationURL: URL? = nil
 
     var item: DictionaryItem {
         DictionaryItem(kind: .kanji, id: id, title: character, reading: nil, meaning: meaning, level: level)
@@ -206,7 +208,8 @@ enum DictionaryEntryMapper {
         return VocabularyDetail(id: dto.id, headword: dto.headword, reading: clean(dto.reading), hanViet: clean(dto.kanjiMeaningVi),
                                 level: clean(dto.jlptLevel), meanings: meanings, pitch: PitchPattern.patterns(from: dto.pronunciation),
                                 audioURL: APIContentMediaURL.resolve(dto.audioUrl, apiBaseURL: apiBaseURL),
-                                linkedExamples: Array(examples.prefix(CardExampleLookup.maximumExamples)))
+                                linkedExamples: Array(examples.prefix(CardExampleLookup.maximumExamples)),
+                                illustrationURL: APIContentMediaURL.resolve(dto.imageUrl, apiBaseURL: apiBaseURL))
     }
 
     static func kanji(_ dto: BJTKanjiDetailDTO, apiBaseURL: String = EnvironmentConfig.baseUrl()) -> KanjiDetail {
@@ -230,7 +233,8 @@ enum DictionaryEntryMapper {
                 .map { KanjiDetail.Component(character: $0.character, hanViet: clean($0.hanViet)) },
             strokeHash: clean(dto.strokeSvgHash),
             readingAudio: readingAudio,
-            audioURL: APIContentMediaURL.resolve(dto.audioUrl, apiBaseURL: apiBaseURL))
+            audioURL: APIContentMediaURL.resolve(dto.audioUrl, apiBaseURL: apiBaseURL),
+            illustrationURL: APIContentMediaURL.resolve(dto.illustrationUrl, apiBaseURL: apiBaseURL))
     }
 
     static func grammar(_ dto: BJTGrammarDetailDTO) -> GrammarDetail {
