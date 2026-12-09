@@ -246,6 +246,43 @@ final class KanjiBrowseTests: XCTestCase {
     }
 }
 
+extension KanjiBrowseTests {
+    /// The speaker on a reading chip and on a word row plays the server recording when the API sent one, and hands the
+    /// kana (not the kanji) to the device voice otherwise.
+    func testKanjiReadingsAndWordsPronounceTheirRecordingOrKana() throws {
+        let clip = try XCTUnwrap(URL(string: "https://kiokoto.com/api/media/tts-audio/\(String(repeating: "d", count: 64)).mp3"))
+        let wordClip = try XCTUnwrap(URL(string: "https://kiokoto.com/api/media/tts-audio/\(String(repeating: "e", count: 64)).mp3"))
+        let kanji = KanjiDetail(
+            id: "k2", character: "生", meaning: "SINH", onyomi: ["セイ"], kunyomi: ["い.きる"],
+            strokeCount: 5, level: "N5", frequency: 29, explanation: [], mnemonic: [],
+            words: [KanjiDetail.Word(word: "生", reading: "なま", meaning: "sống", hanViet: nil, audioURL: wordClip),
+                    KanjiDetail.Word(word: "生~", reading: "なま~", meaning: nil, hanViet: nil)],
+            components: [], strokeHash: nil, readingAudio: ["セイ": clip])
+        let state = DictionaryEntryState(item: DictionaryItem(kind: .kanji, id: "k2", title: "生"), detail: .loaded(.kanji(kanji)), favorite: .signedOut)
+        let presenter = StaticKanjiEntryPresenter(state: state)
+        let vc = DictionaryEntryViewController()
+        vc.presenter = presenter
+        vc.loadViewIfNeeded()
+        vc.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        vc.view.layoutIfNeeded()
+        func flatten(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(flatten) }
+        let views = flatten(vc.view)
+
+        try XCTUnwrap(views.first { $0.accessibilityIdentifier == "entry_on_セイ" } as? UIButton).sendActions(for: .touchUpInside)
+        try XCTUnwrap(views.first { $0.accessibilityIdentifier == "entry_kun_い.きる" } as? UIButton).sendActions(for: .touchUpInside)
+        let speakers = views.compactMap { $0 as? UIButton }.filter { $0.accessibilityLabel?.hasPrefix("Listen to なま") == true || $0.accessibilityLabel?.hasPrefix(String(format: NSLocalizedString("Listen to %@", comment: ""), "なま")) == true }
+        XCTAssertEqual(speakers.count, 2, "Every word row has its own speaker")
+        speakers.forEach { $0.sendActions(for: .touchUpInside) }
+
+        XCTAssertEqual(presenter.pronounced, [
+            Pronunciation(text: "セイ", audioURL: clip),
+            Pronunciation(text: "いきる", audioURL: nil),
+            Pronunciation(text: "なま", audioURL: wordClip),
+            Pronunciation(text: "なま", audioURL: nil)
+        ])
+    }
+}
+
 private final class StaticKanjiEntryPresenter: DictionaryEntryPresenterInterface {
     let state: BehaviorRelay<DictionaryEntryState>
     let notices = PublishRelay<EntryNotice>()
@@ -256,7 +293,10 @@ private final class StaticKanjiEntryPresenter: DictionaryEntryPresenterInterface
     func retryExamples() {}
     func retryStroke() {}
     func toggleFavorite() {}
+    var pronounced: [Pronunciation] = []
+    func stopPronunciation() {}
     func speak(_ text: String) {}
+    func pronounce(_ pronunciation: Pronunciation) { pronounced.append(pronunciation) }
     func copy(_ text: String, what: String) {}
     func share(_ text: String) {}
     func addToDeck() {}

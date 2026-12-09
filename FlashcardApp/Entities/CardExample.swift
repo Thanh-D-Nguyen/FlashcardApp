@@ -14,6 +14,9 @@ struct CardExample: Equatable, Identifiable {
     let japanese: String
     let reading: String
     let translation: String
+    /// The server's recorded reading of the sentence. Only server sentences have one; an edited or own sentence is
+    /// read by the device voice, since the recording would not match the learner's text.
+    var audioURL: URL? = nil
 
     /// Text copied to the pasteboard: the sentence, its reading and its meaning, one per line.
     var copyText: String { [japanese, reading, translation].filter { !$0.isEmpty }.joined(separator: "\n") }
@@ -162,7 +165,8 @@ enum CardExampleLookup {
 
     /// Sentences that really use the word. The index also matches by meaning and by near spellings, which would put
     /// unrelated sentences under a card. Whole sentences come before phrases; shorter (easier) first; at most five.
-    static func examples(from results: [BJTSearchResultDTO], term: String, cardReading: String) -> [CardExample] {
+    static func examples(from results: [BJTSearchResultDTO], term: String, cardReading: String,
+                         apiBaseURL: String = EnvironmentConfig.baseUrl()) -> [CardExample] {
         let reading = cardReading.trimmingCharacters(in: .whitespacesAndNewlines)
         var seen = Set<String>()
         let relevant = results.compactMap { result -> CardExample? in
@@ -172,7 +176,8 @@ enum CardExampleLookup {
                   sentence.contains(term) || (!reading.isEmpty && kana.contains(reading)),
                   seen.insert(sentence).inserted else { return nil }
             let translation = (result.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return CardExample(id: result.id, japanese: sentence, reading: kana == sentence ? "" : kana, translation: translation)
+            return CardExample(id: result.id, japanese: sentence, reading: kana == sentence ? "" : kana, translation: translation,
+                               audioURL: APIContentMediaURL.resolve(result.audioUrl, apiBaseURL: apiBaseURL))
         }
         func isSentence(_ example: CardExample) -> Bool { "。！？!?".contains(example.japanese.last ?? " ") }
         return relevant.enumerated()

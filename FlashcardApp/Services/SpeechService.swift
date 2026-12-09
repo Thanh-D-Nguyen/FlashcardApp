@@ -37,7 +37,7 @@ final class SystemSpeechService: NSObject, SpeechServiceInterface, AVSpeechSynth
     }
 
     private func endSession() {
-        guard !synthesizer.isSpeaking else { return }
+        guard !synthesizer.isSpeaking, !RemoteAudioClipPlayer.shared.hasActiveClip else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

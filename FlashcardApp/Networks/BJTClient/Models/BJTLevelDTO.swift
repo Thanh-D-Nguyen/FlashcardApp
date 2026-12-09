@@ -36,6 +36,7 @@ struct BJTLevelVocabularyItemDTO: Decodable {
     let senses: [Sense]
     /// Optional picture of the word; absent until the backend publishes one.
     var imageUrl: String? = nil
+    var audioUrl: String? = nil
 
     struct Sense: Decodable {
         let meaningVi: String?
@@ -50,6 +51,7 @@ struct BJTLevelKanjiItemDTO: Decodable {
     let kunyomi: String?
     /// Optional approved illustration; absent until the backend publishes one.
     var illustrationUrl: String? = nil
+    var audioUrl: String? = nil
 }
 
 struct BJTLevelGrammarItemDTO: Decodable {

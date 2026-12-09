@@ -16,6 +16,7 @@ struct LevelEntry: Equatable {
     let shortMeaning: String?
     let explanations: [String]
     let hasLessons: Bool
+    var audioURL: URL? = nil
 
     /// Non-nil when `id` is a valid backend UUID that can be opened in `DictionaryEntry`.
     var dictionaryItem: DictionaryItem? {
@@ -148,6 +149,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
     private let entry: LevelEntry
     private let wireframe: LevelEntryDetailWireframeInterface
     private let speech: SpeechServiceInterface
+    private let pronunciationPlayer: PronunciationPlayerInterface
     private let hasJapaneseVoice: () -> Bool
     private let copyToPasteboard: (String) -> Void
     weak var view: LevelEntryDetailViewInterface?
@@ -156,11 +158,13 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
     init(entry: LevelEntry,
          wireframe: LevelEntryDetailWireframeInterface,
          speech: SpeechServiceInterface = SystemSpeechService.shared,
+         pronunciationPlayer: PronunciationPlayerInterface = PronunciationPlayer(),
          hasJapaneseVoice: @escaping () -> Bool = { AVSpeechSynthesisVoice(language: "ja-JP") != nil },
          copyToPasteboard: @escaping (String) -> Void = { UIPasteboard.general.string = $0 }) {
         self.entry = entry
         self.wireframe = wireframe
         self.speech = speech
+        self.pronunciationPlayer = pronunciationPlayer
         self.hasJapaneseVoice = hasJapaneseVoice
         self.copyToPasteboard = copyToPasteboard
     }
@@ -185,16 +189,21 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
     }
 
     func viewWillDisappear() {
+        pronunciationPlayer.stop()
         speech.stop()
     }
 
     func speak() {
         guard let text = entry.spokenText else { return }
-        guard hasJapaneseVoice() else {
-            view?.showVoiceUnavailable()
-            return
+        speech.stop()
+        pronunciationPlayer.play(Pronunciation(text: text, audioURL: entry.audioURL)) { [weak self] text in
+            guard let self else { return }
+            guard self.hasJapaneseVoice() else {
+                self.view?.showVoiceUnavailable()
+                return
+            }
+            self.speech.speak(text, languageCode: "ja-JP")
         }
-        speech.speak(text, languageCode: "ja-JP")
     }
 
     func openDictionaryEntry() {

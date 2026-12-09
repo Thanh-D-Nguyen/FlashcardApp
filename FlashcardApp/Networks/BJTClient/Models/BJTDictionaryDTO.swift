@@ -16,11 +16,47 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
     /// Empty for most of the current content: the short meaning is then the only gloss.
     let senses: [Sense]
     let pronunciation: [Pronunciation]
+    /// Hosted TTS clip of the kana reading; absent until the backend publishes one.
+    let audioUrl: String?
 
     struct Sense: Decodable, Equatable {
         let glossVi: String
         let posTag: String?
         let note: String?
+        let exampleLinks: [ExampleLink]
+
+        struct ExampleLink: Decodable, Equatable {
+            let exampleSentence: Sentence?
+        }
+
+        struct Sentence: Decodable, Equatable {
+            let id: String
+            let japaneseText: String
+            let reading: String?
+            let translationVi: String?
+            var audioUrl: String? = nil
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case glossVi, meaningVi, posTag, partOfSpeech, note, exampleLinks
+        }
+
+        init(glossVi: String, posTag: String?, note: String?) {
+            self.glossVi = glossVi
+            self.posTag = posTag
+            self.note = note
+            self.exampleLinks = []
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            glossVi = try container.decodeIfPresent(String.self, forKey: .glossVi)
+                ?? container.decodeIfPresent(String.self, forKey: .meaningVi) ?? ""
+            posTag = try container.decodeIfPresent(String.self, forKey: .posTag)
+                ?? container.decodeIfPresent(String.self, forKey: .partOfSpeech)
+            note = try container.decodeIfPresent(String.self, forKey: .note)
+            exampleLinks = (try? container.decodeIfPresent([ExampleLink].self, forKey: .exampleLinks)) ?? []
+        }
     }
 
     struct Pronunciation: Decodable, Equatable {
@@ -48,7 +84,7 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, headword, reading, kanjiMeaningVi, jlptLevel, shortMeaningVi, senses, pronunciation
+        case id, headword, reading, kanjiMeaningVi, jlptLevel, shortMeaningVi, senses, pronunciation, audioUrl
     }
 
     init(from decoder: Decoder) throws {
@@ -62,10 +98,12 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
         senses = (try? container.decodeIfPresent([Sense].self, forKey: .senses)) ?? []
         // The backend stores pronunciation as free JSON: an unexpected shape means "no pitch data", not a failed lookup.
         pronunciation = (try? container.decodeIfPresent([Pronunciation].self, forKey: .pronunciation)) ?? []
+        // Audio is an aid: a malformed value means "no clip", never a failed entry.
+        audioUrl = (try? container.decodeIfPresent(String.self, forKey: .audioUrl)) ?? nil
     }
 
     init(id: String, headword: String, reading: String? = nil, kanjiMeaningVi: String? = nil, jlptLevel: String? = nil,
-         shortMeaningVi: String? = nil, senses: [Sense] = [], pronunciation: [Pronunciation] = []) {
+         shortMeaningVi: String? = nil, senses: [Sense] = [], pronunciation: [Pronunciation] = [], audioUrl: String? = nil) {
         self.id = id
         self.headword = headword
         self.reading = reading
@@ -74,6 +112,7 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
         self.shortMeaningVi = shortMeaningVi
         self.senses = senses
         self.pronunciation = pronunciation
+        self.audioUrl = audioUrl
     }
 }
 
@@ -136,6 +175,14 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
     let strokeSvgHash: String?
     let examples: [Example]
     let components: [Component]
+    /// Hosted TTS clips, one per raw reading token exactly as it appears in `onyomi`/`kunyomi` ("い.きる").
+    let readingAudio: [ReadingAudio]
+    let audioUrl: String?
+
+    struct ReadingAudio: Decodable, Equatable {
+        let reading: String
+        let audioUrl: String
+    }
 
     /// A word written with the kanji. Its `id` belongs to the kanji's own example table, **not** to a vocabulary entry.
     struct Example: Decodable, Equatable {
@@ -144,6 +191,29 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
         let reading: String?
         let meaningVi: String?
         let hanViet: String?
+        /// Hosted TTS clip of the word's kana reading, when published.
+        let audioUrl: String?
+
+        private enum CodingKeys: String, CodingKey { case id, word, reading, meaningVi, hanViet, audioUrl }
+
+        init(id: String, word: String, reading: String? = nil, meaningVi: String? = nil, hanViet: String? = nil, audioUrl: String? = nil) {
+            self.id = id
+            self.word = word
+            self.reading = reading
+            self.meaningVi = meaningVi
+            self.hanViet = hanViet
+            self.audioUrl = audioUrl
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            word = try container.decode(String.self, forKey: .word)
+            reading = try container.decodeIfPresent(String.self, forKey: .reading)
+            meaningVi = try container.decodeIfPresent(String.self, forKey: .meaningVi)
+            hanViet = try container.decodeIfPresent(String.self, forKey: .hanViet)
+            audioUrl = (try? container.decodeIfPresent(String.self, forKey: .audioUrl)) ?? nil
+        }
     }
 
     struct Component: Decodable, Equatable {
@@ -154,7 +224,7 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, character, meaningVi, onyomi, kunyomi, strokeCount, level, frequency, detail, tip, strokeSvgHash, examples, components
+        case id, character, meaningVi, onyomi, kunyomi, strokeCount, level, frequency, detail, tip, strokeSvgHash, examples, components, readingAudio, audioUrl
     }
 
     init(from decoder: Decoder) throws {
@@ -172,11 +242,13 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
         strokeSvgHash = try container.decodeIfPresent(String.self, forKey: .strokeSvgHash)
         examples = try container.decodeIfPresent([Example].self, forKey: .examples) ?? []
         components = try container.decodeIfPresent([Component].self, forKey: .components) ?? []
+        audioUrl = try? container.decodeIfPresent(String.self, forKey: .audioUrl)
+        readingAudio = (try? container.decodeIfPresent([ReadingAudio].self, forKey: .readingAudio)) ?? []
     }
 
     init(id: String, character: String, meaningVi: String? = nil, onyomi: String? = nil, kunyomi: String? = nil,
          strokeCount: Int? = nil, level: Int? = nil, frequency: Int? = nil, detail: String? = nil, tip: String? = nil,
-         strokeSvgHash: String? = nil, examples: [Example] = [], components: [Component] = []) {
+         strokeSvgHash: String? = nil, examples: [Example] = [], components: [Component] = [], readingAudio: [ReadingAudio] = [], audioUrl: String? = nil) {
         self.id = id
         self.character = character
         self.meaningVi = meaningVi
@@ -190,6 +262,8 @@ struct BJTKanjiDetailDTO: Decodable, Equatable {
         self.strokeSvgHash = strokeSvgHash
         self.examples = examples
         self.components = components
+        self.readingAudio = readingAudio
+        self.audioUrl = audioUrl
     }
 }
 

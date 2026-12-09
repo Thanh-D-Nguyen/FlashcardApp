@@ -5,7 +5,7 @@ import RxSwift
 final class BJTLevelAPI {
     static let shared = BJTLevelAPI()
     private let session: Session
-    private let baseURL: String
+    let baseURL: String
 
     init(session: Session = Session(), baseURL: String = EnvironmentConfig.baseUrl()) {
         self.session = session

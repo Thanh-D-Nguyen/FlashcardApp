@@ -74,6 +74,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         strokeView?.pause()
+        presenter.stopPronunciation()
     }
 
     // MARK: Rendering
@@ -198,11 +199,12 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
     // MARK: Actions
 
     /// Speak / save / add to flashcards, as equal buttons that stack vertically at accessibility text sizes.
-    func actionRow(speak: String?, state: DictionaryEntryState) -> UIView {
+    func actionRow(speak: String?, audioURL: URL? = nil, state: DictionaryEntryState) -> UIView {
         var buttons: [UIButton] = []
         if let speak {
+            let pronunciation = Pronunciation(text: speak, audioURL: audioURL)
             buttons.append(actionButton(title: NSLocalizedString("Listen", comment: "Speak the word aloud"), symbol: "speaker.wave.2",
-                                        identifier: "entry_speak") { [weak self] in self?.presenter.speak(speak) })
+                                        identifier: "entry_speak") { [weak self] in self?.presenter.pronounce(pronunciation) })
         }
         if state.favorite != .unavailable {
             let on = state.favorite.isOn

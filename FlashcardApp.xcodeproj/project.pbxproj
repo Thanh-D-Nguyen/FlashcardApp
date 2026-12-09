@@ -367,6 +367,7 @@
 		B0F133581F4A31AF8DE8C211 /* MagazinePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFBE96DAAEBC61EBDACAA54D /* MagazinePresenter.swift */; };
 		B166CC58A7F7F027F6B5B78E /* PictureSearchViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40805D2F66FA9024E7BB65A /* PictureSearchViewController.swift */; };
 		B1BE22F26D7C3E436A57E2C3 /* DictionaryEntryMapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6D5789DE16EA2F184069C8 /* DictionaryEntryMapperTests.swift */; };
+		F4327EB7929940088D32536A /* PronunciationPlayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56D4B451397F47179D6016B4 /* PronunciationPlayerTests.swift */; };
 		B20CD55864D4879401D1D72D /* LotoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93796914AEC4975E6323FD3 /* LotoTests.swift */; };
 		B28AA84089A12FE3D8275660 /* LifeNearbyStory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FDA61F512574210B0E0CA6 /* LifeNearbyStory.swift */; };
 		B29C3FBE6D78268B7CDFD89C /* BJTDictionaryAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ECD236DAD08012A1AB6D251 /* BJTDictionaryAPITests.swift */; };
@@ -398,6 +399,7 @@
 		CA94AFEB7A931F7FF291CE25 /* LifeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE7A3D2A56D8B8BEFB81D360 /* LifeFeed.swift */; };
 		CB7F7544CC129D572EC133FC /* DictionaryVoiceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D99705818EADADDF9BBE71E /* DictionaryVoiceViewController.swift */; };
 		CCA0D3202D491CA59F5CDB0C /* SpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203F142FE069DC1205CFFD9B /* SpeechService.swift */; };
+		2C90926925C34FBD8DC4AF77 /* PronunciationPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7D4E9BCB644497B5C7E161 /* PronunciationPlayer.swift */; };
 		27A0B4522DF05E933DD317F2 /* ShadowingRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF409EF2E5F633496860C865 /* ShadowingRecorder.swift */; };
 		70211932B64FA357E7A4323D /* AnalyticsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0CE4802BDB771D0BEBFA4D3 /* AnalyticsService.swift */; };
 		CCE7D3105ADF3E343FB0C0E7 /* LotoAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = D815AB330A01662F2C77BAC9 /* LotoAppearance.swift */; };
@@ -599,6 +601,7 @@
 		1D4F91644AECBF723438E569 /* ScenarioListPresenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScenarioListPresenter.swift; sourceTree = "<group>"; };
 		1F8D815773D6D8675E9575CB /* DictionaryScanPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryScanPresenter.swift; sourceTree = "<group>"; };
 		203F142FE069DC1205CFFD9B /* SpeechService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SpeechService.swift; sourceTree = "<group>"; };
+		0A7D4E9BCB644497B5C7E161 /* PronunciationPlayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PronunciationPlayer.swift; sourceTree = "<group>"; };
 		BF409EF2E5F633496860C865 /* ShadowingRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShadowingRecorder.swift; sourceTree = "<group>"; };
 		E0CE4802BDB771D0BEBFA4D3 /* AnalyticsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsService.swift; sourceTree = "<group>"; };
 		214F589E14F35A3F722823E7 /* DiscoverWireframe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoverWireframe.swift; sourceTree = "<group>"; };
@@ -1000,6 +1003,7 @@
 		EEB95458093C713F94F09498 /* LifeFeedMapper.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LifeFeedMapper.swift; sourceTree = "<group>"; };
 		EF07F347FD2BD66C45DB801E /* LifePlaceProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LifePlaceProvider.swift; sourceTree = "<group>"; };
 		EF6D5789DE16EA2F184069C8 /* DictionaryEntryMapperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictionaryEntryMapperTests.swift; sourceTree = "<group>"; };
+		56D4B451397F47179D6016B4 /* PronunciationPlayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PronunciationPlayerTests.swift; sourceTree = "<group>"; };
 		F11873EA3ED9C175FB3CE6F3 /* DeckGeneratorPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckGeneratorPresenter.swift; sourceTree = "<group>"; };
 		F614949841D71B2C79621354 /* BJTFlashcardLibraryAPI.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BJTFlashcardLibraryAPI.swift; sourceTree = "<group>"; };
 		F76FF90DA75153CB9CCDCE7B /* MagazineAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MagazineAppearance.swift; sourceTree = "<group>"; };
@@ -1439,6 +1443,7 @@
 				81C35125D09C5559049DEC9E /* DeckPublishTests.swift */,
 				44710A56521BF795C31F0972 /* DictionaryDeckWriterTests.swift */,
 				EF6D5789DE16EA2F184069C8 /* DictionaryEntryMapperTests.swift */,
+				56D4B451397F47179D6016B4 /* PronunciationPlayerTests.swift */,
 				F802830A3FC214B952ECC223 /* DictionaryEntryPresenterTests.swift */,
 				C4BF26ADCC16108B0B2BD516 /* DictionaryHandwritingPresenterTests.swift */,
 				37E308C8B74EDA23561FA373 /* DictionaryHistoryTests.swift */,
@@ -1759,6 +1764,7 @@
 				6CFD7F72896D62FD230A33B5 /* DeckDraftStore.swift */,
 				EB64F2E26CCBB8CC53AF84E4 /* CardMediaMaintenance.swift */,
 				203F142FE069DC1205CFFD9B /* SpeechService.swift */,
+				0A7D4E9BCB644497B5C7E161 /* PronunciationPlayer.swift */,
 				BF409EF2E5F633496860C865 /* ShadowingRecorder.swift */,
 				E0CE4802BDB771D0BEBFA4D3 /* AnalyticsService.swift */,
 				93873D79B82BEDCA818D035F /* StudyPreferences.swift */,
@@ -2618,6 +2624,7 @@
 				40F1DEE5AF06D1D54975B817 /* CardStudyInteractor.swift in Sources */,
 				DC385AF763EE2D83AC71A055 /* CardMediaMaintenance.swift in Sources */,
 				CCA0D3202D491CA59F5CDB0C /* SpeechService.swift in Sources */,
+				2C90926925C34FBD8DC4AF77 /* PronunciationPlayer.swift in Sources */,
 				27A0B4522DF05E933DD317F2 /* ShadowingRecorder.swift in Sources */,
 				70211932B64FA357E7A4323D /* AnalyticsService.swift in Sources */,
 				4EAEC9A459FEB6A80333B17D /* StudyPreferences.swift in Sources */,
@@ -2749,6 +2756,7 @@
 				959101EB8F3699DFE462A6A6 /* DictionaryHandwritingPresenterTests.swift in Sources */,
 				43C2DDE1E76ECCA5F5282FD3 /* DictionaryEntryPresenterTests.swift in Sources */,
 				B1BE22F26D7C3E436A57E2C3 /* DictionaryEntryMapperTests.swift in Sources */,
+				F4327EB7929940088D32536A /* PronunciationPlayerTests.swift in Sources */,
 				D1ABB5656973228696DD0753 /* DictionaryDeckWriterTests.swift in Sources */,
 				301C77E585F870ADA8E2D3E4 /* DeckPublishTests.swift in Sources */,
 				B29C3FBE6D78268B7CDFD89C /* BJTDictionaryAPITests.swift in Sources */,

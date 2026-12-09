@@ -91,6 +91,7 @@ final class HomeInteractor: HomeInteractorInterface {
     func listLevels() -> Single<[BJTLevelDTO]> { api.list() }
 
     func content(code: String, kind: HomeContentKind, offset: Int) -> Single<[HomeRow]> {
+        let baseURL = api.baseURL
         switch kind {
         case .vocabulary:
             return api.vocabulary(code: code, offset: offset).map { items in
@@ -104,7 +105,8 @@ final class HomeInteractor: HomeInteractorInterface {
                                    detail: detail,
                                    reading: item.reading.flatMap { $0.isEmpty ? nil : $0 }, meaning: summary,
                                    explanations: meanings.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-                                   illustrationURL: KanjiCardItem.validatedIllustrationURL(item.imageUrl))
+                                   illustrationURL: APIContentMediaURL.resolve(item.imageUrl, apiBaseURL: baseURL),
+                                   audioURL: APIContentMediaURL.resolve(item.audioUrl, apiBaseURL: baseURL))
                 }
             }
         case .kanji:
@@ -119,7 +121,8 @@ final class HomeInteractor: HomeInteractorInterface {
                                    isGlyph: true,
                                    onyomi: item.onyomi.flatMap { $0.isEmpty ? nil : $0 },
                                    kunyomi: item.kunyomi.flatMap { $0.isEmpty ? nil : $0 },
-                                   illustrationURL: KanjiCardItem.validatedIllustrationURL(item.illustrationUrl))
+                                   illustrationURL: KanjiCardItem.validatedIllustrationURL(item.illustrationUrl),
+                                   audioURL: APIContentMediaURL.resolve(item.audioUrl, apiBaseURL: baseURL))
                 }
             }
         case .grammar:

@@ -56,11 +56,14 @@ protocol DictionaryEntryPresenterInterface: AnyObject {
     func viewDidLoad()
     /// The account may have changed while another tab was open: the saved state is read again then.
     func viewWillAppear()
+    func stopPronunciation()
     func retry()
     func retryExamples()
     func retryStroke()
     func toggleFavorite()
     func speak(_ text: String)
+    /// Plays the server's recording when there is one; the device voice reads `text` otherwise or when it fails.
+    func pronounce(_ pronunciation: Pronunciation)
     func copy(_ text: String, what: String)
     func share(_ text: String)
     func addToDeck()
@@ -81,6 +84,7 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
     private let interactor: DictionaryEntryInteractorInterface
     private let wireframe: DictionaryEntryWireframeInterface
     private let speech: SpeechServiceInterface
+    private let player: PronunciationPlayerInterface
     private let preferences: DictionaryPreferencesInterface
     private let japaneseVoiceAvailable: () -> Bool
     private let pasteboard: (String) -> Void
@@ -96,6 +100,7 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
          interactor: DictionaryEntryInteractorInterface,
          wireframe: DictionaryEntryWireframeInterface,
          speech: SpeechServiceInterface = SystemSpeechService.shared,
+         player: PronunciationPlayerInterface = PronunciationPlayer(),
          preferences: DictionaryPreferencesInterface = UserDefaultsDictionaryPreferences.shared,
          japaneseVoiceAvailable: @escaping () -> Bool = { AVSpeechSynthesisVoice(language: "ja-JP") != nil },
          pasteboard: @escaping (String) -> Void = { UIPasteboard.general.string = $0 }) {
@@ -103,6 +108,7 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
         self.interactor = interactor
         self.wireframe = wireframe
         self.speech = speech
+        self.player = player
         self.preferences = preferences
         self.japaneseVoiceAvailable = japaneseVoiceAvailable
         self.pasteboard = pasteboard
@@ -112,7 +118,10 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
         state = BehaviorRelay(value: initial)
     }
 
-    deinit { speech.stop() }
+    func stopPronunciation() {
+        speech.stop()
+        player.stop()
+    }
 
     // MARK: Loading
 
@@ -147,7 +156,11 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
         switch detail {
         case .vocabulary(let vocabulary):
             loadKanji(interactor.kanjiInWord(id: vocabulary.id))
-            loadExamples(term: vocabulary.headword, reading: vocabulary.reading ?? "")
+            if vocabulary.linkedExamples.isEmpty {
+                loadExamples(term: vocabulary.headword, reading: vocabulary.reading ?? "")
+            } else {
+                update { $0.examples = .loaded(vocabulary.linkedExamples) }
+            }
         case .kanji(let kanji):
             loadStroke(kanji)
         case .grammar(let grammar):
@@ -256,8 +269,16 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
     // MARK: Actions on the text
 
     func speak(_ text: String) {
+        player.stop()
         guard japaneseVoiceAvailable() else { return notices.accept(.voiceUnavailable) }
         speech.speak(text, languageCode: "ja-JP")
+    }
+
+    func pronounce(_ pronunciation: Pronunciation) {
+        guard pronunciation.audioURL != nil else { return speak(pronunciation.text) }
+        speech.stop()
+        // The fallback runs only if the clip cannot be played; the screen may be gone by then.
+        player.play(pronunciation) { [weak self] text in self?.speak(text) }
     }
 
     func copy(_ text: String, what: String) {

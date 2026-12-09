@@ -66,6 +66,9 @@ struct VocabularyDetail: Equatable {
     let level: String?
     let meanings: [Meaning]
     let pitch: [PitchPattern]
+    /// The server's recorded reading of the word; `nil` means the device voice reads it.
+    var audioURL: URL? = nil
+    var linkedExamples: [CardExample] = []
 
     var item: DictionaryItem {
         DictionaryItem(kind: .vocabulary, id: id, title: headword, reading: reading, meaning: meanings.first?.text, level: level)
@@ -84,6 +87,15 @@ struct KanjiDetail: Equatable {
         let reading: String?
         let meaning: String?
         let hanViet: String?
+        /// The server's recorded reading of the word; `nil` means the device voice reads it.
+        var audioURL: URL? = nil
+
+        /// Kana for the device voice: the first reading without dictionary notation ("なま~" → "なま"), else the word.
+        var spokenText: String {
+            guard let first = reading?.split(separator: " ").first else { return word }
+            let kana = first.filter { !"~～〜.-".contains($0) }
+            return kana.isEmpty ? word : kana
+        }
     }
 
     struct Component: Equatable {
@@ -106,6 +118,9 @@ struct KanjiDetail: Equatable {
     let words: [Word]
     let components: [Component]
     let strokeHash: String?
+    /// Recorded clips keyed by the raw reading token as displayed ("い.きる"). Readings without one use the device voice.
+    var readingAudio: [String: URL] = [:]
+    var audioURL: URL? = nil
 
     var item: DictionaryItem {
         DictionaryItem(kind: .kanji, id: id, title: character, reading: nil, meaning: meaning, level: level)
@@ -171,7 +186,7 @@ enum EntryDetail: Equatable {
 }
 
 enum DictionaryEntryMapper {
-    static func vocabulary(_ dto: BJTLexemeDetailDTO) -> VocabularyDetail {
+    static func vocabulary(_ dto: BJTLexemeDetailDTO, apiBaseURL: String = EnvironmentConfig.baseUrl()) -> VocabularyDetail {
         var meanings = dto.senses.compactMap { sense -> VocabularyDetail.Meaning? in
             guard let text = clean(sense.glossVi) else { return nil }
             return VocabularyDetail.Meaning(text: text, partOfSpeech: clean(sense.posTag), note: clean(sense.note))
@@ -180,12 +195,26 @@ enum DictionaryEntryMapper {
         if meanings.isEmpty, let short = clean(dto.shortMeaningVi) {
             meanings = [VocabularyDetail.Meaning(text: short, partOfSpeech: nil, note: nil)]
         }
+        var seen = Set<String>()
+        let examples = dto.senses.flatMap(\.exampleLinks).compactMap { link -> CardExample? in
+            guard let sentence = link.exampleSentence, let text = clean(sentence.japaneseText),
+                  seen.insert(sentence.id).inserted else { return nil }
+            return CardExample(id: sentence.id, japanese: text, reading: clean(sentence.reading) ?? "",
+                               translation: clean(sentence.translationVi) ?? "",
+                               audioURL: APIContentMediaURL.resolve(sentence.audioUrl, apiBaseURL: apiBaseURL))
+        }
         return VocabularyDetail(id: dto.id, headword: dto.headword, reading: clean(dto.reading), hanViet: clean(dto.kanjiMeaningVi),
-                                level: clean(dto.jlptLevel), meanings: meanings, pitch: PitchPattern.patterns(from: dto.pronunciation))
+                                level: clean(dto.jlptLevel), meanings: meanings, pitch: PitchPattern.patterns(from: dto.pronunciation),
+                                audioURL: APIContentMediaURL.resolve(dto.audioUrl, apiBaseURL: apiBaseURL),
+                                linkedExamples: Array(examples.prefix(CardExampleLookup.maximumExamples)))
     }
 
-    static func kanji(_ dto: BJTKanjiDetailDTO) -> KanjiDetail {
-        KanjiDetail(
+    static func kanji(_ dto: BJTKanjiDetailDTO, apiBaseURL: String = EnvironmentConfig.baseUrl()) -> KanjiDetail {
+        var readingAudio: [String: URL] = [:]
+        for clip in dto.readingAudio {
+            if let url = APIContentMediaURL.resolve(clip.audioUrl, apiBaseURL: apiBaseURL) { readingAudio[clip.reading] = url }
+        }
+        return KanjiDetail(
             id: dto.id, character: dto.character, meaning: clean(dto.meaningVi),
             onyomi: words(in: dto.onyomi), kunyomi: words(in: dto.kunyomi),
             strokeCount: dto.strokeCount.flatMap { $0 > 0 ? $0 : nil },
@@ -193,10 +222,15 @@ enum DictionaryEntryMapper {
             frequency: dto.frequency.flatMap { $0 > 0 ? $0 : nil },
             explanation: (dto.detail ?? "").components(separatedBy: "##").compactMap(clean),
             mnemonic: clean(dto.tip).map(TextSegment.parse) ?? [],
-            words: dto.examples.map { KanjiDetail.Word(word: $0.word, reading: clean($0.reading), meaning: clean($0.meaningVi), hanViet: clean($0.hanViet)) },
+            words: dto.examples.map {
+                KanjiDetail.Word(word: $0.word, reading: clean($0.reading), meaning: clean($0.meaningVi), hanViet: clean($0.hanViet),
+                                 audioURL: APIContentMediaURL.resolve($0.audioUrl, apiBaseURL: apiBaseURL))
+            },
             components: dto.components.sorted { $0.position < $1.position }
                 .map { KanjiDetail.Component(character: $0.character, hanViet: clean($0.hanViet)) },
-            strokeHash: clean(dto.strokeSvgHash))
+            strokeHash: clean(dto.strokeSvgHash),
+            readingAudio: readingAudio,
+            audioURL: APIContentMediaURL.resolve(dto.audioUrl, apiBaseURL: apiBaseURL))
     }
 
     static func grammar(_ dto: BJTGrammarDetailDTO) -> GrammarDetail {

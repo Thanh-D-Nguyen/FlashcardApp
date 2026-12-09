@@ -7,6 +7,7 @@ final class DictionaryEntryPresenterTests: XCTestCase {
     private var interactor: FakeEntryInteractor!
     private var wireframe: FakeEntryWireframe!
     private var speech: FakeSpeech!
+    private var clips: FakeClipPlayer!
     private var preferences: FakePreferences!
     private var copied: [String] = []
     private var voiceAvailable = true
@@ -20,6 +21,7 @@ final class DictionaryEntryPresenterTests: XCTestCase {
         interactor = FakeEntryInteractor()
         wireframe = FakeEntryWireframe()
         speech = FakeSpeech()
+        clips = FakeClipPlayer()
         preferences = FakePreferences()
         copied = []
         notices = []
@@ -28,7 +30,8 @@ final class DictionaryEntryPresenterTests: XCTestCase {
     }
 
     private func makePresenter(_ item: DictionaryItem? = nil) -> DictionaryEntryPresenter {
-        let presenter = DictionaryEntryPresenter(item: item ?? vocabItem, interactor: interactor, wireframe: wireframe, speech: speech, preferences: preferences,
+        let presenter = DictionaryEntryPresenter(item: item ?? vocabItem, interactor: interactor, wireframe: wireframe, speech: speech,
+                                                 player: PronunciationPlayer(clips: clips), preferences: preferences,
                                                  japaneseVoiceAvailable: { [unowned self] in voiceAvailable }, pasteboard: { [unowned self] in copied.append($0) })
         presenter.notices.subscribe(onNext: { [unowned self] in notices.append($0) }).disposed(by: bag)
         return presenter
@@ -258,6 +261,59 @@ final class DictionaryEntryPresenterTests: XCTestCase {
         XCTAssertEqual(notices.last, .voiceUnavailable)
     }
 
+    func testPronounceUsesTheServerRecordingWithoutTheDeviceVoice() throws {
+        let presenter = makePresenter()
+        let url = try XCTUnwrap(URL(string: "https://kiokoto.com/api/media/tts-audio/\(String(repeating: "a", count: 64)).mp3"))
+        presenter.pronounce(Pronunciation(text: "たべる", audioURL: url))
+        XCTAssertEqual(clips.played, [url])
+        XCTAssertTrue(speech.spoken.isEmpty, "A hosted clip must not be doubled by the system voice")
+        XCTAssertGreaterThan(speech.stops, 0, "A voice still reading the previous item is cut off")
+    }
+
+    func testPronounceFallsBackToTheJapaneseVoiceWhenTheRecordingFails() throws {
+        let presenter = makePresenter()
+        let url = try XCTUnwrap(URL(string: "https://kiokoto.com/api/media/tts-audio/\(String(repeating: "b", count: 64)).mp3"))
+        presenter.pronounce(Pronunciation(text: "たべるな。", audioURL: url))
+        clips.failLast()
+        XCTAssertEqual(speech.spoken.map(\.text), ["たべるな。"])
+        XCTAssertEqual(speech.spoken.first?.language, "ja-JP")
+
+        voiceAvailable = false
+        presenter.pronounce(Pronunciation(text: "たべる", audioURL: url))
+        clips.failLast()
+        XCTAssertEqual(speech.spoken.count, 1)
+        XCTAssertEqual(notices.last, .voiceUnavailable, "Offline without a Japanese voice still explains why nothing plays")
+    }
+
+    func testPronounceWithoutARecordingSpeaksAtOnce() {
+        let presenter = makePresenter()
+        presenter.pronounce(Pronunciation(text: "こめ"))
+        XCTAssertTrue(clips.played.isEmpty)
+        XCTAssertEqual(speech.spoken.map(\.text), ["こめ"])
+    }
+
+    func testLeavingTheEntryCancelsPlaybackAndPendingFallback() throws {
+        let presenter = makePresenter()
+        let url = try XCTUnwrap(URL(string: "https://kiokoto.com/a.mp3"))
+        presenter.pronounce(Pronunciation(text: "たべる", audioURL: url))
+
+        presenter.stopPronunciation()
+        clips.failLast()
+
+        XCTAssertTrue(speech.spoken.isEmpty)
+    }
+
+    func testSpeakingStopsARecordingInProgress() throws {
+        let presenter = makePresenter()
+        let url = try XCTUnwrap(URL(string: "https://kiokoto.com/a.mp3"))
+        presenter.pronounce(Pronunciation(text: "たべる", audioURL: url))
+        let stopsBefore = clips.stops
+        presenter.speak("のむ")
+        XCTAssertGreaterThan(clips.stops, stopsBefore)
+        clips.failLast()
+        XCTAssertEqual(speech.spoken.map(\.text), ["のむ"], "A stopped recording must never fall back later")
+    }
+
     func testCopyWritesToThePasteboardAndConfirms() {
         let presenter = makePresenter()
         presenter.copy("食べる", what: "Word")
@@ -414,8 +470,29 @@ private final class FakeEntryWireframe: DictionaryEntryWireframeInterface {
 
 private final class FakeSpeech: SpeechServiceInterface {
     var spoken: [(text: String, language: String)] = []
+    var stops = 0
     func speak(_ text: String, languageCode: String) { spoken.append((text, languageCode)) }
-    func stop() {}
+    func stop() { stops += 1 }
+}
+
+/// Records clips and lets a test fail the current one, honouring the contract that a stopped clip never fails later.
+final class FakeClipPlayer: AudioClipPlaying {
+    var played: [URL] = []
+    var stops = 0
+    private var pendingFailure: (() -> Void)?
+    func play(_ url: URL, onFailure: @escaping () -> Void) {
+        played.append(url)
+        pendingFailure = onFailure
+    }
+    func stop() {
+        stops += 1
+        pendingFailure = nil
+    }
+    func failLast() {
+        let failure = pendingFailure
+        pendingFailure = nil
+        failure?()
+    }
 }
 
 private final class FakePreferences: DictionaryPreferencesInterface {

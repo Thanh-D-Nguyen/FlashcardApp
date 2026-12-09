@@ -83,6 +83,7 @@ struct HomeRow {
     var kunyomi: String? = nil
     var explanations: [String] = []
     var illustrationURL: URL?
+    var audioURL: URL? = nil
 
     var studyMeaning: String? {
         guard let text = meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
@@ -245,7 +246,8 @@ final class HomePresenter: HomePresenterInterface {
                 kunyomi: row.kunyomi,
                 shortMeaning: row.meaning,
                 explanations: fallbackExplanations,
-                hasLessons: canShowLessons
+                hasLessons: canShowLessons,
+                audioURL: row.audioURL
             )
             wireframe.showEntry(entry, level: level)
         }

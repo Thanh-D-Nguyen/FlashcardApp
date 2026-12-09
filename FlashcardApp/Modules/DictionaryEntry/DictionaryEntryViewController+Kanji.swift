@@ -5,7 +5,11 @@ extension DictionaryEntryViewController {
     func kanjiContents(_ kanji: KanjiDetail, state: DictionaryEntryState) -> [UIView] {
         var views: [UIView] = []
         views.append(kanjiPosterHeader(kanji, poster: state.kanjiPoster))
-        views.append(actionRow(speak: nil, state: state))
+        let readings = (kanji.onyomi + kanji.kunyomi)
+            .map { $0.filter { $0 != "." && $0 != "-" && $0 != "・" } }
+            .joined(separator: "、")
+        views.append(actionRow(speak: readings.isEmpty ? kanji.character : readings,
+                               audioURL: kanji.audioURL, state: state))
 
         views += readingsSection(kanji)
         views += strokeSection(kanji, state: state)
@@ -219,7 +223,9 @@ extension DictionaryEntryViewController {
         func group(_ title: String, _ readings: [String], identifier: String) {
             guard !readings.isEmpty else { return }
             let flow = ChipFlowView()
-            flow.setChips(readings.map { reading in readingChip(reading, identifier: "\(identifier)_\(reading)") })
+            flow.setChips(readings.map { reading in
+                readingChip(reading, audioURL: kanji.readingAudio[reading], identifier: "\(identifier)_\(reading)")
+            })
             let heading = label(.metadata, title)
             heading.font = Design.TextRole.weighted(.footnote, weight: .semibold)
             let box = UIStackView(arrangedSubviews: [heading, flow])
@@ -234,7 +240,7 @@ extension DictionaryEntryViewController {
     }
 
     /// A reading in kana; tapping it speaks it. The dots and the leading dash of dictionary notation are not spoken.
-    private func readingChip(_ reading: String, identifier: String) -> UIButton {
+    private func readingChip(_ reading: String, audioURL: URL?, identifier: String) -> UIButton {
         let button = UIButton(type: .system)
         var configuration = UIButton.Configuration.filled()
         configuration.cornerStyle = .large
@@ -258,7 +264,8 @@ extension DictionaryEntryViewController {
         let spoken = reading.filter { $0 != "." && $0 != "-" && $0 != "・" }
         button.accessibilityLabel = String(format: NSLocalizedString("Listen to %@", comment: "VoiceOver; %@ is a kana reading"), spoken)
         button.accessibilityIdentifier = identifier
-        button.addAction(UIAction { [weak self] _ in self?.presenter.speak(spoken) }, for: .touchUpInside)
+        let pronunciation = Pronunciation(text: spoken, audioURL: audioURL)
+        button.addAction(UIAction { [weak self] _ in self?.presenter.pronounce(pronunciation) }, for: .touchUpInside)
         return button
     }
 
@@ -379,8 +386,11 @@ extension DictionaryEntryViewController {
             let reading = [word.reading, word.hanViet].compactMap { $0 }.joined(separator: "  ·  ")
             let second = reading.isEmpty ? nil : NSAttributedString(string: reading, attributes: [.font: Design.TextRole.metadata.font, .foregroundColor: Design.Color.textSecondary])
             let third = word.meaning.map { NSAttributedString(string: $0, attributes: [.font: Design.TextRole.meaning.font, .foregroundColor: Design.Color.textPrimary]) }
+            let pronunciation = Pronunciation(text: word.spokenText, audioURL: word.audioURL)
             row.configure(lead: lead, second: second, third: third,
                           accessibilityLabel: [word.word, word.reading, word.meaning].compactMap { $0 }.joined(separator: ", "),
+                          speak: { [weak self] in self?.presenter.pronounce(pronunciation) },
+                          speakLabel: String(format: NSLocalizedString("Listen to %@", comment: "VoiceOver; %@ is a kana reading"), word.spokenText),
                           onOpen: { [weak self] in self?.presenter.openWord(word.word, reading: word.reading) })
             row.accessibilityIdentifier = "entry_word_\(index + 1)"
             return row

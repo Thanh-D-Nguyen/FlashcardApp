@@ -77,6 +77,54 @@ final class FlashcardAppUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    func testLevelEntriesPlayKanjiAndVocabularyPronunciation() {
+        let app = makeApp()
+        app.launch()
+        openLevels(app)
+        let levels = app.tables["home_levels"]
+        let content = app.tables["level_content"]
+
+        func open(_ kindID: String, itemID: String) {
+            let kind = levels.buttons[kindID]
+            XCTAssertTrue(levels.waitForExistence(timeout: 15))
+            for _ in 0..<3 where !kind.isHittable {
+                if kindID == "home_start" { levels.swipeDown() }
+                else { levels.swipeUp() }
+            }
+            XCTAssertTrue(kind.isHittable)
+            kind.tap()
+            let item = content.descendants(matching: .any).matching(identifier: "home_row_\(itemID)").firstMatch
+            XCTAssertTrue(content.waitForExistence(timeout: 15))
+            for _ in 0..<7 where !item.isHittable { content.swipeUp() }
+            XCTAssertTrue(item.isHittable)
+            item.tap()
+            let dictionary = app.buttons["level_entry_open_dictionary"]
+            XCTAssertTrue(dictionary.waitForExistence(timeout: 10))
+            app.buttons["level_entry_listen"].tap()
+            dictionary.tap()
+        }
+
+        func play(_ button: XCUIElement) {
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            for _ in 0..<6 where !button.isHittable { app.swipeUp() }
+            button.tap()
+        }
+
+        open("home_kind_J4_kanji", itemID: "e40805a8-02cd-4fde-a535-8aafc5236067")
+        play(app.buttons["entry_speak"])
+        play(app.buttons["entry_on_カイ"])
+        play(app.buttons["entry_kun_あ.う"])
+        let kanjiWord = app.descendants(matching: .any).matching(identifier: "entry_word_3").firstMatch
+        play(kanjiWord.buttons["Nghe “あう”"])
+
+        for _ in 0..<3 { app.navigationBars.buttons.element(boundBy: 0).tap() }
+        open("home_start", itemID: "82c9cb65-2b92-4c6a-a920-ddd435709876")
+        play(app.buttons["entry_speak"])
+        let sentence = app.descendants(matching: .any).matching(identifier: "entry_example_1").firstMatch
+        play(sentence.buttons["Nghe"])
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     func testLevelLayoutsSwitchIndependentlyAndSurviveRelaunch() {
         let app = makeApp()
         let layout = app.buttons["level_content_layout"]

@@ -15,7 +15,7 @@ extension DictionaryEntryViewController {
         if let metadata = metadataLine(level: vocabulary.level, hanViet: vocabulary.hanViet) { views.append(spaced(metadata, before: Design.Spacing.xs)) }
         for pattern in vocabulary.pitch { views.append(pitchBlock(pattern)) }
         let spoken = (vocabulary.reading?.split(separator: " ").first).map(String.init) ?? vocabulary.headword
-        views.append(actionRow(speak: spoken, state: state))
+        views.append(actionRow(speak: spoken, audioURL: vocabulary.audioURL, state: state))
 
         views += meaningSection(vocabulary.meanings)
         views += kanjiSection(title: NSLocalizedString("Kanji in this word", comment: "Section title"), state: state.kanji)
@@ -168,7 +168,7 @@ extension DictionaryEntryViewController {
             : NSAttributedString(string: example.translation, attributes: [.font: Design.TextRole.meaning.font, .foregroundColor: Design.Color.textSecondary])
         row.configure(lead: lead, second: reading, third: translation,
                       accessibilityLabel: [example.japanese, example.translation].filter { !$0.isEmpty }.joined(separator: ". "),
-                      speak: { [weak self] in self?.presenter.speak(example.japanese) },
+                      speak: { [weak self] in self?.presenter.pronounce(Pronunciation(text: example.japanese, audioURL: example.audioURL)) },
                       speakLabel: NSLocalizedString("Listen", comment: ""),
                       onOpen: { [weak self] in self?.presenter.open(example: example) })
         row.accessibilityIdentifier = "entry_example_\(index + 1)"
@@ -180,7 +180,9 @@ extension DictionaryEntryViewController {
                 UIAction(title: NSLocalizedString("Copy all", comment: ""), image: UIImage(systemName: "doc.on.doc")) { _ in
                     self?.presenter.copy(example.copyText, what: NSLocalizedString("Sentence", comment: ""))
                 },
-                UIAction(title: NSLocalizedString("Listen", comment: ""), image: UIImage(systemName: "speaker.wave.2")) { _ in self?.presenter.speak(example.japanese) },
+                UIAction(title: NSLocalizedString("Listen", comment: ""), image: UIImage(systemName: "speaker.wave.2")) { _ in
+                    self?.presenter.pronounce(Pronunciation(text: example.japanese, audioURL: example.audioURL))
+                },
                 UIAction(title: NSLocalizedString("Share", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { _ in self?.presenter.share(example.copyText) }
             ])
         }
