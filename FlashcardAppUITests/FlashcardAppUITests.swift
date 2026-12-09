@@ -58,6 +58,7 @@ final class FlashcardAppUITests: XCTestCase {
 
     func testLiveLevelsAndContentCanBeBrowsedWithoutLogin() {
         let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.level.recallEnabled", "NO"]
         app.launch()
         openLevels(app)
         let levels = app.tables["home_levels"]
@@ -79,6 +80,7 @@ final class FlashcardAppUITests: XCTestCase {
 
     func testLevelEntriesPlayKanjiAndVocabularyPronunciation() {
         let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.level.recallEnabled", "NO"]
         app.launch()
         openLevels(app)
         let levels = app.tables["home_levels"]
@@ -127,6 +129,7 @@ final class FlashcardAppUITests: XCTestCase {
 
     func testLevelLayoutsSwitchIndependentlyAndSurviveRelaunch() {
         let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.level.recallEnabled", "NO"]
         let layout = app.buttons["level_content_layout"]
         let content = app.tables["level_content"]
 
@@ -183,8 +186,77 @@ final class FlashcardAppUITests: XCTestCase {
         layout.tap()
     }
 
+    func testLevelRecallHidesAnswersAndRevealsBeforeOpeningDetail() {
+        let app = makeApp()
+        app.launch()
+        openLevels(app)
+        let levels = app.tables["home_levels"]
+        let kanji = levels.buttons["home_kind_J4_kanji"]
+        XCTAssertTrue(kanji.waitForExistence(timeout: 20))
+        for _ in 0..<3 where !kanji.isHittable { levels.swipeUp() }
+        kanji.tap()
+
+        let content = app.tables["level_content"]
+        let recall = app.buttons["level_content_recall"]
+        let layout = app.buttons["level_content_layout"]
+        XCTAssertTrue(layout.waitForExistence(timeout: 10))
+        if layout.label == "Lưới" { layout.tap() }
+        let first = content.buttons["home_row_e40805a8-02cd-4fde-a535-8aafc5236067"]
+        let second = content.buttons["home_row_96fdfafd-206a-4da9-ab4f-f3bff49835b9"]
+        let entry = app.scrollViews["level_entry_detail"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        if first.label == "会" { recall.tap() }
+        XCTAssertTrue(first.label.contains("HỘI"))
+        XCTAssertTrue(first.label.contains("カイ"))
+        attachScreenshot(app, name: "before")
+
+        recall.tap()
+        XCTAssertEqual(first.label, "会")
+        XCTAssertEqual(second.label, "同")
+        XCTAssertTrue(app.staticTexts["Tự nói nghĩa rồi chạm để xem"].exists)
+        attachScreenshot(app, name: "after-che")
+
+        first.tap()
+        XCTAssertFalse(entry.exists)
+        XCTAssertTrue(first.label.contains("HỘI"))
+        XCTAssertTrue(first.label.contains("カイ"))
+        XCTAssertEqual(second.label, "同")
+        attachScreenshot(app, name: "after-lo")
+        first.tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        layout.tap()
+        let kanjiRow = content.cells["home_row_e40805a8-02cd-4fde-a535-8aafc5236067"]
+        XCTAssertEqual(kanjiRow.label, "会")
+        kanjiRow.tap()
+        XCTAssertFalse(entry.exists)
+        XCTAssertTrue(kanjiRow.label.contains("カイ"))
+
+        layout.tap()
+
+        let vocabulary = app.segmentedControls["level_content_kind"].buttons["Từ vựng"]
+        vocabulary.tap()
+        if layout.label == "Danh sách" { layout.tap() }
+        let vocabularyID = "home_row_d5e13c40-fad5-4042-a364-b22e66b8b9b9"
+        let word = content.cells[vocabularyID]
+        XCTAssertTrue(word.waitForExistence(timeout: 15))
+        XCTAssertEqual(word.label, "あっ")
+        word.tap()
+        XCTAssertFalse(entry.exists)
+        XCTAssertTrue(word.label.contains("アッ"))
+        layout.tap()
+        let wordTile = content.buttons[vocabularyID]
+        XCTAssertEqual(wordTile.label, "あっ")
+        wordTile.tap()
+        XCTAssertFalse(entry.exists)
+        XCTAssertTrue(wordTile.label.contains("アッ"))
+        layout.tap()
+    }
+
     func testJ4KanjiGridSearchWritingAndRecall() {
         let app = makeApp()
+        app.launchArguments += ["-com.flashcardapp.level.recallEnabled", "NO"]
         app.launchArguments += ["-com.flashcardapp.level.kanjiLayout", "grid"]
         app.launch()
         openLevels(app)

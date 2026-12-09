@@ -8,6 +8,9 @@ final class HomeViewController: BaseViewController {
     private let kindControl = UISegmentedControl(items: HomeContentKind.allCases.map(\.title))
     private let totalLabel = UILabel()
     private let layoutButton = UIButton(type: .system)
+    private let recallButton = UIButton(type: .system)
+    private let summaryRow = UIStackView()
+    private let recallPrompt = UILabel()
     private let lessonsButton = LevelLessonsRowControl()
     private let headerView = UIView()
     private var sections: [Section] = []
@@ -164,10 +167,17 @@ final class HomeViewController: BaseViewController {
         layoutButton.contentHorizontalAlignment = .trailing
         layoutButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
         layoutButton.addAction(UIAction { [weak self] _ in self?.presenter.toggleLayout() }, for: .primaryActionTriggered)
-        let summaryRow = UIStackView(arrangedSubviews: [totalLabel, layoutButton])
-        summaryRow.alignment = .center
+        recallButton.accessibilityIdentifier = "level_content_recall"
+        recallButton.setContentHuggingPriority(.required, for: .horizontal)
+        recallButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        recallButton.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+        recallButton.addAction(UIAction { [weak self] _ in self?.presenter.toggleRecall() }, for: .primaryActionTriggered)
+        recallPrompt.apply(.metadata)
+        recallPrompt.numberOfLines = 0
+        recallPrompt.text = NSLocalizedString("Say the meaning, then tap to reveal", comment: "")
         summaryRow.spacing = Design.Spacing.s
-        [kindControl, summaryRow].forEach(stack.addArrangedSubview)
+        [totalLabel, recallButton, layoutButton].forEach(summaryRow.addArrangedSubview)
+        [kindControl, summaryRow, recallPrompt].forEach(stack.addArrangedSubview)
         kanjiTools.axis = .vertical
         kanjiTools.spacing = Design.Spacing.s
         kanjiSearch.placeholder = NSLocalizedString("Search Kanji", comment: "Search loaded J4 kanji")
@@ -302,7 +312,22 @@ final class HomeViewController: BaseViewController {
             totalLabel.text = nil
         }
         totalLabel.isHidden = totalLabel.text == nil
+        let stacksControls = large && presenter.canToggleLayout
+        summaryRow.axis = stacksControls ? .vertical : .horizontal
+        summaryRow.alignment = stacksControls ? .leading : .center
         renderLayoutButton()
+        recallButton.isHidden = !presenter.canToggleLayout
+        summaryRow.isHidden = totalLabel.isHidden && !presenter.canToggleLayout
+        let selectingGroup = presenter.showsKanjiTools && presenter.isSelectingKanji
+        recallPrompt.isHidden = !presenter.isRecallEnabled || presenter.rows.isEmpty || selectingGroup
+        if presenter.canToggleLayout {
+            let enabled = presenter.isRecallEnabled
+            recallButton.configuration = Design.Button.surfaceChip(
+                title: NSLocalizedString("Recall", comment: "Hide answers in a level"),
+                systemImage: enabled ? "checkmark.circle.fill" : "circle",
+                selected: enabled, traits: traitCollection)
+            recallButton.accessibilityTraits = enabled ? [.button, .selected] : .button
+        }
         updateKindMenu(refresh: true)
     }
 
@@ -461,8 +486,10 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
                 : J4KanjiGridRowCell.reuseIdentifier
             let cell = tableView.dequeueReusableCell(withIdentifier: reuseIdentifier, for: indexPath) as! J4KanjiGridRowCell
             let start = indexPath.row * gridColumns
+            let selectingGroup = presenter.showsKanjiTools && presenter.isSelectingKanji
             cell.configure(rows: Array(presenter.rows.dropFirst(start).prefix(gridColumns)), columns: gridColumns,
-                           selecting: presenter.isSelectingKanji, selection: presenter.selectedKanjiIDs) { [weak self] id in
+                           selecting: selectingGroup, selection: selectingGroup ? presenter.selectedKanjiIDs : [],
+                           isAnswerHidden: presenter.isAnswerHidden(for:)) { [weak self] id in
                 guard let self, let index = self.presenter.rows.firstIndex(where: { $0.id == id }) else { return }
                 self.presenter.selectRow(at: index)
             }
@@ -485,7 +512,7 @@ extension HomeViewController: UITableViewDataSource, UITableViewDelegate {
             cell = level
         default:
             let content = tableView.dequeueReusableCell(withIdentifier: ContentRowCell.reuseIdentifier) as! ContentRowCell
-            content.configure(with: row)
+            content.configure(with: row, answerHidden: presenter.isAnswerHidden(for: row.id))
             cell = content
         }
         cell.accessibilityIdentifier = "home_row_\(row.id)"
@@ -619,7 +646,8 @@ private final class J4KanjiGridRowCell: UITableViewCell {
         tiles.forEach { $0.clear() }
     }
 
-    func configure(rows: [HomeRow], columns: Int, selecting: Bool, selection: Set<String>, onTap: @escaping (String) -> Void) {
+    func configure(rows: [HomeRow], columns: Int, selecting: Bool, selection: Set<String>,
+                   isAnswerHidden: (String) -> Bool, onTap: @escaping (String) -> Void) {
         accessibilityElements = Array(tiles.prefix(rows.count))
         for (index, tile) in tiles.enumerated() {
             tile.isHidden = index >= columns
@@ -631,7 +659,8 @@ private final class J4KanjiGridRowCell: UITableViewCell {
             tile.alpha = 1
             let row = rows[index]
             tile.configure(row, selecting: selecting, selected: selection.contains(row.id),
-                           canSelect: selection.count < J4KanjiStudyGroup.limit) { onTap(row.id) }
+                           canSelect: selection.count < J4KanjiStudyGroup.limit,
+                           answerHidden: isAnswerHidden(row.id)) { onTap(row.id) }
         }
     }
 }
@@ -758,23 +787,27 @@ private final class J4KanjiTile: UIButton {
         isEnabled = false
         meaning.text = nil
         reading.text = nil
+        accessibilityLabel = nil
+        accessibilityHint = nil
         loadArt(nil)
     }
 
     func configure(_ row: HomeRow, selecting: Bool = false, selected: Bool = false,
-                   canSelect: Bool = true, onTap: (() -> Void)? = nil, revealOnly: Bool = false) {
+                   canSelect: Bool = true, answerHidden: Bool = false,
+                   onTap: (() -> Void)? = nil, revealOnly: Bool = false) {
         self.onTap = onTap
         glyph.text = row.title
         placeholder.text = revealOnly ? nil : row.title
-        meaning.text = row.meaning
-        meaning.isHidden = row.studyMeaning == nil
-        reading.text = row.reading
-        reading.isHidden = row.reading == nil
+        meaning.text = answerHidden ? nil : row.meaning
+        meaning.isHidden = answerHidden || row.studyMeaning == nil
+        reading.text = answerHidden ? nil : row.reading
+        reading.isHidden = reading.text == nil
         check.image = UIImage(systemName: selected ? "checkmark.circle.fill" : "circle")
         check.isHidden = !selecting
         isEnabled = onTap != nil && (!selecting || selected || (canSelect && row.studyMeaning != nil && UUID(uuidString: row.id) != nil))
         accessibilityIdentifier = "home_row_\(row.id)"
-        accessibilityLabel = [revealOnly ? nil : row.title, row.meaning, row.reading].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = [revealOnly ? nil : row.title, meaning.text, reading.text].compactMap { $0 }.joined(separator: ", ")
+        accessibilityHint = answerHidden && !selecting ? NSLocalizedString("Reveal answer", comment: "") : nil
         accessibilityTraits = onTap == nil ? .staticText : (selected ? [.button, .selected] : .button)
         loadArt(row.illustrationURL)
         glyph.isHidden = revealOnly || art.image == nil

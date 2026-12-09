@@ -26,11 +26,17 @@ enum LevelContentLayout: String {
     case grid, list
 }
 
-/// The learner's layout choice for each content kind, kept on this device only.
+/// The learner's level browsing preferences, kept on this device only.
 struct LevelLayoutPreferences {
     private let defaults: UserDefaults
+    private static let recallKey = "com.flashcardapp.level.recallEnabled"
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var isRecallEnabled: Bool {
+        get { defaults.object(forKey: Self.recallKey) == nil || defaults.bool(forKey: Self.recallKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.recallKey) }
+    }
 
     static func key(for kind: HomeContentKind) -> String {
         switch kind {
@@ -125,6 +131,9 @@ protocol HomePresenterInterface: AnyObject {
     /// J4 kanji grid: search and study-group selection are shown.
     var showsKanjiTools: Bool { get }
     func toggleLayout()
+    var isRecallEnabled: Bool { get }
+    func isAnswerHidden(for id: String) -> Bool
+    func toggleRecall()
     var kanjiQuery: String { get }
     var isSelectingKanji: Bool { get }
     var selectedKanjiIDs: Set<String> { get }
@@ -154,6 +163,9 @@ final class HomePresenter: HomePresenterInterface {
     var hasKanjiGrid: Bool { level?.code == "J4" }
     var usesKanjiGrid: Bool { hasKanjiGrid && kind == .kanji }
     private let layouts: LevelLayoutPreferences
+    private var revealedIDs = Set<String>()
+    var isRecallEnabled: Bool { canToggleLayout && layouts.isRecallEnabled }
+
     var canToggleLayout: Bool { isContent && LevelLayoutPreferences.supportsGrid(kind) }
     var layout: LevelContentLayout { isContent ? layouts.layout(for: kind) : .list }
     var usesGrid: Bool { canToggleLayout && layout == .grid }
@@ -229,6 +241,11 @@ final class HomePresenter: HomePresenterInterface {
                 onChange?()
                 return
             }
+            if isAnswerHidden(for: row.id) {
+                revealedIDs.insert(row.id)
+                onChange?()
+                return
+            }
             let fallbackExplanations: [String]
             if row.explanations.isEmpty, row.meaning == nil, !row.detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 fallbackExplanations = [row.detail]
@@ -257,6 +274,7 @@ final class HomePresenter: HomePresenterInterface {
         guard isContent, kind != self.kind else { return }
         cancelLoading()
         self.kind = kind
+        revealedIDs.removeAll()
         errorMessage = nil
         rows = []
         offset = usesKanjiGrid ? kanjiOffset : 0
@@ -271,9 +289,21 @@ final class HomePresenter: HomePresenterInterface {
         loadArtworkIfNeeded()
     }
 
+    func isAnswerHidden(for id: String) -> Bool {
+        isRecallEnabled && !revealedIDs.contains(id)
+    }
+
+    func toggleRecall() {
+        guard canToggleLayout else { return }
+        layouts.isRecallEnabled.toggle()
+        revealedIDs.removeAll()
+        onChange?()
+    }
+
     func toggleLayout() {
         guard canToggleLayout else { return }
         layouts.setLayout(layout == .grid ? .list : .grid, for: kind)
+        revealedIDs.removeAll()
         if usesKanjiGrid, !usesGrid {
             // Search and group selection live in the grid; the list always shows every loaded kanji.
             isSelectingKanji = false

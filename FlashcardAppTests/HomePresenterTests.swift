@@ -201,10 +201,14 @@ final class HomePresenterTests: XCTestCase {
         XCTAssertEqual(interactor.offsets, [0, 0])
     }
 
-    func testContentSelectionRoutesToLevelEntryDetailForAllKindsWithoutAlert() {
+    func testContentSelectionRevealsBeforeRoutingToLevelEntryDetail() throws {
+        let suite = "HomePresenterTests.recall.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let interactor = LevelHomeInteractorStub()
         let wireframe = LevelHomeWireframeSpy()
-        let presenter = HomePresenter(interactor: interactor, wireframe: wireframe, level: level, kind: .vocabulary)
+        let presenter = HomePresenter(interactor: interactor, wireframe: wireframe, level: level, kind: .vocabulary,
+                                      layouts: LevelLayoutPreferences(defaults: defaults))
         presenter.viewDidLoad()
         interactor.pages[0].onNext([
             HomeRow(id: "d5e13c40-fad5-4042-a364-b22e66b8b9b9", title: "語", subtitle: "ご · Nghĩa", detail: "Nghĩa đầy đủ",
@@ -212,6 +216,8 @@ final class HomePresenterTests: XCTestCase {
         ])
         interactor.pages[0].onCompleted()
 
+        presenter.selectRow(at: 0)
+        XCTAssertNil(wireframe.openedEntry)
         presenter.selectRow(at: 0)
 
         XCTAssertEqual(wireframe.openedEntry?.id, "d5e13c40-fad5-4042-a364-b22e66b8b9b9")
@@ -224,6 +230,7 @@ final class HomePresenterTests: XCTestCase {
         XCTAssertEqual(wireframe.openedEntry?.hasLessons, true)
         XCTAssertEqual(wireframe.openedEntryLevel?.code, "J5")
 
+        wireframe.openedEntry = nil
         presenter.selectKind(.kanji)
         interactor.pages[1].onNext([
             HomeRow(id: "e40805a8-02cd-4fde-a535-8aafc5236067", title: "会", subtitle: "hội", detail: "hội",
@@ -231,9 +238,68 @@ final class HomePresenterTests: XCTestCase {
         ])
         interactor.pages[1].onCompleted()
         presenter.selectRow(at: 0)
+        XCTAssertNil(wireframe.openedEntry)
+        presenter.selectRow(at: 0)
         XCTAssertEqual(wireframe.openedEntry?.kind, .kanji)
         XCTAssertEqual(wireframe.openedEntry?.onyomi, "カイ")
         XCTAssertEqual(wireframe.openedEntry?.kunyomi, "あう")
+    }
+
+    func testRecallTracksIndividualCardsAndResetsAcrossModeLayoutKindAndLevel() throws {
+        let suite = "HomePresenterTests.recall.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = LevelLayoutPreferences(defaults: defaults)
+        let interactor = LevelHomeInteractorStub()
+        let wireframe = LevelHomeWireframeSpy()
+        let presenter = HomePresenter(interactor: interactor, wireframe: wireframe, level: j4, kind: .kanji,
+                                      layouts: preferences)
+        let rows = makeRows(2)
+        let first = rows[0].id
+        presenter.viewDidLoad()
+        interactor.pages[0].onNext(rows)
+        XCTAssertTrue(presenter.isRecallEnabled)
+        XCTAssertTrue(presenter.isAnswerHidden(for: first))
+
+        presenter.selectRow(at: 0)
+        XCTAssertFalse(presenter.isAnswerHidden(for: first))
+        XCTAssertTrue(presenter.isAnswerHidden(for: rows[1].id))
+
+        let otherLevel = HomePresenter(interactor: LevelHomeInteractorStub(), wireframe: wireframe, level: level,
+                                       layouts: preferences)
+        XCTAssertTrue(otherLevel.isAnswerHidden(for: first))
+
+        presenter.toggleLayout()
+        XCTAssertEqual(presenter.layout, .list)
+        XCTAssertTrue(presenter.isAnswerHidden(for: first))
+        presenter.selectRow(at: 0)
+        XCTAssertFalse(presenter.isAnswerHidden(for: first))
+        XCTAssertNil(wireframe.openedEntry)
+
+        presenter.toggleRecall()
+        XCTAssertFalse(presenter.isAnswerHidden(for: rows[1].id))
+        XCTAssertFalse(otherLevel.isRecallEnabled)
+        presenter.selectRow(at: 1)
+        XCTAssertEqual(wireframe.openedEntry?.id, rows[1].id)
+        presenter.toggleRecall()
+        XCTAssertTrue(presenter.isAnswerHidden(for: first))
+
+        presenter.selectRow(at: 0)
+        presenter.selectKind(.grammar)
+        interactor.pages[1].onNext(rows)
+        XCTAssertFalse(presenter.isRecallEnabled)
+        XCTAssertFalse(presenter.isAnswerHidden(for: first))
+        presenter.toggleRecall()
+        presenter.selectRow(at: 0)
+        XCTAssertEqual(wireframe.openedEntry?.kind, .grammar)
+
+        presenter.selectKind(.vocabulary)
+        interactor.pages[2].onNext(rows)
+        XCTAssertTrue(presenter.isAnswerHidden(for: first))
+        presenter.selectRow(at: 0)
+        XCTAssertFalse(presenter.isAnswerHidden(for: first))
+        presenter.selectKind(.kanji)
+        XCTAssertTrue(presenter.isAnswerHidden(for: first))
     }
 
     func testLessonsAreOfferedOnlyOnALevelScreenWhoseLevelHasLessons() {
@@ -414,7 +480,9 @@ final class HomePresenterTests: XCTestCase {
         XCTAssertEqual(presenter.kanjiQuery, "")
         XCTAssertEqual(presenter.rows.map(\.id), rows.map(\.id))
         presenter.selectRow(at: 2)
-        XCTAssertEqual(wireframe.openedEntry?.id, rows[2].id, "A list row opens the entry detail")
+        XCTAssertNil(wireframe.openedEntry)
+        presenter.selectRow(at: 2)
+        XCTAssertEqual(wireframe.openedEntry?.id, rows[2].id, "A revealed list row opens the entry detail")
         XCTAssertEqual(interactor.offsets, [0], "Switching layout reuses loaded pages")
     }
 

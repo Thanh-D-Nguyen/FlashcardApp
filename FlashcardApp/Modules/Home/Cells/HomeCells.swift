@@ -525,19 +525,20 @@ final class ContentRowCell: UITableViewCell {
         order.forEach(textStack.addArrangedSubview)
     }
 
-    func configure(with row: HomeRow) {
+    func configure(with row: HomeRow, answerHidden: Bool) {
         isGlyph = row.isGlyph
         headwordLabel.font = row.isGlyph ? Design.TextRole.numeral.font : Design.TextRole.headword.font
         headwordLabel.text = row.title
         updateLayout()
         // Rows built without structured fields (older callers) fall back to the combined subtitle.
         let structured = row.reading != nil || row.meaning != nil
-        readingLabel.text = structured ? row.reading : nil
-        meaningLabel.text = structured ? row.meaning : row.subtitle
+        readingLabel.text = answerHidden ? nil : row.reading
+        meaningLabel.text = answerHidden ? nil : (structured ? row.meaning : row.subtitle)
         readingLabel.isHidden = (readingLabel.text ?? "").isEmpty
         meaningLabel.isHidden = (meaningLabel.text ?? "").isEmpty
         loadThumbnail(row.illustrationURL)
         isAccessibilityElement = true
+        accessibilityHint = answerHidden ? NSLocalizedString("Reveal answer", comment: "") : nil
         accessibilityLabel = [row.title, readingLabel.text, meaningLabel.text]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
