@@ -414,4 +414,30 @@ final class CardLibraryScopesTests: XCTestCase {
         XCTAssertEqual(publicWhileLoading.configuration?.baseBackgroundColor, Design.Color.accent)
         XCTAssertEqual(recentWhileLoading.configuration?.baseBackgroundColor, Design.Color.surface)
     }
+
+    func test_scopeBarChipsKeepNaturalWidthsAndFitCompactWidth() throws {
+        defer { AppLocalization.reset() }
+        AppLocalization.activate(.vietnamese)
+
+        let bar = CardScopeBar(frame: CGRect(x: 0, y: 0, width: 375, height: CardScopeBar.height))
+        bar.configure(selected: .publicDecks, dueCount: nil)
+        bar.setNeedsLayout()
+        bar.layoutIfNeeded()
+
+        func findButtons(in root: UIView) -> [UIButton] {
+            var found: [UIButton] = []
+            if let button = root as? UIButton { found.append(button) }
+            for subview in root.subviews { found += findButtons(in: subview) }
+            return found
+        }
+
+        let chips = findButtons(in: bar).filter { ($0.accessibilityIdentifier ?? "").hasPrefix("cards_scope_") }
+        XCTAssertEqual(chips.count, CardLibraryScope.allCases.count)
+        for chip in chips {
+            XCTAssertEqual(chip.contentHuggingPriority(for: .horizontal), .required)
+        }
+        let maxTrailing = chips.map { $0.convert($0.bounds, to: bar).maxX }.max() ?? 0
+        XCTAssertLessThanOrEqual(maxTrailing, 375 - Design.Spacing.gutter + 1,
+                                 "All four scope chips must fit within a 375pt screen without clipping")
+    }
 }

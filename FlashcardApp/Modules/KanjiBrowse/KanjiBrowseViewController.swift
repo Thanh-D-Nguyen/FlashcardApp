@@ -159,6 +159,7 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
         badgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         titleLabel.apply(.title)
         titleLabel.numberOfLines = 2
+        titleLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         countLabel.apply(.metadata)
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -170,7 +171,7 @@ final class KanjiGroupHeaderView: UICollectionReusableView {
         addSubview(row)
         NSLayoutConstraint.activate([
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.gutter),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Design.Spacing.gutter),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.gutter),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
             badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
             badgeLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)

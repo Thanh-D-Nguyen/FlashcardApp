@@ -3,24 +3,48 @@
   "strings" : {
     "CFBundleDisplayName" : {
       "comment" : "Bundle display name",
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Flashcard"
+            "state" : "translated",
+            "value" : "Kiokoto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiokoto"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiokoto"
           }
         }
       }
     },
     "CFBundleName" : {
       "comment" : "Bundle name",
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "FlashcardApp"
+            "state" : "translated",
+            "value" : "Kiokoto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiokoto"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiokoto"
           }
         }
       }
@@ -32,19 +56,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard uses the camera only when you tap \"Take photo\" to scan Japanese text for the dictionary. The text is read on your device and the photo is not uploaded or saved."
+            "value" : "Kiokoto uses the camera only when you tap \"Take photo\" to scan Japanese text for the dictionary. The text is read on your device and the photo is not uploaded or saved."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "辞書用に日本語のテキストをスキャンするため、「写真を撮る」をタップしたときだけカメラを使います。テキストはデバイス上で読み取られ、写真はアップロードも保存もされません。"
+            "value" : "Kiokotoは辞書用に日本語のテキストをスキャンするため、「写真を撮る」をタップしたときだけカメラを使います。テキストはデバイス上で読み取られ、写真はアップロードも保存もされません。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard chỉ dùng camera khi bạn bấm “Chụp ảnh” để quét chữ Nhật cho từ điển. Chữ được đọc ngay trên máy và ảnh không được tải lên hay lưu lại."
+            "value" : "Kiokoto chỉ dùng camera khi bạn bấm “Chụp ảnh” để quét chữ Nhật cho từ điển. Chữ được đọc ngay trên máy và ảnh không được tải lên hay lưu lại."
           }
         }
       }
@@ -56,19 +80,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard uses your location once, only when you tap \"Use my location\", to teach you the Japanese for the places around you. It is never stored or sent anywhere."
+            "value" : "Kiokoto uses your location once, only when you tap \"Use my location\", to teach you the Japanese for the places around you. It is never stored or sent anywhere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「現在地を使う」をタップしたときに一度だけ現在地を使い、周りの場所を日本語で学べるようにします。現在地は保存も送信もされません。"
+            "value" : "Kiokotoは「現在地を使う」をタップしたときに一度だけ現在地を使い、周りの場所を日本語で学べるようにします。現在地は保存も送信もされません。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard chỉ dùng vị trí của bạn một lần, khi bạn bấm “Dùng vị trí của tôi”, để dạy tiếng Nhật về những nơi quanh bạn. Vị trí không bao giờ được lưu hay gửi đi."
+            "value" : "Kiokoto chỉ dùng vị trí của bạn một lần, khi bạn bấm “Dùng vị trí của tôi”, để dạy tiếng Nhật về những nơi quanh bạn. Vị trí không bao giờ được lưu hay gửi đi."
           }
         }
       }
@@ -80,19 +104,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard uses the microphone in two places: in voice search, to turn your Japanese speech into text for the dictionary (audio is not saved), and in shadowing, to record you repeating a sentence so you can play it back. Shadowing recordings stay on this device and are deleted when you leave the screen."
+            "value" : "Kiokoto uses the microphone in two places: in voice search, to turn your Japanese speech into text for the dictionary (audio is not saved), and in shadowing, to record you repeating a sentence so you can play it back. Shadowing recordings stay on this device and are deleted when you leave the screen."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "マイクは2か所で使います。音声検索では日本語の音声を辞書用のテキストに変換します（音声は保存されません）。シャドーイングでは、文をまねして話す声を録音し、その場で聞き返せるようにします。シャドーイングの録音はこの端末内だけに置かれ、画面を離れると削除されます。"
+            "value" : "Kiokotoはマイクを2か所で使います。音声検索では日本語の音声を辞書用のテキストに変換します（音声は保存されません）。シャドーイングでは、文をまねして話す声を録音し、その場で聞き返せるようにします。シャドーイングの録音はこの端末内だけに置かれ、画面を離れると削除されます。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard dùng micro ở hai nơi: trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển (âm thanh không được lưu), và trong luyện shadowing, để ghi âm giọng bạn nói theo câu mẫu cho bạn nghe lại. Bản ghi shadowing chỉ nằm trên máy này và bị xoá khi bạn rời màn hình."
+            "value" : "Kiokoto dùng micro ở hai nơi: trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển (âm thanh không được lưu), và trong luyện shadowing, để ghi âm giọng bạn nói theo câu mẫu cho bạn nghe lại. Bản ghi shadowing chỉ nằm trên máy này và bị xoá khi bạn rời màn hình."
           }
         }
       }
@@ -104,19 +128,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard reads the motion sensor only while the Loto drum spins, so how you hold or shake your phone becomes one ingredient of the number mix. Readings stay on this device and are not stored or sent."
+            "value" : "Kiokoto reads the motion sensor only while the Loto drum spins, so how you hold or shake your phone becomes one ingredient of the number mix. Readings stay on this device and are not stored or sent."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ロトのドラムが回っている間だけモーションセンサーを読み取り、端末の持ち方や振り方を数字を混ぜる要素の一つにします。読み取った値はこの端末内だけで使われ、保存も送信もされません。"
+            "value" : "Kiokotoはロトのドラムが回っている間だけモーションセンサーを読み取り、端末の持ち方や振り方を数字を混ぜる要素の一つにします。読み取った値はこの端末内だけで使われ、保存も送信もされません。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard chỉ đọc cảm biến chuyển động khi lồng quay Loto đang quay, để cách bạn cầm hay lắc điện thoại trở thành một yếu tố trộn số. Dữ liệu đọc được chỉ dùng trên máy này, không được lưu hay gửi đi."
+            "value" : "Kiokoto chỉ đọc cảm biến chuyển động khi lồng quay Loto đang quay, để cách bạn cầm hay lắc điện thoại trở thành một yếu tố trộn số. Dữ liệu đọc được chỉ dùng trên máy này, không được lưu hay gửi đi."
           }
         }
       }
@@ -128,19 +152,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard uses speech recognition only in voice search, to turn your Japanese speech into text for the dictionary. It runs on the device when your iPhone supports it; otherwise Apple processes the audio."
+            "value" : "Kiokoto uses speech recognition only in voice search, to turn your Japanese speech into text for the dictionary. It runs on the device when your iPhone supports it; otherwise Apple processes the audio."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "音声検索でのみ音声認識を使い、日本語の音声を辞書用のテキストに変換します。iPhoneが対応している場合はデバイス上で処理され、対応していない場合はAppleが音声を処理します。"
+            "value" : "Kiokotoは音声検索でのみ音声認識を使い、日本語の音声を辞書用のテキストに変換します。iPhoneが対応している場合はデバイス上で処理され、対応していない場合はAppleが音声を処理します。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flashcard chỉ dùng nhận dạng giọng nói trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển. Việc này chạy ngay trên máy nếu iPhone hỗ trợ; nếu không, Apple sẽ xử lý âm thanh."
+            "value" : "Kiokoto chỉ dùng nhận dạng giọng nói trong tìm kiếm bằng giọng nói, để chuyển lời nói tiếng Nhật thành chữ cho từ điển. Việc này chạy ngay trên máy nếu iPhone hỗ trợ; nếu không, Apple sẽ xử lý âm thanh."
           }
         }
       }

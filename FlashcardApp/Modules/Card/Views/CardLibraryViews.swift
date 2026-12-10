@@ -159,6 +159,7 @@ final class CardScopeBar: UIView {
             let chip = PressableButton(configuration: .filled())
             chip.accessibilityIdentifier = "cards_scope_\(scope.rawValue)"
             chip.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+            chip.setContentHuggingPriority(.required, for: .horizontal)
             chip.setContentCompressionResistancePriority(.required, for: .horizontal)
             chip.addAction(UIAction { [weak self] _ in self?.onSelect?(scope) }, for: .primaryActionTriggered)
             chips[scope] = chip

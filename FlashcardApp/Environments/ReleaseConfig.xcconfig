@@ -1,6 +1,6 @@
 #include "BaseConfig.xcconfig"
 APP_ENVIRONMENT = production
-PRODUCT_DISPLAY_NAME = Flashcard
+PRODUCT_DISPLAY_NAME = Kiokoto
 PRODUCT_BUNDLE_IDENTIFIER = com.ds.FlashcardApp
 APP_GROUP_IDENTIFIER = group.com.ds.FlashcardApp
 PRODUCT_BASE_URL = https:/$()/kiokoto.com/api

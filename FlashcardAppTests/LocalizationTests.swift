@@ -176,4 +176,23 @@ final class LocalizationTests: XCTestCase {
         XCTAssertEqual(reasons["NSPrivacyAccessedAPICategorySystemBootTime"], ["35F9.1"])
         XCTAssertTrue(reasons.values.allSatisfy { !$0.isEmpty })
     }
+
+    func test_displayNameAndPermissionPromptsUseKiokotoBrand() throws {
+        let info = try XCTUnwrap(appBundle.infoDictionary)
+        XCTAssertEqual(info["CFBundleDisplayName"] as? String, "Kiokoto")
+        let usageKeys = info.keys.filter { $0.hasSuffix("UsageDescription") }
+        for language in required {
+            let path = try XCTUnwrap(appBundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: language))
+            let strings = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String])
+            XCTAssertEqual(strings["CFBundleDisplayName"], "Kiokoto", "\(language): display name must be Kiokoto")
+            for key in usageKeys {
+                let value = strings[key] ?? ""
+                XCTAssertFalse(value.localizedCaseInsensitiveContains("Flashcard"), "\(language): \(key) still mentions Flashcard")
+            }
+            let localizable = try table(language)
+            XCTAssertNotNil(localizable["About Kiokoto"], "\(language): missing About Kiokoto")
+        }
+        XCTAssertTrue(OnboardingWireframe(isTrial: true).viewController.hidesBottomBarWhenPushed)
+        XCTAssertTrue(LifeLessonWireframe(cityID: "tokyo", lesson: nil).viewController.hidesBottomBarWhenPushed)
+    }
 }

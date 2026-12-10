@@ -3123,26 +3123,26 @@
         }
       }
     },
-    "About Flashcard": {
+    "About Kiokoto": {
       "comment": "Settings row",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About Flashcard"
+            "value": "About Kiokoto"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Flashcardについて"
+            "value": "Kiokotoについて"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Về Flashcard"
+            "value": "Về Kiokoto"
           }
         }
       }

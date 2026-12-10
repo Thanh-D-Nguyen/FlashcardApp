@@ -263,7 +263,7 @@ final class OnboardingViewController: BaseViewController {
             bottomSeparator.topAnchor.constraint(equalTo: bottomBar.topAnchor),
             bottomSeparator.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor),
             bottomSeparator.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor),
-            bottomSeparator.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            bottomSeparator.heightAnchor.constraint(equalToConstant: 1 / max(traitCollection.displayScale, 1)),
 
             bottomStack.topAnchor.constraint(equalTo: bottomBar.topAnchor, constant: Design.Spacing.m),
             bottomStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Design.Spacing.xl),

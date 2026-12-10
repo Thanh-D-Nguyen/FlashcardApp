@@ -748,7 +748,7 @@ private extension SettingPresenter {
             items: [
                 .navigation(NavigationConfig(
                     id: "about",
-                    title: NSLocalizedString("About Flashcard", comment: ""),
+                    title: NSLocalizedString("About Kiokoto", comment: ""),
                     iconName: "info.circle",
                     subText: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0",
                     disclosure: false

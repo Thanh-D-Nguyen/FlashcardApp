@@ -310,7 +310,9 @@ final class StudyWidgetInvitationView: UIStackView {
         title.accessibilityTraits = .header
         let instructions = UILabel()
         instructions.apply(.explanation)
-        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Flashcard"
+        let appName = Bundle.main.localizedInfoDictionary?["CFBundleDisplayName"] as? String
+            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? "Kiokoto"
         instructions.text = String(format: NSLocalizedString("Touch and hold the Home Screen, choose Edit, then Add Widget. Search for %@. Tap the widget to open review.", comment: ""),
                                    locale: AppLanguage.current.locale, appName)
         let dismiss = UIButton(configuration: .plain())

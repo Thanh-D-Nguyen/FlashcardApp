@@ -14,6 +14,7 @@ final class LifeLessonWireframe: BaseWireframe<LifeLessonViewController> {
     init(cityID: String, lesson: LifeLesson?, interactor: LifeLessonInteractorInterface = LifeLessonInteractor(),
          onPracticeCompleted: (() -> Void)? = nil) {
         let controller = LifeLessonViewController()
+        controller.hidesBottomBarWhenPushed = true
         super.init(viewController: controller)
         let presenter = LifeLessonPresenter(cityID: cityID, lesson: lesson, interactor: interactor, wireframe: self,
                                             onPracticeCompleted: onPracticeCompleted)

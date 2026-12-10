@@ -256,7 +256,7 @@ final class MailLoginViewController: BaseViewController {
         ])
 
         let wordmark = UILabel()
-        wordmark.text = "Flashcard"
+        wordmark.text = "Kiokoto"
         wordmark.adjustsFontForContentSizeCategory = true
         wordmark.textColor = Design.Color.textPrimary
         let serif = UIFont.systemFont(ofSize: 20, weight: .semibold)

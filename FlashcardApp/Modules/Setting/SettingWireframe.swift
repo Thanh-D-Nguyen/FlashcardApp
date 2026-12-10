@@ -231,7 +231,7 @@ extension SettingWireframe: SettingWireframeInterface {
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         let message = String(format: NSLocalizedString("Version %1$@ (%2$@)", comment: ""), version, build)
         showAlert(
-            with: NSLocalizedString("About Flashcard", comment: ""),
+            with: NSLocalizedString("About Kiokoto", comment: ""),
             message: message
         )
     }

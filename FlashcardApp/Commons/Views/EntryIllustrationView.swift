@@ -19,9 +19,11 @@ final class EntryIllustrationView: UIView {
         picture.contentMode = .scaleAspectFit
         picture.isAccessibilityElement = false
         indicator.hidesWhenStopped = true
+        indicator.isAccessibilityElement = false
         unavailable.tintColor = Design.Color.textSecondary
         unavailable.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title2)
         unavailable.isHidden = true
+        unavailable.isAccessibilityElement = false
         for child in [picture, indicator, unavailable] as [UIView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             addSubview(child)
@@ -54,7 +56,8 @@ final class EntryIllustrationView: UIView {
         indicator.startAnimating()
         picture.kf.setImage(with: url, options: [
             .processor(DownsamplingImageProcessor(size: CGSize(width: 800, height: 800))),
-            .scaleFactor(1)
+            .scaleFactor(1),
+            .cacheOriginalImage
         ]) { [weak self] result in
             guard let self else { return }
             self.indicator.stopAnimating()

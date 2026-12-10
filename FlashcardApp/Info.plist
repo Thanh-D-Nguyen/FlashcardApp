@@ -262,15 +262,15 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Flashcard uses the camera only when you tap "Take photo" to scan Japanese text for the dictionary. The text is read on your device and the photo is not uploaded or saved.</string>
+	<string>Kiokoto uses the camera only when you tap "Take photo" to scan Japanese text for the dictionary. The text is read on your device and the photo is not uploaded or saved.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Flashcard uses the microphone in two places: in voice search, to turn your Japanese speech into text for the dictionary (audio is not saved), and in shadowing, to record you repeating a sentence so you can play it back. Shadowing recordings stay on this device and are deleted when you leave the screen.</string>
+	<string>Kiokoto uses the microphone in two places: in voice search, to turn your Japanese speech into text for the dictionary (audio is not saved), and in shadowing, to record you repeating a sentence so you can play it back. Shadowing recordings stay on this device and are deleted when you leave the screen.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Flashcard reads the motion sensor only while the Loto drum spins, so how you hold or shake your phone becomes one ingredient of the number mix. Readings stay on this device and are not stored or sent.</string>
+	<string>Kiokoto reads the motion sensor only while the Loto drum spins, so how you hold or shake your phone becomes one ingredient of the number mix. Readings stay on this device and are not stored or sent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Flashcard uses speech recognition only in voice search, to turn your Japanese speech into text for the dictionary. It runs on the device when your iPhone supports it; otherwise Apple processes the audio.</string>
+	<string>Kiokoto uses speech recognition only in voice search, to turn your Japanese speech into text for the dictionary. It runs on the device when your iPhone supports it; otherwise Apple processes the audio.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Flashcard uses your location once, only when you tap "Use my location", to teach you the Japanese for the places around you. It is never stored or sent anywhere.</string>
+	<string>Kiokoto uses your location once, only when you tap "Use my location", to teach you the Japanese for the places around you. It is never stored or sent anywhere.</string>
 	<key>ProductBaseUrl</key>
 	<string>$(PRODUCT_BASE_URL)</string>
 	<key>UIApplicationSceneManifest</key>

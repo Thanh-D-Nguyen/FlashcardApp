@@ -281,6 +281,32 @@ extension KanjiBrowseTests {
             Pronunciation(text: "なま", audioURL: nil)
         ])
     }
+
+    func testGroupHeaderUsesFullAvailableWidthForTitle() {
+        defer { AppLocalization.reset() }
+        AppLocalization.activate(.vietnamese)
+
+        let header = KanjiGroupHeaderView(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
+        let group = KanjiThemeGroup(BJTKanjiGroupDTO(
+            id: "g1", slug: "an-uong", titleVi: "Ăn uống", titleJa: "食べ物・飲み物", dayIndex: 1,
+            members: (1...10).map { BJTKanjiCardDTO(id: "k\($0)", character: "米", position: $0) }
+        ))
+        header.configure(group)
+        header.setNeedsLayout()
+        header.layoutIfNeeded()
+
+        func labels(in root: UIView) -> [UILabel] {
+            var out: [UILabel] = []
+            if let label = root as? UILabel { out.append(label) }
+            for child in root.subviews { out += labels(in: child) }
+            return out
+        }
+
+        let titleLabel = labels(in: header).first { ($0.text ?? "").contains("Ăn uống") }
+        XCTAssertNotNil(titleLabel)
+        XCTAssertGreaterThan(titleLabel?.bounds.width ?? 0, 180,
+                             "Group title should expand across available header width instead of wrapping prematurely")
+    }
 }
 
 private final class StaticKanjiEntryPresenter: DictionaryEntryPresenterInterface {

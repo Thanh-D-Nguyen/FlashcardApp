@@ -8,7 +8,7 @@
 // Configuration settings file format documentation can be found at:
 // https://help.apple.com/xcode/#/dev745c5c974
 
-PRODUCT_DISPLAY_NAME = Flashcard
+PRODUCT_DISPLAY_NAME = Kiokoto
 
 // Google sign-in. None of these values is a secret; there is no client secret in a native app.
 //

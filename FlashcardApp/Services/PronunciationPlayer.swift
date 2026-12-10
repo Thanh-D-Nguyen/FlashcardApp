@@ -76,7 +76,7 @@ final class RemoteAudioClipPlayer: NSObject, AudioClipPlaying {
     var hasActiveClip: Bool { player.currentItem != nil }
 
     private let readyTimeout: TimeInterval
-    nonisolated(unsafe) private let player = AVPlayer()
+    private let player = AVPlayer()
     nonisolated(unsafe) private var statusObservation: NSKeyValueObservation?
     nonisolated(unsafe) private var notificationTokens: [NSObjectProtocol] = []
     nonisolated(unsafe) private var timeout: DispatchWorkItem?

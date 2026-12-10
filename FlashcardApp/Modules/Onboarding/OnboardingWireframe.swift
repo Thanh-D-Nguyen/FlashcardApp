@@ -6,6 +6,7 @@ final class OnboardingWireframe: BaseWireframe<OnboardingViewController>, Onboar
     init(interactor: OnboardingInteractorInterface = OnboardingInteractor(), isTrial: Bool = false) {
         self.isTrial = isTrial
         let controller = OnboardingViewController()
+        controller.hidesBottomBarWhenPushed = true
         super.init(viewController: controller)
         let presenter = OnboardingPresenter(interactor: interactor, wireframe: self, isTrial: isTrial)
         presenter.view = controller
