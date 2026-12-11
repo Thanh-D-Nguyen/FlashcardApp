@@ -58,6 +58,17 @@ final class AccountStreakTests: XCTestCase {
         XCTAssertNil(AccountStreak.current(from: [streak("any", days: 2, last: "2026-11-13")], now: hanoiMorning, calendar: calendar),
                      "A date two days ahead is not a real learner day")
     }
+
+    func test_isoStreakDatesUseTheLearnersTimeZoneEvenWithABuddhistCalendar() {
+        var calendar = Calendar(identifier: .buddhist)
+        calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        let rows = [streak("any", days: 4, last: "2026-11-10")]
+        XCTAssertEqual(AccountStreak.current(from: rows, now: hanoiMorning, calendar: calendar),
+                       AccountStreak(days: 4, countsToday: false))
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        XCTAssertEqual(AccountStreak.current(from: rows, now: hanoiMorning, calendar: calendar),
+                       AccountStreak(days: 4, countsToday: true))
+    }
 }
 
 final class AccountStreakRecorderTests: XCTestCase {

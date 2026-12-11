@@ -27,14 +27,16 @@ struct AccountStreak: Equatable {
         }
     }
 
-    /// `yyyy-MM-dd` as the start of that day on the learner's calendar.
+    /// The server's Gregorian `yyyy-MM-dd`, interpreted in the learner's time zone.
     static func day(_ text: String, calendar: Calendar) -> Date? {
         let parts = text.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3, parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
               let year = Int(parts[0]), let month = Int(parts[1]), let dayOfMonth = Int(parts[2]) else { return nil }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
         let components = DateComponents(year: year, month: month, day: dayOfMonth)
-        guard components.isValidDate(in: calendar), let date = calendar.date(from: components) else { return nil }
-        return date
+        guard components.isValidDate(in: gregorian) else { return nil }
+        return gregorian.date(from: components)
     }
 
     /// The learner's day as the server stores it.
