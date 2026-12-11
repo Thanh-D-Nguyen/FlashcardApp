@@ -1,5 +1,8 @@
+import Alamofire
+import Kingfisher
 import RxRelay
 import RxSwift
+import UIKit
 import XCTest
 @testable import FlashcardApp
 
@@ -44,6 +47,124 @@ final class DictionaryEntryPresenterTests: XCTestCase {
     private func pump() { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
 
     // MARK: Loading
+
+    func testGrammarAndExampleImagesReachTheViewsOnlyWhenPublished() throws {
+        let grammarURL = try XCTUnwrap(URL(string: "https://fixture.invalid/grammar.png"))
+        let sentenceURL = try XCTUnwrap(URL(string: "https://fixture.invalid/sentence.png"))
+        try cacheFixtureImage("umbrella.fill", at: grammarURL)
+        try cacheFixtureImage("cloud.rain.fill", at: sentenceURL)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        let navigation = UINavigationController()
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousKeyWindow?.makeKey()
+        }
+
+        for includesImages in [false, true] {
+            let grammarJSON = """
+            {"id":"grammar","pattern":"〜ても","meaningVi":"Dù… vẫn…"\(includesImages ? #","imageUrl":"\#(grammarURL.absoluteString)""# : "")}
+            """
+            let exampleJSON = """
+            {"id":"example","kind":"example","title":"雨が降っても行きます。","description":"Dù trời mưa, tôi vẫn đi."\(includesImages ? #","imageUrl":"\#(sentenceURL.absoluteString)""# : "")}
+            """
+            let grammar = DictionaryEntryMapper.grammar(try JSONDecoder().decode(BJTGrammarDetailDTO.self, from: Data(grammarJSON.utf8)))
+            let result = try JSONDecoder().decode(BJTSearchResultDTO.self, from: Data(exampleJSON.utf8))
+            let examples = CardExampleLookup.examples(from: [result], term: "ても", cardReading: "")
+            let example = try XCTUnwrap(examples.first)
+            interactor.detailResult = .just(.grammar(grammar))
+            interactor.examplesResult = .just(examples)
+
+            let controller = DictionaryEntryViewController()
+            controller.presenter = makePresenter(grammar.item)
+            navigation.setViewControllers([controller], animated: false)
+            waitForEntry(controller) { $0.examples == .loaded(examples) }
+            window.layoutIfNeeded()
+            XCTAssertEqual(controller.current.detail, .loaded(.grammar(grammar)))
+            XCTAssertEqual(controller.current.examples, .loaded(examples))
+            XCTAssertEqual(pictureCount(in: controller.view), includesImages ? 2 : 0)
+            if includesImages {
+                let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                let evidence = XCTAttachment(image: image)
+                evidence.name = "grammar-and-example-fixture"
+                evidence.lifetime = .keepAlways
+                add(evidence)
+            }
+
+            controller.presenter.open(example: example)
+            let searchItem = try XCTUnwrap(DictionaryItem(result))
+            let tappedItem = try XCTUnwrap(wireframe.shown.last)
+            XCTAssertEqual(tappedItem, searchItem)
+            interactor.detailResult = .just(.sentence(DictionaryEntryMapper.sentence(tappedItem)))
+            let sentence = DictionaryEntryViewController()
+            sentence.presenter = makePresenter(tappedItem)
+            navigation.setViewControllers([sentence], animated: false)
+            waitForEntry(sentence) { $0.detail.value != nil }
+            XCTAssertEqual(pictureCount(in: sentence.view), includesImages ? 1 : 0)
+        }
+    }
+
+    func testLevelGrammarOnlyMapsPublishedImageToTheRow() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LearnerURLProtocol.self]
+        let session = Session(configuration: configuration)
+        let interactor = HomeInteractor(api: BJTLevelAPI(session: session, baseURL: "https://fixture.invalid/api"))
+        defer {
+            session.session.invalidateAndCancel()
+            LearnerURLProtocol.handler = nil
+            LearnerURLProtocol.requests = []
+        }
+        LearnerURLProtocol.handler = { request, stub in
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.url?.path, "/api/levels/J4/grammar")
+            stub.respond(status: 200, json: """
+            [{"id":"g1","pattern":"〜ても","details":[],"imageUrl":"/api/media/grammar.png"},
+             {"id":"g2","pattern":"〜から","details":[]}]
+            """)
+        }
+        let done = expectation(description: "grammar rows")
+        interactor.content(code: "J4", kind: .grammar, offset: 0).subscribe(onSuccess: { rows in
+            XCTAssertEqual(rows.map(\.id), ["g1", "g2"])
+            XCTAssertEqual(rows.map { $0.illustrationURL?.absoluteString }, ["https://fixture.invalid/api/media/grammar.png", nil])
+            done.fulfill()
+        }, onFailure: { error in
+            XCTFail("Grammar rows failed to load: \(error)")
+            done.fulfill()
+        }).disposed(by: bag)
+        wait(for: [done], timeout: 3)
+    }
+
+    private func waitForEntry(_ controller: DictionaryEntryViewController,
+                              until isReady: @escaping (DictionaryEntryState) -> Bool) {
+        let ready = expectation(description: "entry state is rendered")
+        controller.presenter.state.observe(on: MainScheduler.instance).filter(isReady).take(1)
+            .subscribe(onNext: { _ in ready.fulfill() }).disposed(by: bag)
+        wait(for: [ready], timeout: 3)
+    }
+
+    private func pictureCount(in view: UIView) -> Int {
+        (view is EntryIllustrationView ? 1 : 0) + view.subviews.reduce(0) { $0 + pictureCount(in: $1) }
+    }
+
+    private func cacheFixtureImage(_ symbol: String, at url: URL) throws {
+        let processor = DownsamplingImageProcessor(size: CGSize(width: 800, height: 800))
+        let artwork = try XCTUnwrap(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 120)))
+            .withTintColor(.systemIndigo, renderingMode: .alwaysOriginal)
+        let canvas = CGRect(x: 0, y: 0, width: 280, height: 160)
+        let image = UIGraphicsImageRenderer(bounds: canvas).image { context in
+            context.cgContext.setFillColor(UIColor.systemIndigo.withAlphaComponent(0.11).cgColor)
+            context.cgContext.fill(canvas)
+            artwork.draw(at: CGPoint(x: canvas.midX - artwork.size.width / 2, y: canvas.midY - artwork.size.height / 2))
+        }
+        ImageCache.default.store(image, forKey: url.absoluteString, processorIdentifier: processor.identifier, toDisk: false)
+    }
 
     func testItShowsTheSearchRowAtOnceThenTheLoadedDetailWithItsRelatedParts() {
         interactor.detailResult = .just(vocabulary())

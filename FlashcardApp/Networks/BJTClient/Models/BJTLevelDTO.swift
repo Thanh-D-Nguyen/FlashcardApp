@@ -59,6 +59,7 @@ struct BJTLevelGrammarItemDTO: Decodable {
     let pattern: String
     let meaningVi: String?
     let details: [Detail]
+    var imageUrl: String? = nil
 
     struct Detail: Decodable {
         let explanationVi: String?

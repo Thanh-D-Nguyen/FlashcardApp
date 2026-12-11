@@ -14,6 +14,10 @@ extension DictionaryEntryViewController {
             views.append(spaced(metadata, before: Design.Spacing.xs))
         }
         views.append(actionRow(speak: nil, state: state))
+        if let url = grammar.illustrationURL {
+            let picture = illustration(url: url, title: grammar.pattern, identifier: "entry_grammar_illustration")
+            views.append(spaced(picture, before: Design.Spacing.l))
+        }
 
         for (index, part) in grammar.sections.enumerated() {
             var body: [UIView] = []

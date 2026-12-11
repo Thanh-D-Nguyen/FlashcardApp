@@ -128,6 +128,7 @@ struct BJTGrammarDetailDTO: Decodable, Equatable {
     let jlptLevel: String?
     let category: String?
     let details: [Detail]
+    let imageUrl: String?
 
     struct Detail: Decodable, Equatable {
         let position: Int
@@ -137,7 +138,7 @@ struct BJTGrammarDetailDTO: Decodable, Equatable {
         let synopsis: String?
     }
 
-    private enum CodingKeys: String, CodingKey { case id, pattern, meaningVi, jlptLevel, category, details }
+    private enum CodingKeys: String, CodingKey { case id, pattern, meaningVi, jlptLevel, category, details, imageUrl }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -147,15 +148,18 @@ struct BJTGrammarDetailDTO: Decodable, Equatable {
         jlptLevel = try container.decodeIfPresent(String.self, forKey: .jlptLevel)
         category = try container.decodeIfPresent(String.self, forKey: .category)
         details = try container.decodeIfPresent([Detail].self, forKey: .details) ?? []
+        imageUrl = try? container.decodeIfPresent(String.self, forKey: .imageUrl)
     }
 
-    init(id: String, pattern: String, meaningVi: String, jlptLevel: String? = nil, category: String? = nil, details: [Detail] = []) {
+    init(id: String, pattern: String, meaningVi: String, jlptLevel: String? = nil, category: String? = nil,
+         details: [Detail] = [], imageUrl: String? = nil) {
         self.id = id
         self.pattern = pattern
         self.meaningVi = meaningVi
         self.jlptLevel = jlptLevel
         self.category = category
         self.details = details
+        self.imageUrl = imageUrl
     }
 }
 

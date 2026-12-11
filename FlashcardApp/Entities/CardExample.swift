@@ -17,6 +17,7 @@ struct CardExample: Equatable, Identifiable {
     /// The server's recorded reading of the sentence. Only server sentences have one; an edited or own sentence is
     /// read by the device voice, since the recording would not match the learner's text.
     var audioURL: URL? = nil
+    var illustrationURL: URL? = nil
 
     /// Text copied to the pasteboard: the sentence, its reading and its meaning, one per line.
     var copyText: String { [japanese, reading, translation].filter { !$0.isEmpty }.joined(separator: "\n") }
@@ -177,7 +178,8 @@ enum CardExampleLookup {
                   seen.insert(sentence).inserted else { return nil }
             let translation = (result.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return CardExample(id: result.id, japanese: sentence, reading: kana == sentence ? "" : kana, translation: translation,
-                               audioURL: APIContentMediaURL.resolve(result.audioUrl, apiBaseURL: apiBaseURL))
+                               audioURL: APIContentMediaURL.resolve(result.audioUrl, apiBaseURL: apiBaseURL),
+                               illustrationURL: APIContentMediaURL.resolve(result.imageUrl, apiBaseURL: apiBaseURL))
         }
         func isSentence(_ example: CardExample) -> Bool { "。！？!?".contains(example.japanese.last ?? " ") }
         return relevant.enumerated()

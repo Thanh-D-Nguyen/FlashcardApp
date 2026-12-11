@@ -657,6 +657,55 @@ final class NativeAuthAPITests: XCTestCase {
         wait(for: [done], timeout: 3)
     }
 
+    func testRestoredSessionDefersLifetimeToHTTPForSevenAndEightyNineDayTokens() throws {
+        let userID = "7c2218b4-590b-49b2-8be0-076fd9992135"
+        let now = Int(Date().timeIntervalSince1970)
+        for age in [7, 89] {
+            // The backend token is opaque. Even a JWT-shaped token with past claims must be sent as-is.
+            let issued = now - age * 86_400
+            let claims = Data(#"{"iat":\#(issued),"exp":\#(issued + 86_400)}"#.utf8).base64EncodedString()
+                .replacingOccurrences(of: "=", with: "")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "+", with: "-")
+            let token = "eyJhbGciOiJIUzI1NiJ9.\(claims).test-signature"
+            let tokens = MemoryAuthTokens()
+            try tokens.save(accessToken: token, userId: userID)
+            let restored = AuthSession(tokens: tokens, api: api)
+            XCTAssertEqual(restored.currentUser?.id, userID)
+            XCTAssertEqual(restored.bearerToken, token)
+
+            for status in [200, 401] {
+                let done = expectation(description: "/auth/me for \(age)-day token returns \(status)")
+                AuthURLProtocol.handler = { request, transport in
+                    XCTAssertEqual(request.url?.path, "/api/auth/me")
+                    XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+                    transport.reply(status: status, body: status == 200
+                        ? #"{"id":"\#(userID)","displayName":"Learner","email":"learner@example.com"}"#
+                        : #"{"error":"unauthorized"}"#)
+                }
+                restored.refresh().subscribe(onSuccess: {
+                    XCTAssertEqual(status, 200)
+                    XCTAssertEqual(restored.currentUser?.displayName, "Learner")
+                    XCTAssertEqual(restored.bearerToken, token)
+                    done.fulfill()
+                }, onFailure: { error in
+                    XCTAssertEqual(status, 401)
+                    guard case NativeAuthError.unauthorized = error else {
+                        XCTFail("Expected unauthorized, got \(error)")
+                        done.fulfill()
+                        return
+                    }
+                    XCTAssertNil(restored.currentUser)
+                    XCTAssertNil(restored.bearerToken)
+                    XCTAssertNil(tokens.accessToken)
+                    XCTAssertNil(tokens.userId)
+                    done.fulfill()
+                }).disposed(by: bag)
+                wait(for: [done], timeout: 3)
+            }
+        }
+    }
+
     func testOriginUsesConfiguredSchemeHostAndPortWithoutAPIPath() {
         let done = expectation(description: "local origin")
         let config = URLSessionConfiguration.ephemeral

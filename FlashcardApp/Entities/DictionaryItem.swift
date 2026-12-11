@@ -53,14 +53,17 @@ struct DictionaryItem: Equatable, Codable, Hashable {
     let meaning: String?
     /// "N5"… when the backend knows it.
     let level: String?
+    let illustrationURL: URL?
 
-    init(kind: DictionaryItemKind, id: String, title: String, reading: String? = nil, meaning: String? = nil, level: String? = nil) {
+    init(kind: DictionaryItemKind, id: String, title: String, reading: String? = nil, meaning: String? = nil, level: String? = nil,
+         illustrationURL: URL? = nil) {
         self.kind = kind
         self.id = id
         self.title = title
         self.reading = reading
         self.meaning = meaning
         self.level = level
+        self.illustrationURL = illustrationURL
     }
 
     /// `nil` for a row of a kind the dictionary has no screen for (lessons) or without an id/title.
@@ -71,7 +74,8 @@ struct DictionaryItem: Equatable, Codable, Hashable {
             return text
         }
         self.init(kind: kind, id: result.id, title: result.title, reading: clean(result.reading),
-                  meaning: clean(result.description), level: clean(result.jlptLevel))
+                  meaning: clean(result.description), level: clean(result.jlptLevel),
+                  illustrationURL: kind == .sentence ? APIContentMediaURL.resolve(result.imageUrl) : nil)
     }
 
     /// Text that goes to the pasteboard or a share sheet: the word, then its reading and meaning.

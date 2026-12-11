@@ -26,6 +26,10 @@ extension DictionaryEntryViewController {
             views.append(spaced(translationLabel, before: Design.Spacing.m))
         }
         views.append(actionRow(speak: sentence.japanese, state: state))
+        if let url = sentence.illustrationURL {
+            let picture = illustration(url: url, title: sentence.japanese, identifier: "entry_sentence_illustration")
+            views.append(spaced(picture, before: Design.Spacing.l))
+        }
         if sentence.reading != nil {
             let toggleTitle = state.showReadings ? NSLocalizedString("Hide readings", comment: "") : NSLocalizedString("Show readings", comment: "")
             let button = UIButton(type: .system)

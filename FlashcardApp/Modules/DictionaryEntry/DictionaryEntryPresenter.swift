@@ -341,7 +341,8 @@ final class DictionaryEntryPresenter: DictionaryEntryPresenterInterface {
     func open(example: CardExample) {
         wireframe.showEntry(DictionaryItem(kind: .sentence, id: example.id, title: example.japanese,
                                            reading: example.reading.isEmpty ? nil : example.reading,
-                                           meaning: example.translation.isEmpty ? nil : example.translation))
+                                           meaning: example.translation.isEmpty ? nil : example.translation,
+                                           illustrationURL: example.illustrationURL))
     }
 
     func lookUp(_ text: String) {

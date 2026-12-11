@@ -195,6 +195,14 @@ extension DictionaryEntryViewController {
                 UIAction(title: NSLocalizedString("Share", comment: ""), image: UIImage(systemName: "square.and.arrow.up")) { _ in self?.presenter.share(example.copyText) }
             ])
         }
-        return row
+        guard let url = example.illustrationURL else { return row }
+        let picture = EntryIllustrationView(url: url, title: example.japanese,
+                                            identifier: "entry_example_illustration_\(index + 1)",
+                                            width: useVerticalActions ? nil : 80)
+        let illustratedRow = UIStackView(arrangedSubviews: [row, picture])
+        illustratedRow.axis = useVerticalActions ? .vertical : .horizontal
+        illustratedRow.alignment = useVerticalActions ? .fill : .center
+        illustratedRow.spacing = Design.Spacing.s
+        return illustratedRow
     }
 }

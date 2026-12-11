@@ -144,6 +144,7 @@ struct GrammarDetail: Equatable {
     let level: String?
     let category: String?
     let sections: [Section]
+    var illustrationURL: URL? = nil
 
     var item: DictionaryItem {
         DictionaryItem(kind: .grammar, id: id, title: pattern, reading: nil, meaning: meaning, level: level)
@@ -165,9 +166,11 @@ struct SentenceDetail: Equatable {
     let japanese: String
     let reading: String?
     let translation: String?
+    var illustrationURL: URL? = nil
 
     var item: DictionaryItem {
-        DictionaryItem(kind: .sentence, id: id, title: japanese, reading: reading, meaning: translation)
+        DictionaryItem(kind: .sentence, id: id, title: japanese, reading: reading, meaning: translation,
+                       illustrationURL: illustrationURL)
     }
 }
 
@@ -244,12 +247,14 @@ enum DictionaryEntryMapper {
             return section.formation == nil && section.meaning == nil && section.explanation == nil && section.note == nil ? nil : section
         }
         return GrammarDetail(id: dto.id, pattern: dto.pattern, meaning: dto.meaningVi, level: clean(dto.jlptLevel),
-                             category: clean(dto.category), sections: sections)
+                             category: clean(dto.category), sections: sections,
+                             illustrationURL: APIContentMediaURL.resolve(dto.imageUrl))
     }
 
     static func sentence(_ item: DictionaryItem) -> SentenceDetail {
         let reading = item.reading == item.title ? nil : item.reading
-        return SentenceDetail(id: item.id, japanese: item.title, reading: reading, translation: item.meaning)
+        return SentenceDetail(id: item.id, japanese: item.title, reading: reading, translation: item.meaning,
+                              illustrationURL: item.illustrationURL)
     }
 
     static func kanjiReferences(_ rows: [BJTKanjiReferenceDTO]) -> [KanjiReference] {
