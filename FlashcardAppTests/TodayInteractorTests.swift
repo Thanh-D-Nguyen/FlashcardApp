@@ -91,6 +91,27 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertEqual(interactor.weeklyProgress(ownerKey: owner, now: earlier)?.cardsReviewed, 1)
     }
 
+    func test_weekAndTodayUseTheSameLocalFourAMBoundaryWhenTravelling() throws {
+        try addDeck("travel")
+        let monday = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 18, hour: 4)))
+        let sundayAnswer = monday.addingTimeInterval(-60)
+        let mondayAnswer = monday.addingTimeInterval(60)
+        try answer("travel", 1, at: sundayAnswer)
+        try answer("travel", 1, at: sundayAnswer)
+        try answer("travel", 2, at: mondayAnswer)
+
+        XCTAssertEqual(try plan(at: mondayAnswer).totalReviewedToday, 1)
+        XCTAssertEqual(interactor.weeklyProgress(ownerKey: owner, now: mondayAnswer)?.cardsReviewed, 1)
+
+        var hanoi = try XCTUnwrap(calendar)
+        hanoi.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        let travelling = TodayInteractor(decks: decks, schedules: store, studyPreferences: study,
+                                          preferences: preferences, calendar: hanoi)
+        XCTAssertEqual(try travelling.plan(ownerKey: owner, now: mondayAnswer).totalReviewedToday, 2)
+        XCTAssertEqual(travelling.weeklyProgress(ownerKey: owner, now: mondayAnswer)?.cardsReviewed, 2)
+        XCTAssertEqual(travelling.studiedDaysInCurrentWeek(ownerKey: owner, now: mondayAnswer).count, 1)
+    }
+
     func test_examPlanScopesToTheChosenDeckAndAccount() throws {
         try addDeck("selected", cards: 19)
         try addDeck("other", cards: 3)
@@ -252,11 +273,9 @@ final class TodayInteractorTests: XCTestCase {
         XCTAssertEqual(current.kind, .nothingDue)
         XCTAssertEqual(current.progress.saved, 0)
         let displayed = progress.preservingCompletion(in: current, ownerKey: owner, now: after, calendar: calendar)
-        // Known P2 (TODAY2_REREVIEW4): the carry-over context ignores which cards were answered. Remove when fixed.
-        XCTExpectFailure("P2: same-count card replacement restores carried review progress") {
-            XCTAssertEqual(displayed.kind, .nothingDue)
-            XCTAssertEqual(displayed.progress.saved, 0)
-        }
+        // TODAY2_REREVIEW4 P2: the carry-over context includes the deck's cards, so a same-count replacement is a new context.
+        XCTAssertEqual(displayed.kind, .nothingDue)
+        XCTAssertEqual(displayed.progress.saved, 0)
     }
 
     func test_aCardDueLaterTodayIsDueNowButOneDueTomorrowIsNot() throws {

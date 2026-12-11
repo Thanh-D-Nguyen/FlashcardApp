@@ -17,7 +17,7 @@ enum StudySnapshotBuilder {
     /// be shown as done is not done.
     static func make(overview: StudyOverview, streak: AccountStreak?, completed: Set<DayStationID>, now: Date,
                      calendar: Calendar, language: AppLanguage, ownerKey: String? = nil) -> StudySnapshot {
-        var done = completed
+        var done = completed.subtracting([.workPM])
         if overview.reviewDoneToday { done.insert(.workPM) }
         let stations = DayJourneyAssembler.snapshotStations(on: now, calendar: calendar, completed: done)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now).map {
@@ -28,7 +28,7 @@ enum StudySnapshotBuilder {
                              streakDays: streak?.days ?? 0, streakCountsToday: streak?.countsToday ?? false,
                              lastStudyDate: overview.lastStudyDate, stations: stations, tomorrowStations: tomorrow,
                              reviewCompletedTimeZone: overview.reviewDoneToday || overview.dailyTargetReached ? calendar.timeZone.identifier : nil,
-                             ownerKey: ownerKey)
+                             ownerKey: ownerKey, timeZoneIdentifier: calendar.timeZone.identifier)
     }
 
     /// Same content on the same learner day: nothing to write and no reason to wake the widget.
@@ -128,7 +128,7 @@ final class StudySnapshotRefresher {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounceInterval, execute: work)
     }
 
-    /// Main thread only (Realm). A failed read writes nothing: the widget keeps the last true snapshot rather than zeros.
+    /// Main thread only (Realm). A failed read can keep the last snapshot for the same learner.
     func refresh() {
         guard isReady() else { return }
         streak.refresh()
@@ -148,6 +148,14 @@ final class StudySnapshotRefresher {
             }
         } catch {
             logger.error("Writing the widget snapshot failed: \(error.localizedDescription)")
+            if let previous = store.load(), previous.ownerKey != owner {
+                do {
+                    try store.discard()
+                    reloadWidgets()
+                } catch {
+                    logger.error("Discarding the previous owner's widget snapshot failed: \(error.localizedDescription)")
+                }
+            }
         }
         restoreReminder()
     }

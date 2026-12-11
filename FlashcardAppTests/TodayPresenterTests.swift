@@ -200,6 +200,25 @@ final class TodayPresenterTests: XCTestCase {
         XCTAssertEqual(state.dayJourney?.dailyXP, 0)
     }
 
+    func test_sideCardCallbackAfterSignInReloadsTheAccountPlan() {
+        let streak = FakeStreak()
+        owner = ""
+        var guest = TodayPlan(kind: .doneToday, deckID: "guest-deck", cardCount: 2)
+        guest.progress.saved = 2
+        interactor.result = .success(guest)
+        presenter = TodayPresenter(interactor: interactor, wireframe: wireframe, ownerKey: { [unowned self] in owner },
+                                   now: { Date(timeIntervalSince1970: 1_800_000_000) }, streak: streak)
+        presenter.view = view
+        presenter.viewWillAppear()
+        XCTAssertEqual(state.dailyGoal?.reviewedToday, 2)
+
+        owner = "account"
+        interactor.result = .success(TodayPlan(kind: .noDeck))
+        streak.onChange?()
+        XCTAssertEqual(state.dailyGoal?.reviewedToday, 0)
+        XCTAssertEqual(state.dayJourney?.dailyXP, 0)
+    }
+
     // MARK: Rows and progress
 
     func test_aDeckShowsItsNameAndTheSessionLengthAndTodaysSavedAnswersKeptApart() {
@@ -755,18 +774,14 @@ final class TodayPresenterRadarTests: XCTestCase {
         now = boundary.addingTimeInterval(60)
         interactor.result = .success(reset)
         streak.onChange?()
-        // Known P2 (TODAY2_REREVIEW4): a side-card publish reuses the previous day's plan until reload. Remove when fixed.
-        XCTExpectFailure("P2: side-card publish at 04:00 reuses the previous business day's plan") {
-            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 0)
-        }
+        // TODAY2_REREVIEW4 P2: a side-card change after 04:00 reloads the new business day's plan instead of republishing yesterday's.
+        XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 0)
 
         presenter.openRadar()
         let newSlug = try XCTUnwrap(wireframe.radarOpened.last?.slug)
         XCTAssertNotEqual(newSlug, oldSlug)
-        XCTExpectFailure("P2: the stale publish also suppresses the reload that opening Radar performs") {
-            XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 15)
-            XCTAssertFalse(view.renders.last?.dayJourney?.stations.first { $0.id == .workPM }?.status == .done)
-        }
+        XCTAssertEqual(view.renders.last?.dayJourney?.dailyXP, 15)
+        XCTAssertFalse(view.renders.last?.dayJourney?.stations.first { $0.id == .workPM }?.status == .done)
     }
 
     private func assertRadarReadAtFour(studyNow: Bool) throws {

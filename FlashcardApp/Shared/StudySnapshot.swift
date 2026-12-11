@@ -20,6 +20,28 @@ enum StudyAppGroup {
     }
 }
 
+/// The local study day shared by Day Journey and its completion sources.
+enum TodayBusinessDay {
+    static let startHour = 4
+
+    /// The calendar date shown on the Date Line and used in persisted keys.
+    static func date(for instant: Date, calendar: Calendar) -> Date {
+        let midnight = calendar.startOfDay(for: instant)
+        guard calendar.component(.hour, from: instant) < startHour else { return midnight }
+        let previous = calendar.date(byAdding: .day, value: -1, to: midnight) ?? midnight
+        return calendar.startOfDay(for: previous)
+    }
+
+    static func range(containing instant: Date, calendar: Calendar) -> Range<Date> {
+        let day = date(for: instant, calendar: calendar)
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
+        func boundary(on date: Date) -> Date {
+            calendar.date(bySettingHour: startHour, minute: 0, second: 0, of: date) ?? date
+        }
+        return boundary(on: day)..<boundary(on: nextDay)
+    }
+}
+
 /// Cards due today and the ones that come due tomorrow, derived from "due before the end of today / of tomorrow".
 struct DueCounts: Equatable {
     /// Due before the end of today (overdue ones included).
@@ -60,7 +82,7 @@ struct StudySnapshot: Codable, Equatable {
     var dueToday: Int
     /// Cards that become due tomorrow, in addition to `dueToday`.
     var dueTomorrow: Int
-    /// Answers saved today.
+    /// Answers saved in the study day that starts at 04:00.
     var reviewedToday: Int
     /// The account streak as the server reported it; 0 for guests and when it is unknown.
     var streakDays: Int
@@ -72,6 +94,8 @@ struct StudySnapshot: Codable, Equatable {
     /// Present when the review goal was met under this calendar’s time zone.
     var reviewCompletedTimeZone: String? = nil
     var ownerKey: String? = nil
+    /// Counts were derived using this time zone. Earlier snapshots may omit it.
+    var timeZoneIdentifier: String? = nil
 
     /// What a surface shows at `now`, which may be later than `generatedAt`: nothing is invented, numbers only roll forward by what is known.
     struct Display: Equatable {
@@ -88,27 +112,29 @@ struct StudySnapshot: Codable, Equatable {
     }
 
     func display(at now: Date, calendar: Calendar) -> Display? {
+        guard timeZoneIdentifier == nil || timeZoneIdentifier == calendar.timeZone.identifier else { return nil }
         let generatedDay = calendar.startOfDay(for: generatedAt)
         let today = calendar.startOfDay(for: now)
         let dayDelta = calendar.dateComponents([.day], from: generatedDay, to: today).day ?? 0
-        let minute = Self.minuteOfDay(now, calendar: calendar)
-
         guard (0...1).contains(dayDelta) else { return nil }
-        if dayDelta == 0 {
-            let upcoming = stations.first { !$0.isDone && $0.startMinute > minute }
-            return Display(dueToday: dueToday, dueTomorrow: dueTomorrow, reviewedToday: reviewedToday, streakDays: streakDays,
-                           nextStation: upcoming, stationsDone: stations.filter(\.isDone).count, stationsTotal: stations.count,
-                           isFromEarlierDay: false)
+
+        let sameCivilDay = dayDelta == 0
+        let sameStudyDay = TodayBusinessDay.range(containing: now, calendar: calendar).contains(generatedAt)
+        let stations = sameStudyDay ? stations : (tomorrowStations ?? stations)
+        let minute = Self.minuteOfDay(now, calendar: calendar)
+        // Before 04:00 the learner is still finishing the previous study day.
+        let upcoming = minute < TodayBusinessDay.startHour * 60 ? nil : stations.first {
+            $0.startMinute > minute && (!sameStudyDay || !$0.isDone)
         }
-        // A later day: what was due tomorrow is due now; answers and completed stops belong to a day that is over; the streak survives
-        // only when yesterday was the last counted day (it can still be kept today).
-        let stations = tomorrowStations ?? stations
-        let upcoming = stations.first { $0.startMinute > minute }
-        return Display(dueToday: dueToday + dueTomorrow, dueTomorrow: nil, reviewedToday: 0, streakDays: streakCountsToday ? streakDays : 0,
-                       nextStation: upcoming, stationsDone: 0, stationsTotal: stations.count, isFromEarlierDay: true)
+        return Display(dueToday: sameCivilDay ? dueToday : dueToday + dueTomorrow,
+                       dueTomorrow: sameCivilDay ? dueTomorrow : nil,
+                       reviewedToday: sameStudyDay ? reviewedToday : 0,
+                       streakDays: sameCivilDay || streakCountsToday ? streakDays : 0,
+                       nextStation: upcoming, stationsDone: sameStudyDay ? stations.filter(\.isDone).count : 0,
+                       stationsTotal: stations.count, isFromEarlierDay: !sameCivilDay)
     }
 
-    /// The next moments a surface changes without new data: every station start after `now`, then the next midnight.
+    /// The next station starts, the next civil day, and the next study day.
     func refreshDates(after now: Date, calendar: Calendar) -> [Date] {
         let startOfToday = calendar.startOfDay(for: now)
         let minute = Self.minuteOfDay(now, calendar: calendar)
@@ -116,7 +142,8 @@ struct StudySnapshot: Codable, Equatable {
             calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: startOfToday)
         }
         if let midnight = calendar.date(byAdding: .day, value: 1, to: startOfToday) { dates.append(midnight) }
-        return dates
+        dates.append(TodayBusinessDay.range(containing: now, calendar: calendar).upperBound)
+        return dates.sorted()
     }
 
     private static func minuteOfDay(_ date: Date, calendar: Calendar) -> Int {
@@ -128,6 +155,7 @@ struct StudySnapshot: Codable, Equatable {
 protocol StudySnapshotStoring: AnyObject {
     func load() -> StudySnapshot?
     @discardableResult func save(_ snapshot: StudySnapshot) -> Bool
+    func discard() throws
 }
 
 /// Atomically replace a small file in the App Group so other processes always read a complete snapshot.
@@ -145,6 +173,15 @@ final class StudySnapshotStore: StudySnapshotStoring {
               let snapshot = try? JSONDecoder().decode(StudySnapshot.self, from: data),
               snapshot.schemaVersion == StudySnapshot.currentSchemaVersion else { return nil }
         return snapshot
+    }
+
+    func discard() throws {
+        guard let url else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            return
+        }
     }
 
     @discardableResult

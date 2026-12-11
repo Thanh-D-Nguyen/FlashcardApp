@@ -2,8 +2,8 @@
 //  StudyWidget.swift
 //  FlashcardWidget
 //
-//  Timeline: an entry now, one at every Day Journey stop that is still ahead and one at midnight, so "next station" and the due numbers
-//  roll forward without the app. The app also reloads the timeline whenever it writes a new snapshot.
+//  Timeline entries roll the due counts at midnight and Day Journey progress at 04:00, with updates at upcoming station starts.
+//  The app also reloads the timeline whenever it writes a new snapshot.
 //
 
 import SwiftUI

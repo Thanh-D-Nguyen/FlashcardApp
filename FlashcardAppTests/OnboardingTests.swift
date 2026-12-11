@@ -81,6 +81,7 @@ private final class FakeOnboardingNotificationCenter: StudyReminderNotifications
 private final class EmptyOnboardingSnapshotStore: StudySnapshotStoring {
     @discardableResult func save(_ snapshot: StudySnapshot) -> Bool { true }
     func load() -> StudySnapshot? { nil }
+    func discard() {}
 }
 
 private final class StubOnboardingLessonAPI: BJTLessonAPIInterface {
@@ -839,7 +840,7 @@ final class OnboardingTests: XCTestCase {
                 return nil
             }
         XCTAssertNotNil(choices.first(where: { $0.id == "study_goal" }), "Skipped users must still see Study plan in Settings")
-        XCTAssertNotNil(choices.first(where: { $0.id == "study_level" }))
+        XCTAssertEqual(choices.first(where: { $0.id == "study_level" })?.selectedID, OnboardingLevel.unknown.rawValue)
         XCTAssertNotNil(choices.first(where: { $0.id == "daily_goal" }))
     }
 

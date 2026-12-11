@@ -8,28 +8,6 @@
 
 import Foundation
 
-/// The local study day shared by Day Journey and its completion sources.
-enum TodayBusinessDay {
-    static let startHour = 4
-
-    /// The calendar date shown on the Date Line and used in persisted keys.
-    static func date(for instant: Date, calendar: Calendar) -> Date {
-        let midnight = calendar.startOfDay(for: instant)
-        guard calendar.component(.hour, from: instant) < startHour else { return midnight }
-        let previous = calendar.date(byAdding: .day, value: -1, to: midnight) ?? midnight
-        return calendar.startOfDay(for: previous)
-    }
-
-    static func range(containing instant: Date, calendar: Calendar) -> Range<Date> {
-        let day = date(for: instant, calendar: calendar)
-        let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
-        func boundary(on date: Date) -> Date {
-            calendar.date(bySettingHour: startHour, minute: 0, second: 0, of: date) ?? date
-        }
-        return boundary(on: day)..<boundary(on: nextDay)
-    }
-}
-
 /// A card as Today sees it: its identity and the wording (`StudyCard.contentVersion`) its schedule must match.
 struct TodayCard: Equatable {
     let id: String
@@ -116,6 +94,9 @@ struct TodayPlan: Equatable {
     var totalReviewedToday = 0
     /// The deck was studied before, but not in the way the learner studies now (a quiz and a self-rating are different answers).
     var studiedAnotherWay = false
+    /// The deck's cards and their wording, in order, as one in-memory value (never persisted: `Hasher` is seeded per launch).
+    /// A different value is a different deck for `DayJourneyReviewProgress`, even with the same number of cards.
+    var deckContent = 0
     /// Due cards a session does not hold (the budget is smaller than the backlog).
     var backlog: Int { max(0, dueCount - sessionCardIDs.count) }
 }
@@ -128,6 +109,7 @@ struct DayJourneyReviewProgress {
         let businessDay: Date
         let deckID: String
         let cardCount: Int
+        let deckContent: Int
         let skill: ReviewSkill?
     }
 
@@ -139,7 +121,7 @@ struct DayJourneyReviewProgress {
             return plan
         }
         let context = Context(owner: ownerKey, businessDay: TodayBusinessDay.date(for: now, calendar: calendar),
-                              deckID: deckID, cardCount: plan.cardCount, skill: plan.skill)
+                              deckID: deckID, cardCount: plan.cardCount, deckContent: plan.deckContent, skill: plan.skill)
         if plan.kind == .nothingDue, plan.progress.saved == 0,
            let completion, completion.context == context, completion.observedAt < now,
            !calendar.isDate(completion.observedAt, inSameDayAs: now) {
@@ -204,6 +186,12 @@ enum TodayPlanner {
 
         let limit = budget.itemLimit
         var plan = TodayPlan(kind: .nothingDue, deckID: deck.id, deckName: deck.name, cardCount: deck.cards.count, skill: skill)
+        var content = Hasher()
+        for card in deck.cards {
+            content.combine(card.id)
+            content.combine(card.version)
+        }
+        plan.deckContent = content.finalize()
         plan.dueCount = due.count
         let unseen = deck.cards.filter { !scheduled.contains($0.id) }
         plan.unseenCount = unseen.count

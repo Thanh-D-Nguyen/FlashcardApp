@@ -71,7 +71,7 @@ extension TodayInteractorInterface {
 /// What the widget, the App Intents and the daily reminder state about the learner's study, from the same plan Today shows.
 struct StudyOverview: Equatable {
     let counts: DueCounts
-    /// Answers saved today.
+    /// Answers saved since the 04:00 study-day boundary, across all decks.
     let reviewedToday: Int
     let lastStudyDate: Date?
     /// Today's plan says the due cards were studied (the Day Journey counts that as the review station done).
@@ -170,28 +170,26 @@ final class TodayInteractor: TodayInteractorInterface, StudyOverviewProviding {
         let endOfTomorrow = calendar.date(byAdding: .day, value: 2, to: startOfDay) ?? startOfDay.addingTimeInterval(2 * 86_400)
         let all = schedules.schedules(ownerKey: ownerKey)
         let studyDay = TodayBusinessDay.range(containing: now, calendar: calendar)
-        let attempts = schedules.attempts(ownerKey: ownerKey, answeredSince: min(startOfDay, studyDay.lowerBound))
-            .filter { $0.answeredAt <= now }
-        let attemptsToday = attempts.filter { $0.answeredAt >= startOfDay }
-        let studyDayAttempts = attempts.filter { studyDay.contains($0.answeredAt) }
+        let studyDayAttempts = schedules.attempts(ownerKey: ownerKey, answeredSince: studyDay.lowerBound)
+            .filter { studyDay.contains($0.answeredAt) && $0.answeredAt <= now }
         let selected = preferences.selectedDeckID(ownerKey: ownerKey)
         let studyable = todayDecks.filter { !$0.cards.isEmpty }
         let choices: [String?] = (studyable.contains { $0.id == selected } || studyable.count == 1) ? [selected] : studyable.map(\.id)
-        func plans(before horizon: Date, attempts: [ReviewAttempt]) -> [TodayPlan] {
+        func plans(before horizon: Date) -> [TodayPlan] {
             choices.map { choice in
                 TodayPlanner.plan(decks: todayDecks, selectedDeckID: choice, mode: studyPreferences.mode, schedules: all,
-                                  attemptsToday: attempts, budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
+                                  attemptsToday: studyDayAttempts, budget: TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)),
                                   now: now, dueBefore: horizon)
             }
         }
-        let today = plans(before: endOfToday, attempts: attemptsToday)
-        let tomorrow = plans(before: endOfTomorrow, attempts: attemptsToday)
-        let studyDayPlans = plans(before: studyDay.upperBound, attempts: studyDayAttempts)
+        let today = plans(before: endOfToday)
+        let tomorrow = plans(before: endOfTomorrow)
+        let reviewDoneToday = choices.count == 1 && plans(before: studyDay.upperBound).first?.kind == .doneToday
         return StudyOverview(
             counts: DueCounts(byEndOfToday: today.map(\.dueCount).reduce(0, +), byEndOfTomorrow: tomorrow.map(\.dueCount).reduce(0, +)),
-            reviewedToday: today.map(\.progress.saved).reduce(0, +),
+            reviewedToday: studyDayAttempts.count,
             lastStudyDate: all.map(\.state.lastReview).max(),
-            reviewDoneToday: studyDayPlans.contains { $0.kind == .doneToday } && studyDayPlans.allSatisfy { $0.dueCount == 0 },
+            reviewDoneToday: reviewDoneToday,
             dailyTargetReached: studyDayAttempts.count >= TodayBudget(minutes: preferences.budgetMinutes(ownerKey: ownerKey)).itemLimit)
     }
 

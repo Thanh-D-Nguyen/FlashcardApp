@@ -317,10 +317,19 @@ final class TodayPresenter {
         radar?.onChange = { [weak self] in self?.lifeChanged() }
     }
 
-    /// The life hub or the streak changed on their own: everything else on screen stays as it is.
+    /// Side cards can publish independently while the loaded plan belongs to the current learner and study day.
     private func lifeChanged() {
         guard isVisible, let current = state else { return }
-        publish(current)
+        if shouldReloadJourney(on: now(), calendar: calendar()) {
+            reload()
+        } else {
+            publish(current)
+        }
+    }
+
+    private func shouldReloadJourney(on date: Date, calendar: Calendar) -> Bool {
+        state?.phase == .loaded && (lastJourneyOwner != ownerKey()
+            || lastJourneyDay != TodayBusinessDay.date(for: date, calendar: calendar))
     }
 
     // MARK: State
@@ -941,7 +950,7 @@ extension TodayPresenter: TodayPresenterInterface {
         let date = now()
         let cal = calendar()
         // A tap at the day boundary may arrive before Today's refresh timer.
-        if state?.phase == .loaded, lastJourneyDay != TodayBusinessDay.date(for: date, calendar: cal) {
+        if shouldReloadJourney(on: date, calendar: cal) {
             reload()
         } else {
             radar.refresh()
