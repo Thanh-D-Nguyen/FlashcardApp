@@ -243,17 +243,19 @@ class CardPresenter {
     }
 
     private func reload() {
-        var state = Self.makeState(desks: deskInteractor.desks, query: query, sort: sort)
+        var state: CardLibraryState
+        switch scope {
+        case .mine: state = Self.makeState(desks: deskInteractor.desks, query: query, sort: sort)
+        case .review: state = CardLibraryState(content: .review(reviewEntry()), sort: sort, deckCount: 0)
+        case .publicDecks, .recent: state = CardLibraryState(content: .remote(remoteList(for: scope)), sort: sort, deckCount: 0)
+        }
         state.scope = scope
         state.reviewDueCount = dueLoad.value?.count
-        switch scope {
-        case .mine:
+        if scope == .mine {
             state.accountDecks = accountSection()
             if let account = server.accountId, sync.pendingSyncCount(for: account) > 0 {
                 state.syncNotice = NSLocalizedString("Saved on this device · Waiting to sync", comment: "")
             }
-        case .review: state.content = .review(reviewEntry())
-        case .publicDecks, .recent: state.content = .remote(remoteList(for: scope))
         }
         view?.render(state)
     }
@@ -311,7 +313,6 @@ class CardPresenter {
                 }
                 self.reload()
             })
-        if !hadData { reload() }
     }
 
     private func loadDue(force: Bool) {
@@ -336,7 +337,6 @@ class CardPresenter {
                 }
                 self.reload()
             })
-        if !hadData { reload() }
     }
 
     static func message(for error: Error) -> String {
@@ -448,7 +448,6 @@ private extension String {
 extension CardPresenter: CardPresenterInterface {
 
     func viewWillAppear() {
-        reload()
         loadServerData()
     }
 
@@ -457,7 +456,6 @@ extension CardPresenter: CardPresenterInterface {
         self.scope = scope
         // The search belongs to the list being looked at: it does not follow the learner to the Review section.
         if scope == .review { query = "" }
-        reload()
         loadServerData()
     }
 
@@ -505,10 +503,7 @@ extension CardPresenter: CardPresenterInterface {
 
     func signIn() {
         wireframe.showSignIn { [weak self] in
-            guard let self else { return }
-            self.resetCachesIfAccountChanged()
-            self.loadServerData(force: true)
-            self.reload()
+            self?.loadServerData(force: true)
         }
     }
 

@@ -70,6 +70,29 @@ final class CardPresenterTests: XCTestCase {
         XCTAssertEqual(view.states.last?.deckCount, 0)
     }
 
+    func test_openingAndReturningToMyDecksReadsTheCurrentLibraryOncePerVisit() {
+        let guest = FakeServerInteractor()
+        guest.isSignedIn = false
+        guest.accountId = nil
+        presenter = CardPresenter(deskInteractor: interactor, wireframe: wireframe, defaults: defaults, server: guest)
+        presenter.view = view
+        interactor.decks = [desk("first", "First")]
+        presenter.viewWillAppear()
+        XCTAssertEqual(interactor.libraryReads, 1)
+        XCTAssertEqual(rows.map(\.id), ["first"])
+
+        presenter.selectScope(.review)
+        presenter.selectScope(.publicDecks)
+        presenter.selectScope(.recent)
+        presenter.viewWillAppear()
+        XCTAssertEqual(interactor.libraryReads, 1)
+
+        interactor.decks = [desk("second", "Second")]
+        presenter.selectScope(.mine)
+        XCTAssertEqual(interactor.libraryReads, 2)
+        XCTAssertEqual(rows.map(\.id), ["second"])
+    }
+
     func test_decksAreListedNewestFirstWithPreviewAndCount() {
         interactor.decks = [desk("old", "Old", age: 500), desk("new", "New", cards: [("会議", "họp"), ("資料", "tài liệu"), ("予定", "kế hoạch"), ("締め切り", "hạn")], age: 5)]
         presenter.viewWillAppear()
@@ -166,7 +189,11 @@ final class FakeDeskInteractor: DeskInteractorInterface {
     var deleted: [String] = []
     var deleteError: Error?
 
-    var desks: [DeskEntity] { decks }
+    private(set) var libraryReads = 0
+    var desks: [DeskEntity] {
+        libraryReads += 1
+        return decks
+    }
     func desk(withId id: String) -> DeskEntity? { decks.first { $0.id == id } }
     func deleteDesk(withId id: String) throws {
         if let deleteError { throw deleteError }
