@@ -245,6 +245,31 @@ final class DictionaryPresenterTests: XCTestCase {
         XCTAssertTrue(presenter.home.value.items.isEmpty)
     }
 
+    func testReturningToUnchangedHistoryDoesNotPublishTheSameRowsAgain() {
+        let bag = DisposeBag()
+        var histories: [[String]] = []
+        presenter.home.skip(1).subscribe(onNext: { histories.append($0.queries) }).disposed(by: bag)
+        interactor.queries = ["猫"]
+        presenter.refreshHome()
+        presenter.refreshHome()
+        presenter.deleteRecentQuery("猫")
+
+        XCTAssertEqual(histories, [["猫"], []])
+    }
+
+    func testReturningWhileKanjiSummaryLoadsSharesTheInFlightRequestAndRetriesAfterFailure() {
+        let first = PublishSubject<[KanjiThemeGroup]>()
+        kanjiBrowse.result = first.take(1).asSingle()
+        presenter.refreshHome()
+        presenter.refreshHome()
+        XCTAssertEqual(kanjiBrowse.calls, 1)
+
+        first.onError(LearnerAPIError.offline)
+        kanjiBrowse.result = .just([])
+        presenter.refreshHome()
+        XCTAssertEqual(kanjiBrowse.calls, 2)
+    }
+
     func testBeginSearchAsksTheScreenToShowTheTextAndSearches() {
         var requested: [String] = []
         let bag = DisposeBag()

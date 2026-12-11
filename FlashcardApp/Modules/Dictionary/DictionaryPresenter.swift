@@ -85,7 +85,7 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     private let bag = DisposeBag()
     private let pageRequest = SerialDisposable()
     private let kanjiSummaryRequest = SerialDisposable()
-    private var hasLoadedKanjiSummary = false
+    private var needsKanjiSummary = true
     private var lastKey: (query: String, type: DictionarySearchType)?
     private var lastRawText = ""
 
@@ -219,20 +219,20 @@ final class DictionaryPresenter: DictionaryPresenterInterface {
     }
 
     func refreshHome() {
-        home.accept(DictionaryHome(queries: interactor.recentQueries, items: interactor.recentItems))
+        let latest = DictionaryHome(queries: interactor.recentQueries, items: interactor.recentItems)
+        if latest != home.value { home.accept(latest) }
         loadKanjiSummaryIfNeeded()
     }
 
     private func loadKanjiSummaryIfNeeded() {
-        guard !hasLoadedKanjiSummary else { return }
+        guard needsKanjiSummary else { return }
+        needsKanjiSummary = false
         kanjiSummaryRequest.disposable = kanjiBrowse.groups()
             .observe(on: MainScheduler.instance)
             .subscribe(onSuccess: { [weak self] groups in
-                guard let self else { return }
-                self.hasLoadedKanjiSummary = true
-                self.kanjiSummary.accept(KanjiThemeSummary(groups: groups))
-            }, onFailure: { _ in
-                // Best effort: stay nil so no count is ever fabricated when offline.
+                self?.kanjiSummary.accept(KanjiThemeSummary(groups: groups))
+            }, onFailure: { [weak self] _ in
+                self?.needsKanjiSummary = true
             })
     }
 
