@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct SocialUserEntity: Codable {
+struct SocialUserEntity: Codable, Equatable {
     var id: String? = nil
     var displayName: String?
     var email: String?

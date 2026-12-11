@@ -684,6 +684,47 @@ final class SettingPresenterTests: XCTestCase {
 
     // MARK: - Session refresh
 
+    func test_unchangedAppearanceAndRefreshDoNotRepublishSettingsButAChangedProfileDoes() {
+        mockInteractor.currentUser = SocialUserEntity(displayName: "Before")
+        presenter.viewDidLoad()
+        let bag = DisposeBag()
+        var names: [String] = []
+        presenter.sectionsRelay.skip(1).subscribe(onNext: { sections in
+            if case .account(let profile)? = sections.first?.items.first, let name = profile?.displayName {
+                names.append(name)
+            }
+        }).disposed(by: bag)
+
+        presenter.viewWillAppear()
+        presenter.updateNotificationAuthorizationStatus(mockInteractor.notificationStatus)
+        presenter.viewWillDisappear()
+        XCTAssertTrue(names.isEmpty)
+
+        mockInteractor.refreshResult = .deferred { [mockInteractor] in
+            mockInteractor?.currentUser = SocialUserEntity(displayName: "After")
+            return .just(())
+        }
+        presenter.viewWillAppear()
+        XCTAssertEqual(names, ["After"])
+    }
+
+    func test_aFailedSoundChangeRepublishesTheSavedValueToResetTheSwitch() {
+        mockInteractor.soundEnabled = true
+        mockInteractor.notificationEnabled = true
+        mockInteractor.scheduleError = AppError.authenticationFailed("Scheduling failed")
+        presenter.viewDidLoad()
+        let bag = DisposeBag()
+        var soundValues: [Bool] = []
+        presenter.sectionsRelay.skip(1).subscribe(onNext: { sections in
+            for case .toggle(let toggle) in sections.flatMap(\.items) where toggle.id == "sound" {
+                soundValues.append(toggle.isOn)
+            }
+        }).disposed(by: bag)
+
+        presenter.toggleSound(to: false)
+        XCTAssertEqual(soundValues, [true])
+    }
+
     func test_viewWillAppear_whenOfflineKeepsTheSessionWithoutInterruptingTheUser() {
         mockInteractor.currentUser = SocialUserEntity(id: "7c2218b4-590b-49b2-8be0-076fd9992135")
         mockInteractor.refreshResult = .error(NativeAuthError.unavailable)

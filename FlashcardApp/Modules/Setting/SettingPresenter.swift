@@ -48,12 +48,12 @@ enum AppearanceOption: String, CaseIterable {
     }
 }
 
-struct SettingSection {
+struct SettingSection: Equatable {
     let title: String?
     let items: [SettingItem]
 }
 
-enum SettingItem {
+enum SettingItem: Equatable {
     case account(SocialUserEntity?)
     case toggle(ToggleConfig)
     /// One value picked from a short list (appearance); the view shows it as a pop-up menu.
@@ -62,7 +62,7 @@ enum SettingItem {
     case destructive(NavigationConfig)
 }
 
-struct ToggleConfig {
+struct ToggleConfig: Equatable {
     let id: String
     let title: String
     let iconName: String
@@ -85,7 +85,7 @@ struct ChoiceOption: Equatable {
     let title: String
 }
 
-struct ChoiceConfig {
+struct ChoiceConfig: Equatable {
     let id: String
     let title: String
     let iconName: String
@@ -95,7 +95,7 @@ struct ChoiceConfig {
     var selectedTitle: String { options.first { $0.id == selectedID }?.title ?? "" }
 }
 
-struct NavigationConfig {
+struct NavigationConfig: Equatable {
     let id: String
     let title: String
     let iconName: String
@@ -265,7 +265,7 @@ extension SettingPresenter {
             guard granted else {
                 self.interactor.setNotificationEnabled(false)
                 self.wireframe.showNotificationDeniedAlert()
-                self.reloadSections()
+                self.reloadSections(force: true)
                 return
             }
             self.scheduleReminder(hour: self.interactor.getReminderHour()) { [weak self] error in
@@ -276,7 +276,7 @@ extension SettingPresenter {
                 }
                 self.interactor.setNotificationEnabled(error == nil)
                 if error != nil { self.showReminderScheduleError() }
-                self.reloadSections()
+                self.reloadSections(force: error != nil)
             }
         }
     }
@@ -309,7 +309,7 @@ extension SettingPresenter {
             interactor.setReminderHour(pendingReminderHour)
         }
         pendingReminderHour = nil
-        reloadSections()
+        reloadSections(force: error != nil)
     }
 
     private func showReminderScheduleError() {
@@ -606,8 +606,11 @@ private extension SettingPresenter {
         window.overrideUserInterfaceStyle = option.userInterfaceStyle
     }
 
-    func reloadSections() {
-        sectionsRelay.accept(buildSections())
+    func reloadSections(force: Bool = false) {
+        let sections = buildSections()
+        // An optimistic switch may need to reset even when the saved sections are unchanged.
+        guard force || sections != sectionsRelay.value else { return }
+        sectionsRelay.accept(sections)
     }
 
     func buildSections() -> [SettingSection] {
