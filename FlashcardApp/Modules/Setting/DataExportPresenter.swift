@@ -51,6 +51,8 @@ final class DataExportPresenter: DataExportPresenterInterface {
     private let wireframe: DataExportWireframeInterface
     private let now: () -> Date
     private let locale: () -> Locale
+    /// Dates are shown as the learner's calendar day; tests pin the zone so the day does not depend on the host.
+    private let timeZone: () -> TimeZone
     private let writeFile: (Data, String) throws -> URL
     /// Reading the list and the learner's action are kept apart: an action whose answer arrives at once starts a list read from its
     /// callback, before its own subscription is stored, and must not cancel that read.
@@ -62,11 +64,13 @@ final class DataExportPresenter: DataExportPresenterInterface {
 
     init(api: BJTPrivacyAPIInterface = BJTLearnerAPI.shared, wireframe: DataExportWireframeInterface,
          now: @escaping () -> Date = Date.init, locale: @escaping () -> Locale = { AppLanguage.current.locale },
+         timeZone: @escaping () -> TimeZone = { TimeZone.current },
          writeFile: @escaping (Data, String) throws -> URL = DataExportPresenter.temporaryFile) {
         self.api = api
         self.wireframe = wireframe
         self.now = now
         self.locale = locale
+        self.timeZone = timeZone
         self.writeFile = writeFile
     }
 
@@ -183,7 +187,7 @@ final class DataExportPresenter: DataExportPresenterInterface {
             next.actionTitle = Self.text("Request a copy")
             return show(next)
         }
-        let requested = Self.day(latest.createdAt, locale: locale())
+        let requested = Self.day(latest.createdAt, locale: locale(), timeZone: timeZone())
         switch latest.status {
         case "pending", "processing":
             next.title = Self.text("Your copy is being prepared")
@@ -193,7 +197,7 @@ final class DataExportPresenter: DataExportPresenterInterface {
         case "completed":
             if let expiry = Self.expiry(of: latest), expiry > now() {
                 next.title = Self.text("Your copy is ready")
-                next.message = String(format: Self.text("You can download it until %@. The file is in JSON format."), Self.day(expiry, locale: locale()))
+                next.message = String(format: Self.text("You can download it until %@. The file is in JSON format."), Self.day(expiry, locale: locale(), timeZone: timeZone()))
                 next.action = .download(requestId: latest.id)
                 next.actionTitle = Self.text("Download")
             } else {
@@ -227,13 +231,14 @@ final class DataExportPresenter: DataExportPresenterInterface {
         BJTSyncDate.parse(text)
     }
 
-    private static func day(_ text: String, locale: Locale) -> String {
-        parse(text).map { day($0, locale: locale) } ?? text
+    private static func day(_ text: String, locale: Locale, timeZone: TimeZone) -> String {
+        parse(text).map { day($0, locale: locale, timeZone: timeZone) } ?? text
     }
 
-    private static func day(_ date: Date, locale: Locale) -> String {
+    private static func day(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
         let formatter = DateFormatter()
         formatter.locale = locale
+        formatter.timeZone = timeZone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: date)

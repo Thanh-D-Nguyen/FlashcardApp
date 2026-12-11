@@ -41,6 +41,8 @@ final class DataExportPresenterTests: XCTestCase {
     private var view: SpyExportView!
     private var written: [(Data, String)] = []
     private let now = Date(timeIntervalSince1970: 1_794_373_200)   // 2026-11-11 05:00 UTC
+    /// The fixture account is in Japan; pinned so the shown day does not follow the machine running the tests.
+    private var timeZone = TimeZone(identifier: "Asia/Tokyo")!
 
     override func setUp() {
         super.setUp()
@@ -51,7 +53,7 @@ final class DataExportPresenterTests: XCTestCase {
     }
 
     private func start() -> DataExportPresenter {
-        let presenter = DataExportPresenter(api: api, wireframe: wireframe, now: { [now] in now }, locale: { Locale(identifier: "en_US") },
+        let presenter = DataExportPresenter(api: api, wireframe: wireframe, now: { [now] in now }, locale: { Locale(identifier: "en_US") }, timeZone: { [timeZone] in timeZone },
                                             writeFile: { [unowned self] data, name in
                                                 written.append((data, name))
                                                 return URL(fileURLWithPath: "/tmp/" + name)
@@ -128,6 +130,18 @@ final class DataExportPresenterTests: XCTestCase {
             XCTAssertEqual(state.action, .refresh, status)
             XCTAssertTrue(state.message.contains("Nov 11, 2026"), state.message)
         }
+    }
+
+    func test_datesAreTheLearnersCalendarDay() {
+        // 07:36 UTC on 11 Nov is still 10 Nov in Los Angeles; the 07:00 UTC expiry on 18 Nov is 17 Nov there.
+        timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        api.listResults = [.just([row("pending")])]
+        _ = start()
+        XCTAssertTrue(state.message.contains("Nov 10, 2026"), state.message)
+
+        api.listResults = [.just([row("completed", payload: #"{"expiresAt":"2026-11-18T07:00:00Z"}"#)])]
+        _ = start()
+        XCTAssertTrue(state.message.contains("Nov 17, 2026"), state.message)
     }
 
     func test_aReadyCopyIsDownloadedAndHandedToTheShareSheet() {
