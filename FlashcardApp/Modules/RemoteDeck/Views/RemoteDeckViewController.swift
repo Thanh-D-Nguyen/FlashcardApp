@@ -218,7 +218,7 @@ extension RemoteDeckViewController: UITableViewDelegate {
             done(true)
         }
         report.image = UIImage(systemName: "flag")
-        report.backgroundColor = Design.Color.error
+        report.backgroundColor = Design.Color.rgb(0xB3261E) // Contrast with UIKit's white swipe-action icon in both appearances.
         return UISwipeActionsConfiguration(actions: [report])
     }
 

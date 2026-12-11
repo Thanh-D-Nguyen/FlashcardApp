@@ -13,7 +13,7 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
     override func viewDidLoad() {
         super.viewDidLoad()
         setupUI()
-        hero.findCard.onOpen = { [weak self] in self?.presenter.openFind() }
+        hero.readingCard.onOpen = { [weak self] in self?.presenter.openReading() }
         stack.addArrangedSubview(hero)
         for section in DiscoverFeature.Section.allCases {
             let features = presenter.features.filter { $0.section == section }
@@ -78,8 +78,6 @@ final class DiscoverViewController: BaseVC, DiscoverViewInterface {
 
     private func debugActions() {
         let arguments = ProcessInfo.processInfo.arguments
-        // `-DiscoverRevealFind` breaks the seal of the find card at launch, for screenshots.
-        if arguments.contains("-DiscoverRevealFind") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.hero.findCard.reveal() } }
         // `-DiscoverOpenLoto` / `-DiscoverOpenMagazine` / `-DiscoverOpenKanjiThemes` push that screen at launch, for screenshots and UI tests.
         if !openedFromLaunchArgument, arguments.contains("-DiscoverOpenLoto") {
             openedFromLaunchArgument = true
@@ -135,7 +133,7 @@ extension DiscoverViewController {
     func showNextDraw(_ draw: DiscoverNextDraw?) {
         stack.arrangedSubviews.compactMap { $0 as? DiscoverFeatureCard }.forEach { $0.show(nextDraw: draw) }
     }
-    func showFind(_ find: DiscoverFind?) { hero.show(find: find, animated: true) }
+    func showReading(_ reading: DiscoverReading?) { hero.show(reading: reading, animated: true) }
     func showKanjiSummary(_ summary: KanjiThemeSummary?) { kanjiPosterCard?.applySummary(summary) }
 }
 

@@ -66,7 +66,7 @@ final class DeckLibraryCell: UITableViewCell {
         [titleLabel, detailsLabel, previewLabel, metaLabel].forEach(textStack.addArrangedSubview)
         textStack.setCustomSpacing(Design.Spacing.s, after: previewLabel)
 
-        chevron.tintColor = .tertiaryLabel
+        chevron.tintColor = Design.Color.textSecondary
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)
         chevron.setContentHuggingPriority(.required, for: .horizontal)
         chevron.setContentCompressionResistancePriority(.required, for: .horizontal)

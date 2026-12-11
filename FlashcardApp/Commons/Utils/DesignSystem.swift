@@ -59,10 +59,13 @@ enum Design {
         /// Quiet warm recessed surface for icon tiles, inactive pills and subtle containers.
         static let surfaceTint = dynamic(light: 0xECE8DF, dark: 0x242426)
         static let textPrimary = UIColor.label
-        static let textSecondary = UIColor.secondaryLabel
+        /// Secondary text. Light is opaque because `secondaryLabel` (60% grey) is only 3.2–3.4:1 on paper/white;
+        /// this is 5.4:1 on `surfaceTint`, 6.0:1 on `background`, 6.6:1 on `surface`. Dark keeps the system color (≥ 5.6:1).
+        static let textSecondary = dynamic(light: 0x5E5C63, dark: UIColor.secondaryLabel)
         /// Secondary text for pronunciations and study metadata on paper and card surfaces.
         static let studySecondary = dynamic(light: 0x55555C, dark: 0xBABAC2)
-        static let placeholder = UIColor.placeholderText
+        /// Placeholder in inputs: lighter than `textSecondary` but still ≥ 4.5:1 (system `placeholderText` is 1.7:1).
+        static let placeholder = dynamic(light: 0x68666C, dark: 0x8F8F96)
         static let separator = UIColor.separator
         /// Hairline border around surfaces and inputs.
         static let border = UIColor.separator
@@ -71,10 +74,15 @@ enum Design {
         static let accent = UIColor.tintColor
         /// Fill for pressed/selected rows. Derived from the accent so it follows both appearances.
         static let highlight = UIColor.tintColor.withAlphaComponent(0.10)
+        /// Disabled design-system buttons (see `UIButton.enableAdaptiveCornerStyle`): 5.4:1 light, 5.6:1 dark.
+        /// Own instances, so a disabled-styled configuration can be recognised by identity.
+        static let disabledFill = dynamic(light: 0xECE8DF, dark: 0x242426)
+        static let disabledForeground = dynamic(light: 0x5E5C63, dark: UIColor.secondaryLabel)
 
         // Status colors are text-safe: light variants are darker than the system colors
-        // (systemRed on white is only 3.55:1). Always pair with an icon or words.
-        static let error = dynamic(light: 0xB3261E, dark: UIColor.systemRed)
+        // (systemRed on white is only 3.55:1); dark error is lighter than systemRed (4.5:1 on `surfaceElevated`).
+        // Always pair with an icon or words.
+        static let error = dynamic(light: 0xB3261E, dark: 0xFF6961)
         static let success = dynamic(light: 0x1E6B34, dark: UIColor.systemGreen)
         static let warning = dynamic(light: 0x8A4B00, dark: UIColor.systemOrange)
 
@@ -102,7 +110,7 @@ enum Design {
 
         private static func dynamic(light: UInt32, dark: UIColor) -> UIColor {
             let lightColor = rgb(light)
-            return UIColor { $0.userInterfaceStyle == .dark ? dark : lightColor }
+            return UIColor { $0.userInterfaceStyle == .dark ? dark.resolvedColor(with: $0) : lightColor }
         }
 
         static func rgb(_ value: UInt32) -> UIColor {
@@ -415,6 +423,23 @@ enum Design {
 private enum TraitObservationKeys {
     static var adaptiveBorder: UInt8 = 0
     static var adaptiveCorner: UInt8 = 0
+    static var enabledColors: UInt8 = 0
+}
+
+/// A button's own colors, kept while it shows the readable disabled style.
+private final class EnabledButtonColors {
+    let base: UIColor?
+    let background: UIColor?
+    let foreground: UIColor?
+    let titleAttributes: UIConfigurationTextAttributesTransformer?
+    let imageColor: UIConfigurationColorTransformer?
+    init(_ configuration: UIButton.Configuration) {
+        base = configuration.baseBackgroundColor
+        background = configuration.background.backgroundColor
+        foreground = configuration.baseForegroundColor
+        titleAttributes = configuration.titleTextAttributesTransformer
+        imageColor = configuration.imageColorTransformer
+    }
 }
 
 extension UIListContentConfiguration.TextProperties {
@@ -490,6 +515,46 @@ extension UIButton {
             sync(button)
         }
         objc_setAssociatedObject(self, &TraitObservationKeys.adaptiveCorner, token, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        keepReadableWhenDisabled()
+    }
+
+    /// Every design-system button goes through `enableAdaptiveCornerStyle`, so this is where its disabled state is fixed:
+    /// UIKit greys a disabled button to about 1.7:1 on paper. While disabled the button shows `disabledForeground` on
+    /// `disabledFill` (≥ 5.3:1); once enabled again it gets its own colors back. Buttons with their own handler keep it.
+    private func keepReadableWhenDisabled() {
+        guard configurationUpdateHandler == nil else { return }
+        configurationUpdateHandler = { button in
+            guard var configuration = button.configuration else { return }
+            let styled = configuration.baseForegroundColor === Design.Color.disabledForeground
+            if !button.isEnabled, !styled {
+                let colors = EnabledButtonColors(configuration)
+                objc_setAssociatedObject(button, &TraitObservationKeys.enabledColors, colors, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+                let fill = configuration.background.backgroundColor ?? configuration.baseBackgroundColor
+                if let fill, fill != .clear {
+                    configuration.baseBackgroundColor = Design.Color.disabledFill
+                    configuration.background.backgroundColor = Design.Color.disabledFill
+                }
+                configuration.baseForegroundColor = Design.Color.disabledForeground
+                // UIKit fades a disabled button's base foreground to ~37%; explicit title and image colors are not faded.
+                configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                    var attributes = colors.titleAttributes.map { $0(attributes) } ?? attributes
+                    attributes.foregroundColor = Design.Color.disabledForeground
+                    return attributes
+                }
+                configuration.imageColorTransformer = UIConfigurationColorTransformer { _ in Design.Color.disabledForeground }
+                button.configuration = configuration
+            } else if button.isEnabled, styled,
+                      let colors = objc_getAssociatedObject(button, &TraitObservationKeys.enabledColors) as? EnabledButtonColors {
+                configuration.baseBackgroundColor = colors.base
+                // UIKit has already written its own disabled fill into `background` by the time the handler runs; a
+                // filled style recomputes it from `baseBackgroundColor`, so only an explicit background is put back.
+                configuration.background.backgroundColor = colors.base == nil ? colors.background : nil
+                configuration.baseForegroundColor = colors.foreground
+                configuration.titleTextAttributesTransformer = colors.titleAttributes
+                configuration.imageColorTransformer = colors.imageColor
+                button.configuration = configuration
+            }
+        }
     }
 }
 

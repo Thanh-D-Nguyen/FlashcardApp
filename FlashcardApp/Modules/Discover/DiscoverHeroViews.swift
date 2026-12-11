@@ -1,8 +1,8 @@
 import UIKit
 
-//  The top of the Discover tab: an indigo "expedition" block with drifting light, the time left to the next Loto draw and a
-//  sealed card that holds one word from today's Magazine. The word comes from the server; when it cannot be read the card is
-//  not shown (nothing is made up). Motion is skipped under Reduce Motion.
+//  The top of the Discover tab: an indigo "expedition" block with drifting light and today's reading, one Magazine article
+//  shown in full. The article comes from the server; when none can be read the card is not shown (nothing is made up).
+//  Motion is skipped under Reduce Motion.
 
 /// Drifting specks of light. Decorative.
 final class DiscoverStarfieldView: UIView {
@@ -55,250 +55,107 @@ final class DiscoverStarfieldView: UIView {
     }
 }
 
-/// The sealed card: tap to break the seal, it turns over and shows today's word; tap again to read the article.
-final class DiscoverFindCard: UIControl {
-    private let sealedFace = UIView()
-    private let openFace = UIView()
-    private let sealedIcon = UIImageView(image: UIImage(systemName: "sparkles"))
-    private let sealedText = UIStackView()
-    private let sealedBadge = UILabel()
-    private let sealedSpacer = UIView()
-    private let sealedLayout = UIStackView()
-    private let sealedTopRow = UIStackView()
-    private let wordLabel = UILabel()
-    private let articleLabel = UILabel()
-    private let shimmer = CAGradientLayer()
-    private(set) var isRevealed = false
+/// Today's reading: the article picked for the day, shown in full at once. A tap anywhere opens it.
+/// There is no picture: `/api/magazine` sends none, so the kind's symbol stands in and nothing is made up.
+final class DiscoverReadingCard: UIControl {
+    private static let ink = Design.Color.heroDeep
+    private let tile = MagazineSymbolTile(side: 44)
+    private let eyebrowLabel = UILabel()
+    private let titleLabel = UILabel()
+    private let summaryLabel = UILabel()
+    private let readLabel = UILabel()
     var onOpen: (() -> Void)?
 
     init() {
         super.init(frame: .zero)
+        // The face stays paper in both appearances (it sits on the indigo hero), so its inks are fixed, not adaptive.
+        backgroundColor = Design.Color.onHero
         layer.cornerRadius = Design.Radius.card
         layer.cornerCurve = .continuous
-        layer.masksToBounds = true
-        buildSealedFace()
-        buildOpenFace()
-        for face in [sealedFace, openFace] {
-            face.isUserInteractionEnabled = false
-            face.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(face)
-            NSLayoutConstraint.activate([face.topAnchor.constraint(equalTo: topAnchor), face.bottomAnchor.constraint(equalTo: bottomAnchor),
-                                         face.leadingAnchor.constraint(equalTo: leadingAnchor), face.trailingAnchor.constraint(equalTo: trailingAnchor)])
-        }
-        openFace.isHidden = true
-        heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum).isActive = true
+
+        eyebrowLabel.apply(.eyebrow)
+        eyebrowLabel.textColor = Design.Color.hero
+        titleLabel.apply(.headword)
+        titleLabel.textColor = Self.ink
+        summaryLabel.apply(.reading)
+        summaryLabel.textColor = Design.Color.hero
+
+        readLabel.apply(.metadata)
+        readLabel.font = Design.TextRole.weighted(.subheadline, weight: .semibold)
+        readLabel.textColor = Design.Color.onHero
+        let chevron = UIImageView(image: UIImage(systemName: "arrow.right"))
+        chevron.tintColor = Design.Color.onHero
+        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .small)
+        let button = UIStackView(arrangedSubviews: [readLabel, chevron])
+        button.spacing = Design.Spacing.xs
+        button.alignment = .center
+        button.isLayoutMarginsRelativeArrangement = true
+        button.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14)
+        button.backgroundColor = Design.Color.hero
+        button.layer.cornerRadius = Design.Radius.control
+        button.layer.cornerCurve = .continuous
+        let buttonRow = UIStackView(arrangedSubviews: [button, UIView()])
+
+        let text = UIStackView(arrangedSubviews: [eyebrowLabel, titleLabel, summaryLabel])
+        text.axis = .vertical
+        text.spacing = Design.Spacing.xs
+        let top = UIStackView(arrangedSubviews: [tile, text])
+        top.spacing = Design.Spacing.m
+        top.alignment = .top
+        let stack = UIStackView(arrangedSubviews: [top, buttonRow])
+        stack.axis = .vertical
+        stack.spacing = Design.Spacing.m
+        stack.isUserInteractionEnabled = false
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: Design.Spacing.l),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Design.Spacing.l),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Design.Spacing.l),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Design.Spacing.l),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: Design.HitTarget.minimum)
+        ])
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityIdentifier = "discover_find"
-        accessibilityLabel = NSLocalizedString("Today's find", comment: "Discover: the sealed card")
-        accessibilityHint = NSLocalizedString("Sealed card. Double tap to reveal today's find.", comment: "VoiceOver hint of the sealed card")
-        addAction(UIAction { [weak self] _ in self?.tapped() }, for: .touchUpInside)
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: DiscoverFindCard, _) in
-            view.updateSealedLayout()
-        }
+        accessibilityIdentifier = "discover_reading"
+        addAction(UIAction { [weak self] _ in self?.onOpen?() }, for: .touchUpInside)
+        updateLineLimits()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: DiscoverReadingCard, _) in view.updateLineLimits() }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func configure(word: String, article: String) {
-        wordLabel.text = word
-        articleLabel.text = article
-    }
-
-    private func buildSealedFace() {
-        sealedFace.backgroundColor = UIColor.white.withAlphaComponent(0.10)
-        sealedFace.layer.borderWidth = 1.5
-        sealedFace.layer.borderColor = LotoPalette.gold.withAlphaComponent(0.7).cgColor
-        sealedFace.layer.cornerRadius = Design.Radius.card
-        sealedFace.layer.cornerCurve = .continuous
-
-        sealedIcon.tintColor = LotoPalette.gold
-        sealedIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title2, scale: .large)
-        sealedIcon.setContentHuggingPriority(.required, for: .horizontal)
-        sealedIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
-
-        let title = UILabel()
-        title.apply(.title)
-        title.textColor = Design.Color.onHero
-        title.numberOfLines = 0
-        title.text = NSLocalizedString("Today's find", comment: "Discover: the sealed card")
-        let hint = UILabel()
-        hint.apply(.metadata)
-        hint.textColor = LotoPalette.gold
-        hint.numberOfLines = 0
-        hint.text = NSLocalizedString("Tap to break the seal", comment: "Discover: the sealed card")
-        sealedText.axis = .vertical
-        sealedText.spacing = 2
-        sealedText.addArrangedSubview(title)
-        sealedText.addArrangedSubview(hint)
-
-        sealedBadge.text = "封"
-        sealedBadge.font = Design.TextRole.mincho(size: 20, style: .title3, maximum: 28)
-        sealedBadge.adjustsFontForContentSizeCategory = true
-        sealedBadge.textColor = Design.Color.hero
-        sealedBadge.textAlignment = .center
-        sealedBadge.backgroundColor = LotoPalette.gold
-        sealedBadge.layer.cornerRadius = 20
-        sealedBadge.layer.masksToBounds = true
-        sealedBadge.setContentHuggingPriority(.required, for: .horizontal)
-        sealedBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
-        sealedBadge.widthAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
-        sealedBadge.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
-
-        sealedTopRow.axis = .horizontal
-        sealedTopRow.alignment = .center
-        sealedTopRow.spacing = Design.Spacing.m
-
-        sealedLayout.translatesAutoresizingMaskIntoConstraints = false
-        sealedFace.addSubview(sealedLayout)
-        pin(sealedLayout, in: sealedFace)
-        updateSealedLayout()
-
-        shimmer.colors = [UIColor.clear.cgColor, UIColor.white.withAlphaComponent(0.28).cgColor, UIColor.clear.cgColor]
-        shimmer.startPoint = CGPoint(x: 0, y: 0.5)
-        shimmer.endPoint = CGPoint(x: 1, y: 0.5)
-        shimmer.locations = [0, 0.5, 1]
-        sealedFace.layer.addSublayer(shimmer)
-    }
-
-    private func updateSealedLayout() {
-        let isAX = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        sealedLayout.arrangedSubviews.forEach { sealedLayout.removeArrangedSubview($0); $0.removeFromSuperview() }
-        sealedTopRow.arrangedSubviews.forEach { sealedTopRow.removeArrangedSubview($0); $0.removeFromSuperview() }
-        if isAX {
-            sealedLayout.axis = .vertical
-            sealedLayout.alignment = .fill
-            sealedLayout.spacing = Design.Spacing.m
-            [sealedIcon, sealedSpacer, sealedBadge].forEach { sealedTopRow.addArrangedSubview($0) }
-            sealedLayout.addArrangedSubview(sealedTopRow)
-            sealedLayout.addArrangedSubview(sealedText)
+    func configure(_ reading: DiscoverReading) {
+        let eyebrow: String
+        if reading.isTravelScenario {
+            eyebrow = NSLocalizedString("Daily-life situations", comment: "Name of the situation lessons")
+            let practice = NSLocalizedString("Practise situations", comment: "Discover: opens the travel practice")
+            readLabel.text = practice
+            accessibilityHint = practice
         } else {
-            sealedLayout.axis = .horizontal
-            sealedLayout.alignment = .center
-            sealedLayout.spacing = Design.Spacing.m
-            [sealedIcon, sealedText, sealedSpacer, sealedBadge].forEach { sealedLayout.addArrangedSubview($0) }
+            eyebrow = NSLocalizedString("Today's reading", comment: "Discover: title of the card with the article of the day")
+            readLabel.text = NSLocalizedString("Read article", comment: "Discover: CTA on the daily reading card")
+            accessibilityHint = NSLocalizedString("Opens the article", comment: "VoiceOver hint of the daily reading card on Discover")
         }
+        eyebrowLabel.text = eyebrow.uppercased()
+        tile.configure(symbol: reading.symbol, tint: Design.Color.hero)
+        titleLabel.text = reading.title
+        summaryLabel.text = reading.summary
+        summaryLabel.isHidden = reading.summary.isEmpty
+        accessibilityLabel = [eyebrow, reading.title].joined(separator: ", ")
+        accessibilityValue = reading.summary
     }
 
-    private func buildOpenFace() {
-        openFace.backgroundColor = Design.Color.onHero
-        wordLabel.apply(.entryHeadword)
-        wordLabel.textColor = Design.Color.hero
-        wordLabel.adjustsFontSizeToFitWidth = true
-        wordLabel.minimumScaleFactor = 0.5
-        wordLabel.numberOfLines = 2
-        articleLabel.apply(.reading)
-        articleLabel.textColor = Design.Color.hero.withAlphaComponent(0.75)
-        articleLabel.numberOfLines = 2
-
-        let openPrompt = UILabel()
-        openPrompt.apply(.metadata)
-        openPrompt.font = Design.TextRole.weighted(.footnote, weight: .semibold)
-        openPrompt.textColor = Design.Color.hero
-        openPrompt.text = NSLocalizedString("Read article", comment: "Discover: CTA on revealed daily find card")
-        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
-        chevron.tintColor = Design.Color.hero
-        chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)
-        chevron.setContentHuggingPriority(.required, for: .horizontal)
-        chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let actionRow = UIStackView(arrangedSubviews: [openPrompt, UIView(), chevron])
-        actionRow.axis = .horizontal
-        actionRow.alignment = .center
-        actionRow.spacing = Design.Spacing.s
-
-        let stack = UIStackView(arrangedSubviews: [wordLabel, articleLabel, actionRow])
-        stack.axis = .vertical
-        stack.spacing = Design.Spacing.xs
-        stack.setCustomSpacing(Design.Spacing.s, after: articleLabel)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        openFace.addSubview(stack)
-        pin(stack, in: openFace)
-    }
-
-    private func pin(_ view: UIView, in container: UIView) {
-        NSLayoutConstraint.activate([
-            view.topAnchor.constraint(equalTo: container.topAnchor, constant: Design.Spacing.l),
-            view.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Design.Spacing.l),
-            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Design.Spacing.l),
-            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -Design.Spacing.l)
-        ])
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        shimmer.frame = CGRect(x: -bounds.width, y: 0, width: bounds.width * 3, height: bounds.height)
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard window != nil, !isRevealed, !UIAccessibility.isReduceMotionEnabled else { return }
-        let sweep = CABasicAnimation(keyPath: "transform.translation.x")
-        sweep.fromValue = -bounds.width
-        sweep.toValue = bounds.width
-        sweep.duration = 2.4
-        sweep.repeatCount = .infinity
-        shimmer.add(sweep, forKey: "sweep")
-    }
-
-    private func tapped() {
-        if isRevealed {
-            onOpen?()
-        } else {
-            reveal()
-        }
-    }
-
-    /// Breaks the seal. Public so the launch argument and tests can open it without a touch.
-    func reveal() {
-        guard !isRevealed else { return }
-        isRevealed = true
-        shimmer.removeAllAnimations()
-        accessibilityLabel = wordLabel.text
-        accessibilityValue = articleLabel.text
-        accessibilityHint = NSLocalizedString("Tap to open the article", comment: "Discover: hint on the revealed daily find card")
-        accessibilityTraits = .button
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        let swap = { [self] in sealedFace.isHidden = true; openFace.isHidden = false }
-        guard !UIAccessibility.isReduceMotionEnabled else { swap(); return }
-        UIView.transition(with: self, duration: 0.6, options: [.transitionFlipFromRight, .curveEaseInOut], animations: swap)
-        burst()
-    }
-
-    /// A short fountain of gold from the middle of the card.
-    private func burst() {
-        let emitter = CAEmitterLayer()
-        emitter.emitterPosition = CGPoint(x: bounds.midX, y: bounds.midY)
-        emitter.emitterShape = .point
-        emitter.renderMode = .additive
-        let cell = CAEmitterCell()
-        cell.contents = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).image { context in
-            UIColor.white.setFill()
-            context.cgContext.fillEllipse(in: CGRect(x: 0, y: 0, width: 16, height: 16))
-        }.cgImage
-        cell.birthRate = 160
-        cell.lifetime = 1.2
-        cell.velocity = 150
-        cell.velocityRange = 80
-        cell.emissionRange = .pi * 2
-        cell.scale = 0.35
-        cell.scaleRange = 0.2
-        cell.alphaSpeed = -0.9
-        cell.yAcceleration = 120
-        cell.color = LotoPalette.gold.cgColor
-        emitter.emitterCells = [cell]
-        emitter.zPosition = 10
-        layer.masksToBounds = false
-        layer.addSublayer(emitter)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { emitter.birthRate = 0 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-            emitter.removeFromSuperlayer()
-            self?.layer.masksToBounds = true
-        }
+    /// One line of description at standard sizes; the whole text at accessibility sizes rather than a cut-off line.
+    private func updateLineLimits() {
+        let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        titleLabel.numberOfLines = large ? 0 : 2
+        summaryLabel.numberOfLines = large ? 0 : 1
     }
 
     override var isHighlighted: Bool {
         didSet {
-            guard !UIAccessibility.isReduceMotionEnabled else { return }
+            guard !UIAccessibility.isReduceMotionEnabled else { alpha = isHighlighted ? 0.85 : 1; return }
             UIView.animate(withDuration: 0.18, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
                 self.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
             }
@@ -313,7 +170,7 @@ final class DiscoverHeroView: UIView {
     private let watermark = UILabel()
     private let eyebrow = UILabel()
     private let headline = UILabel()
-    let findCard = DiscoverFindCard()
+    let readingCard = DiscoverReadingCard()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -340,11 +197,11 @@ final class DiscoverHeroView: UIView {
         headline.apply(.display)
         headline.textColor = Design.Color.onHero
         headline.numberOfLines = 0
-        headline.text = NSLocalizedString("Every day hides something new", comment: "Discover: hero headline")
+        headline.text = NSLocalizedString("Japanese beyond the lessons", comment: "Discover: hero headline")
         headline.accessibilityTraits = .header
 
-        findCard.isHidden = true
-        let stack = UIStackView(arrangedSubviews: [eyebrow, headline, findCard])
+        readingCard.isHidden = true
+        let stack = UIStackView(arrangedSubviews: [eyebrow, headline, readingCard])
         stack.axis = .vertical
         stack.spacing = Design.Spacing.s
         stack.setCustomSpacing(Design.Spacing.l, after: headline)
@@ -375,17 +232,17 @@ final class DiscoverHeroView: UIView {
         gradient.frame = bounds
     }
 
-    func show(find: DiscoverFind?, animated: Bool) {
-        guard let find else { findCard.isHidden = true; return }
-        findCard.configure(word: find.word, article: find.articleJapanese)
-        guard findCard.isHidden else { return }
-        findCard.isHidden = false
+    func show(reading: DiscoverReading?, animated: Bool) {
+        guard let reading else { readingCard.isHidden = true; return }
+        readingCard.configure(reading)
+        guard readingCard.isHidden else { return }
+        readingCard.isHidden = false
         guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
-        findCard.alpha = 0
-        findCard.transform = CGAffineTransform(translationX: 0, y: 18)
+        readingCard.alpha = 0
+        readingCard.transform = CGAffineTransform(translationX: 0, y: 18)
         UIView.animate(withDuration: 0.6, delay: 0.1, usingSpringWithDamping: 0.75, initialSpringVelocity: 0.4) {
-            self.findCard.alpha = 1
-            self.findCard.transform = .identity
+            self.readingCard.alpha = 1
+            self.readingCard.transform = .identity
         }
     }
 

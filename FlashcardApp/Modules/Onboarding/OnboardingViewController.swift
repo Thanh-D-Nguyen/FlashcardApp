@@ -826,7 +826,7 @@ private final class OnboardingOptionCard: UIControl {
         textStack.addArrangedSubview(subtitleLabel)
 
         let checkIcon = UIImageView(image: UIImage(systemName: isSelected ? "checkmark.circle.fill" : "circle"))
-        checkIcon.tintColor = isSelected ? Design.Color.accent : Design.Color.separator
+        checkIcon.tintColor = isSelected ? Design.Color.accent : Design.Color.textSecondary
         checkIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
         checkIcon.setContentHuggingPriority(.required, for: .horizontal)
 

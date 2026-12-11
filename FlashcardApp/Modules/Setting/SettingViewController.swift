@@ -52,6 +52,8 @@ final class SettingViewController: BaseViewController {
         settingTableView.estimatedSectionHeaderHeight = 32
         settingTableView.sectionHeaderTopPadding = 0
         settingTableView.backgroundColor = Design.Color.background
+        // Drifting watercolour and falling petals behind the rows (still under Reduce Motion); text stays ≥ 4.5:1 on it.
+        settingTableView.backgroundView = ProfileBackdropView()
         settingTableView.separatorStyle = .singleLine
         settingTableView.separatorColor = Design.Color.separator
         // Hairlines start under the text, past the 28 pt icon column.

@@ -59,7 +59,7 @@ final class SettingsRowCell: UITableViewCell {
         content.textProperties.font = .preferredFont(forTextStyle: .body)
         content.textProperties.adjustsFontForContentSizeCategory = true
         content.textProperties.numberOfLines = 0
-        content.textProperties.color = destructive ? Design.Color.error : (dimmed ? .tertiaryLabel : Design.Color.textPrimary)
+        content.textProperties.color = destructive ? Design.Color.error : (dimmed ? Design.Color.textSecondary : Design.Color.textPrimary)
         let secondary = value.isEmpty ? subtitle : value
         content.secondaryText = (secondary ?? "").isEmpty ? nil : secondary
         content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
@@ -67,7 +67,7 @@ final class SettingsRowCell: UITableViewCell {
         content.secondaryTextProperties.numberOfLines = 0
         content.secondaryTextProperties.color = Design.Color.textSecondary
         content.image = UIImage(systemName: iconName)
-        content.imageProperties.tintColor = destructive ? Design.Color.error : (dimmed ? .tertiaryLabel : Design.Color.accent)
+        content.imageProperties.tintColor = destructive ? Design.Color.error : (dimmed ? Design.Color.textSecondary : Design.Color.accent)
         content.imageProperties.reservedLayoutSize = CGSize(width: 28, height: 0)
         content.imageToTextPadding = Design.Spacing.m
         contentConfiguration = content

@@ -34,7 +34,7 @@ final class PlaceholderTextView: UITextView {
         textColor = role.color
         adjustsFontForContentSizeCategory = true
         placeholderLabel.font = role.font
-        placeholderLabel.textColor = .placeholderText
+        placeholderLabel.textColor = Design.Color.placeholder
         // One line: the field is only as tall as its (empty) text, so a wrapped placeholder would spill into the next row.
         // VoiceOver reads the full text through `accessibilityLabel`.
         placeholderLabel.numberOfLines = 1

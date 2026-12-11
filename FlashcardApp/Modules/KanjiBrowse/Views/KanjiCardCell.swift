@@ -73,7 +73,7 @@ final class KanjiCardCell: UICollectionViewCell {
         illustrationBox.clipsToBounds = true
         imageView.contentMode = .scaleAspectFit
         radicalLabel.font = Self.radicalFont
-        radicalLabel.textColor = Design.Color.hero.withAlphaComponent(0.55)
+        radicalLabel.textColor = Design.Color.hero.withAlphaComponent(0.72)
         radicalLabel.textAlignment = .center
         captionLabel.font = .preferredFont(forTextStyle: .caption2)
         captionLabel.adjustsFontForContentSizeCategory = true

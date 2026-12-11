@@ -53,7 +53,7 @@ final class ContentTermsViewController: UIViewController {
         let screeningNote = UILabel()
         screeningNote.font = .preferredFont(forTextStyle: .footnote)
         screeningNote.adjustsFontForContentSizeCategory = true
-        screeningNote.textColor = .secondaryLabel
+        screeningNote.textColor = Design.Color.textSecondary
         screeningNote.numberOfLines = 0
         screeningNote.text = NSLocalizedString("Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared. You can report decks or individual cards, and manage blocked authors in Settings.", comment: "Policy details matching backend publication screening and moderation")
         screeningNote.accessibilityIdentifier = "content_terms_screening_note"
@@ -103,7 +103,7 @@ final class ContentTermsViewController: UIViewController {
         let screeningSummary = UILabel()
         screeningSummary.font = .preferredFont(forTextStyle: .footnote)
         screeningSummary.adjustsFontForContentSizeCategory = true
-        screeningSummary.textColor = .secondaryLabel
+        screeningSummary.textColor = Design.Color.textSecondary
         screeningSummary.numberOfLines = 0
         screeningSummary.text = NSLocalizedString("Shared decks are automatically checked before a link is created. Decks with objectionable text, images, unsupported content, or overly long text cannot be shared.", comment: "Consent sheet note explaining backend screening before sharing")
         screeningSummary.accessibilityIdentifier = "content_terms_screening_summary"

@@ -209,6 +209,9 @@ final class TodayDayLineView: UIView {
     var onSelectStation: ((DayStationID) -> Void)?
 
     static let yamanoteGreen = UIColor(red: 0.50, green: 0.76, blue: 0.25, alpha: 1)
+    /// Line green is only 2.2:1 against white: text and white-on-green badges use a deeper green (5.3:1).
+    static let yamanoteDeep = Design.Color.rgb(0x3A7A1C)
+    static let yamanoteInk = Design.Color.dynamic(light: 0x3A7A1C, dark: 0x80C240)
     static let hankoRed = UIColor(red: 0.79, green: 0.23, blue: 0.17, alpha: 1)
     private static let standardNodeWidth: CGFloat = 82
     private static let slimNodeWidth: CGFloat = 84
@@ -253,14 +256,14 @@ final class TodayDayLineView: UIView {
         let badge = UILabel()
         badge.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedSystemFont(ofSize: isSlim ? 10 : 11, weight: .bold), maximumPointSize: 16)
         badge.text = "JY"; badge.textColor = .white; badge.textAlignment = .center
-        badge.backgroundColor = Self.yamanoteGreen; badge.layer.cornerRadius = isSlim ? 6 : 7; badge.clipsToBounds = true
+        badge.backgroundColor = Self.yamanoteDeep; badge.layer.cornerRadius = isSlim ? 6 : 7; badge.clipsToBounds = true
         let badgeSize: CGFloat = isSlim ? 20 : 24
         NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: badgeSize), badge.heightAnchor.constraint(equalToConstant: badgeSize)])
 
         let titleLabel = UILabel()
         titleLabel.apply(.eyebrow); titleLabel.numberOfLines = 1; titleLabel.textColor = Design.Color.textPrimary
         titleLabel.text = isSlim ? NSLocalizedString("Day Journey", comment: "") : NSLocalizedString("DAY LINE · A DAY IN JAPAN", comment: "")
-        countLabel.apply(.figure); countLabel.numberOfLines = 1; countLabel.textColor = Self.yamanoteGreen
+        countLabel.apply(.figure); countLabel.numberOfLines = 1; countLabel.textColor = Self.yamanoteInk
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         holidayBadge.apply(.eyebrow)
@@ -287,7 +290,7 @@ final class TodayDayLineView: UIView {
         railTrack.backgroundColor = Design.Color.surfaceTint; railTrack.layer.cornerRadius = isSlim ? 2 : 3; railTrack.translatesAutoresizingMaskIntoConstraints = false
         canvas.addSubview(railTrack)
 
-        trainBadge.backgroundColor = Self.yamanoteGreen; trainBadge.layer.cornerRadius = 11; trainBadge.translatesAutoresizingMaskIntoConstraints = false
+        trainBadge.backgroundColor = Self.yamanoteDeep; trainBadge.layer.cornerRadius = 11; trainBadge.translatesAutoresizingMaskIntoConstraints = false
         trainBadge.isHidden = isSlim
         let trainIcon = UIImageView(image: UIImage(systemName: "tram.fill"))
         trainIcon.tintColor = .white; trainIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)
@@ -501,7 +504,7 @@ private final class TodayStationNodeView: UIControl {
 
         switch item.status {
         case .done:
-            circle.backgroundColor = TodayDayLineView.yamanoteGreen; icon.tintColor = .white
+            circle.backgroundColor = TodayDayLineView.yamanoteDeep; icon.tintColor = .white
         case .current:
             circle.backgroundColor = Design.Color.accent; icon.tintColor = Design.Color.onAccent
             if !UIAccessibility.isReduceMotionEnabled {

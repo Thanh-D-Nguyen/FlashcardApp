@@ -7,8 +7,10 @@ final class DiscoverPresenterTests: XCTestCase {
     private final class FakeWireframe: DiscoverWireframeInterface {
         var shown: [DiscoverFeature] = []
         var openedArticles: [(slug: String, day: MagazineDay?)] = []
+        var openedScenario: ScenarioSummary?
         func show(_ feature: DiscoverFeature) { shown.append(feature) }
         func showMagazineArticle(slug: String, day: MagazineDay?) { openedArticles.append((slug, day)) }
+        func showTravelScenario(_ scenario: ScenarioSummary, in ordered: [ScenarioSummary]) { openedScenario = scenario }
     }
 
     private final class SpyLotoInteractor: LotoInteractorInterface {
@@ -125,10 +127,11 @@ final class DiscoverPresenterTests: XCTestCase {
     }
 
     private func mountDiscover(flags: FeatureFlags,
-                               kanjiResult: Single<[KanjiThemeGroup]> = .just([])) -> DiscoverViewController {
+                               kanjiResult: Single<[KanjiThemeGroup]> = .just([]),
+                               magazinePage: MagazinePage = MagazinePage(items: [], page: 1, hasMore: false)) -> DiscoverViewController {
         let wireframe = FakeWireframe()
         let loto = SpyLotoInteractor()
-        let magazine = DiscoverMagazineStub(page: MagazinePage(items: [], page: 1, hasMore: false))
+        let magazine = DiscoverMagazineStub(page: magazinePage)
         let kanji = DiscoverKanjiBrowseStub(result: kanjiResult)
         let presenter = DiscoverPresenter(wireframe: wireframe, flags: flags, loto: loto, magazine: magazine,
                                           kanjiBrowse: kanji, scheduler: CurrentThreadScheduler.instance)
@@ -211,46 +214,53 @@ final class DiscoverPresenterTests: XCTestCase {
         XCTAssertTrue(labels.contains(MagazineKind.horoscope.title))
     }
 
-    // MARK: Today's find
+    // MARK: Today's reading
 
-    private func page(words: [[String]], kind: MagazineKind = .vocabulary) -> MagazinePage {
-        let items = words.enumerated().map { index, words in
-            MagazineSummary(id: "id\(index)", slug: "a\(index)", kind: kind, titleJapanese: "題\(index)", titleVietnamese: "Tiêu đề",
-                            summary: nil, level: nil, day: nil, words: words)
+    private func page(titles: [String], kind: MagazineKind = .vocabulary, summary: String? = "Tóm tắt") -> MagazinePage {
+        let items = titles.enumerated().map { index, title in
+            MagazineSummary(id: "id\(index)", slug: "a\(index)", kind: kind, titleJapanese: title, titleVietnamese: "Tiêu đề \(index)",
+                            summary: summary, level: nil, day: nil, words: [])
         }
         return MagazinePage(items: items, page: 1, hasMore: false)
     }
 
-    func test_theFindSkipsHoroscopeArticlesWhenFlagIsOffAndAllowsThemWhenEnabled() {
-        let horoscopePage = page(words: [["運勢"]], kind: .horoscope)
+    func test_theReadingSkipsHoroscopeArticlesWhenFlagIsOffAndAllowsThemWhenEnabled() {
+        let horoscopePage = page(titles: ["今日の運勢"], kind: .horoscope)
         let date = Date(timeIntervalSince1970: 1_793_000_000)
-        XCTAssertNil(DiscoverPresenter.find(in: horoscopePage, now: date, flags: .defaultIOS))
-        XCTAssertEqual(DiscoverPresenter.find(in: horoscopePage, now: date, flags: FeatureFlags(isMagazineHoroscopeEnabled: true))?.word, "運勢")
+        XCTAssertNil(DiscoverPresenter.reading(in: horoscopePage, now: date, flags: .defaultIOS))
+        XCTAssertEqual(DiscoverPresenter.reading(in: horoscopePage, now: date, flags: FeatureFlags(isMagazineHoroscopeEnabled: true))?.title, "今日の運勢")
     }
 
-    func test_theFindIsAWordOfTheLatestArticlesAndStaysTheSameAllDay() throws {
-        let page = page(words: [["梅雨", "傘"], [], ["残業"]])
+    func test_theReadingIsOneOfTheLatestArticlesShownWithTheServersTextsAndStaysTheSameAllDay() throws {
+        let page = page(titles: ["梅雨の言葉", "", "残業の言葉"])
         let morning = Date(timeIntervalSince1970: 1_793_000_000)   // same Japanese day
         let evening = morning.addingTimeInterval(3 * 3_600)
-        let first = try XCTUnwrap(DiscoverPresenter.find(in: page, now: morning))
-        XCTAssertEqual(DiscoverPresenter.find(in: page, now: evening), first)
-        XCTAssertTrue(["梅雨", "傘", "残業"].contains(first.word))
-        XCTAssertTrue(["題0", "題2"].contains(first.articleJapanese))
+        let first = try XCTUnwrap(DiscoverPresenter.reading(in: page, now: morning))
+        XCTAssertEqual(DiscoverPresenter.reading(in: page, now: evening), first)
+        XCTAssertTrue(["梅雨の言葉", "残業の言葉"].contains(first.title), "An article without a title is never picked")
+        XCTAssertEqual(first.summary, "Tóm tắt")
+        XCTAssertEqual(first.symbol, MagazineKind.vocabulary.symbol)
+        XCTAssertTrue(["a0", "a2"].contains(first.slug))
     }
 
-    func test_theFindChangesAcrossDaysAndNeverInventsAWord() {
-        let page = page(words: [["a", "b", "c", "d", "e", "f", "g", "h"]])
-        let days = (0..<14).compactMap { DiscoverPresenter.find(in: page, now: Date(timeIntervalSince1970: 1_793_000_000 + Double($0) * 86_400))?.word }
+    func test_withoutASummaryTheReadingFallsBackToTheVietnameseTitle() throws {
+        let reading = try XCTUnwrap(DiscoverPresenter.reading(in: page(titles: ["梅雨の言葉"], summary: nil), now: Date()))
+        XCTAssertEqual(reading.summary, "Tiêu đề 0")
+    }
+
+    func test_theReadingChangesAcrossDaysAndNeverInventsAnArticle() {
+        let page = page(titles: ["一", "二", "三", "四", "五", "六", "七", "八"])
+        let days = (0..<14).compactMap { DiscoverPresenter.reading(in: page, now: Date(timeIntervalSince1970: 1_793_000_000 + Double($0) * 86_400))?.title }
         XCTAssertGreaterThan(Set(days).count, 1)
-        XCTAssertNil(DiscoverPresenter.find(in: self.page(words: [[], [""]]), now: Date()))
-        XCTAssertNil(DiscoverPresenter.find(in: self.page(words: []), now: Date()))
+        XCTAssertNil(DiscoverPresenter.reading(in: self.page(titles: ["", ""]), now: Date()))
+        XCTAssertNil(DiscoverPresenter.reading(in: self.page(titles: []), now: Date()))
     }
 
     func test_noDrawMeansNoCountdown() {
         XCTAssertNil(DiscoverPresenter.nextDraw(in: LotoOverview(draws: []), now: Date()))
     }
 
-    func test_openingRevealedFindRoutesToItsMagazineArticle() {
+    func test_openingTheReadingRoutesToItsMagazineArticle() {
         let wireframe = FakeWireframe()
         let day = MagazineDay(key: "2026-11-26")
         let item = MagazineSummary(id: "id0", slug: "rainy-day", kind: .vocabulary, titleJapanese: "梅雨の言葉",
@@ -260,22 +270,82 @@ final class DiscoverPresenterTests: XCTestCase {
                                           magazine: magazine, scheduler: CurrentThreadScheduler.instance,
                                           now: { Date(timeIntervalSince1970: 1_793_000_000) })
 
-        presenter.openFind()
-        XCTAssertTrue(wireframe.openedArticles.isEmpty, "Opening before any find is loaded must be a no-op")
+        presenter.openReading()
+        XCTAssertTrue(wireframe.openedArticles.isEmpty, "Opening before any reading is loaded must be a no-op")
 
         presenter.viewDidLoad()
-        presenter.openFind()
+        presenter.openReading()
 
         XCTAssertEqual(wireframe.openedArticles.count, 1)
         XCTAssertEqual(wireframe.openedArticles.first?.slug, "rainy-day")
         XCTAssertEqual(wireframe.openedArticles.first?.day, day)
+        XCTAssertEqual(magazine.requestedKinds, [nil], "A page with an article needs no second request")
+    }
+
+    /// Production's newest page can be all Loto sets, which the Magazine list drops: the card must not vanish then.
+    func test_whenTheNewestPageHasNoArticleTheReadingComesFromTheVocabularyPage() {
+        let wireframe = FakeWireframe()
+        let magazine = DiscoverMagazineStub(pages: [nil: MagazinePage(items: [], page: 1, hasMore: true),
+                                                    .vocabulary: page(titles: ["梅雨の言葉"])])
+        let presenter = DiscoverPresenter(wireframe: wireframe, features: [.magazine], magazine: magazine,
+                                          scheduler: CurrentThreadScheduler.instance)
+        presenter.viewDidLoad()
+        presenter.openReading()
+
+        XCTAssertEqual(magazine.requestedKinds, [nil, .vocabulary])
+        XCTAssertEqual(wireframe.openedArticles.map(\.slug), ["a0"])
+    }
+
+    func test_theReadingCardShowsTitleSummaryAndReadButtonAtOnceWithNoSeal() throws {
+        let vc = mountDiscover(flags: .defaultIOS, magazinePage: page(titles: ["梅雨の言葉"]))
+        let views = allSubviews(in: vc.view)
+        let card = try XCTUnwrap(views.compactMap { $0 as? DiscoverReadingCard }.first)
+        XCTAssertFalse(card.isHidden)
+        XCTAssertEqual(card.accessibilityIdentifier, "discover_reading")
+        let labels = allSubviews(in: card).compactMap { ($0 as? UILabel)?.text }
+        XCTAssertTrue(labels.contains("梅雨の言葉"))
+        XCTAssertTrue(labels.contains("Tóm tắt"))
+        XCTAssertTrue(labels.contains(NSLocalizedString("Read article", comment: "")))
+        XCTAssertTrue(labels.contains(NSLocalizedString("Today's reading", comment: "").uppercased()))
+        XCTAssertFalse(allSubviews(in: vc.view).compactMap { ($0 as? UILabel)?.text }.contains("封"), "No sealed face remains")
+    }
+
+    func test_theTravelCardOffersPracticeAndOpensTheTransportScenario() throws {
+        let suite = "DiscoverTravelTest-\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = UserDefaultsPreferences(defaults: defaults)
+        preferences.studyGoal = OnboardingGoal.travel.rawValue
+        let scenario = ScenarioSummary(id: "transport", categoryKey: ScenarioCategory.transport.rawValue,
+                                       title: ScenarioText(vietnamese: "Mua vé", japanese: "切符を買う", language: .japanese))
+        let scenarios = FakeScenarioInteractor()
+        scenarios.catalogueResult = .just([scenario])
+        let wireframe = FakeWireframe()
+        let presenter = DiscoverPresenter(wireframe: wireframe, features: [.scenarios],
+                                          scheduler: CurrentThreadScheduler.instance, preferences: preferences, scenarios: scenarios)
+        let vc = DiscoverViewController()
+        vc.presenter = presenter
+        presenter.view = vc
+        let card = try XCTUnwrap(allSubviews(in: vc.view).compactMap { $0 as? DiscoverReadingCard }.first)
+
+        XCTAssertFalse(card.isHidden)
+        XCTAssertTrue(allSubviews(in: card).compactMap { ($0 as? UILabel)?.text }.contains(NSLocalizedString("Practise situations", comment: "")))
+        XCTAssertEqual(card.accessibilityHint, NSLocalizedString("Practise situations", comment: ""))
+        card.sendActions(for: .touchUpInside)
+        XCTAssertEqual(wireframe.openedScenario, scenario)
+        XCTAssertTrue(wireframe.openedArticles.isEmpty)
     }
 }
 
 private final class DiscoverMagazineStub: MagazineInteractorInterface {
-    let page: MagazinePage
-    init(page: MagazinePage) { self.page = page }
-    func loadPage(kind: MagazineKind?, page: Int) -> Single<MagazinePage> { .just(self.page) }
+    let pages: [MagazineKind?: MagazinePage]
+    private(set) var requestedKinds: [MagazineKind?] = []
+    init(page: MagazinePage) { pages = [nil: page] }
+    init(pages: [MagazineKind?: MagazinePage]) { self.pages = pages }
+    func loadPage(kind: MagazineKind?, page: Int) -> Single<MagazinePage> {
+        requestedKinds.append(kind)
+        return .just(pages[kind] ?? MagazinePage(items: [], page: page, hasMore: false))
+    }
     func loadArticle(slug: String) -> Single<MagazineArticle> { .error(URLError(.unknown)) }
     func deckChoices() -> [TodayDeckChoice] { [] }
     func magazineDeckExists() -> Bool { false }

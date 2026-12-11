@@ -25955,29 +25955,6 @@
         }
       }
     },
-    "Every day hides something new": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every day hides something new"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "毎日、新しい発見がある"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mỗi ngày đều giấu một điều mới"
-          }
-        }
-      }
-    },
     "%d days %02d:%02d:%02d": {
       "extractionState": "manual",
       "localizations": {
@@ -26020,75 +25997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · kỳ quay tiếp theo sau %@"
-          }
-        }
-      }
-    },
-    "Today's find": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today's find"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今日の発見"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phát hiện hôm nay"
-          }
-        }
-      }
-    },
-    "Tap to break the seal": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to break the seal"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タップして封を切る"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chạm để phá niêm phong"
-          }
-        }
-      }
-    },
-    "Sealed card. Double tap to reveal today's find.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sealed card. Double tap to reveal today's find."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "封印されたカード。ダブルタップで今日の発見を開きます。"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thẻ đang niêm phong. Chạm đúp để mở phát hiện hôm nay."
           }
         }
       }
@@ -27743,30 +27651,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@のレッスン"
-          }
-        }
-      }
-    },
-    "Tap to open the article": {
-      "comment": "Discover: hint on the revealed daily find card",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to open the article"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chạm để mở bài viết"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タップして記事を開く"
           }
         }
       }
@@ -35669,6 +35553,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "この学習セッションは終了しました。保存した結果は保持されています。"
+          }
+        }
+      }
+    },
+    "Today's reading": {
+      "comment": "Discover: title of the card with the article of the day",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today's reading"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の読みもの"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bài đọc hôm nay"
+          }
+        }
+      }
+    },
+    "Opens the article": {
+      "comment": "VoiceOver hint of the daily reading card on Discover",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the article"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記事を開きます"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở bài đọc"
+          }
+        }
+      }
+    },
+    "Japanese beyond the lessons": {
+      "comment": "Discover: hero headline",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese beyond the lessons"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教科書の外の日本語"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiếng Nhật ngoài sách vở"
           }
         }
       }

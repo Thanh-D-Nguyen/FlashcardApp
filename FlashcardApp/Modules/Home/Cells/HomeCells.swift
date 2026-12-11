@@ -142,7 +142,7 @@ final class LevelCell: UITableViewCell {
         summaryLabel.apply(.reading)
         emptyLabel.apply(.metadata)
         emptyLabel.text = NSLocalizedString("No content yet", comment: "")
-        chevron.tintColor = .tertiaryLabel
+        chevron.tintColor = Design.Color.textSecondary
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .small)
         chevron.setContentHuggingPriority(.required, for: .horizontal)
         chevron.setContentCompressionResistancePriority(.required, for: .horizontal)

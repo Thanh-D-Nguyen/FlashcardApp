@@ -67,8 +67,9 @@ final class StudyCardView: UIView {
         info.image = UIImage(systemName: "info.circle")
         info.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 9, weight: .regular)
         info.cornerStyle = .capsule
-        info.baseBackgroundColor = UIColor.black.withAlphaComponent(0.22)
-        info.baseForegroundColor = UIColor.white.withAlphaComponent(0.85)
+        // A 55% scrim keeps the white icon ≥ 4.7:1 even on a white photo (the old 22% scrim + 85% icon was 1.6:1).
+        info.baseBackgroundColor = UIColor.black.withAlphaComponent(0.55)
+        info.baseForegroundColor = .white
         info.contentInsets = NSDirectionalEdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3)
         creditButton.configuration = info
         creditButton.accessibilityLabel = NSLocalizedString("Picture credit", comment: "Info button on a study card picture that shows who made it")
