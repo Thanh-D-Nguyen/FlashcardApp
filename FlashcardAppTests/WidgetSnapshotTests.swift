@@ -1699,7 +1699,7 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
         defaults.set(blob, forKey: "com.flashcardapp.settings.reminderHistory")
 
         // Jump +45 days while notifications are off so prune clears `reminded`, leaving only the bootstrapped tombstone.
-        var calendar = tokyo
+        let calendar = tokyo
         var now = laFire.addingTimeInterval(45 * 86_400)
         preferences.isNotificationEnabled = false
         await restore(
@@ -2266,7 +2266,7 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
             let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
             var la = Calendar(identifier: .gregorian)
             la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
-            var calendar = tokyo
+            let calendar = tokyo
 
             defaults.set(true, forKey: UserDefaultsPreferences.Keys.notification)
             defaults.set(UNAuthorizationStatus.authorized.rawValue, forKey: UserDefaultsPreferences.Keys.notificationAuthStatus)
@@ -2282,7 +2282,7 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
 
             let laDay14Fire = try XCTUnwrap(la.date(from: DateComponents(year: 2027, month: 1, day: 14, hour: 6, minute: 0)))
             let deliveredAt = mode == .unclearedWithJitter ? laDay14Fire.addingTimeInterval(95) : laDay14Fire
-            var now = laDay14Fire.addingTimeInterval(30 * 60) // 06:30 PST = 23:30 JST in Asia/Tokyo
+            let now = laDay14Fire.addingTimeInterval(30 * 60) // 06:30 PST = 23:30 JST in Asia/Tokyo
 
             func makeReminder() -> DailyStudyReminder {
                 DailyStudyReminder(center: center, defaults: defaults, now: { now }, calendar: { calendar })
@@ -2358,7 +2358,7 @@ final class DailyStudyReminderReconciliationTests: XCTestCase {
             let (center, preferences, defaults) = try upgradeFixture(hasLegacySchedule: false)
             var la = Calendar(identifier: .gregorian)
             la.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
-            var calendar = tokyo
+            let calendar = tokyo
             preferences.reminderHour = 6
 
             let day14ID = DailyStudyReminder.identifier + ".2027-01-14"

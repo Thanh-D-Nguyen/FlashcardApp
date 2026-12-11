@@ -112,7 +112,7 @@ final class TodayStreakStripTests: XCTestCase {
         // A first saved answer also proves study on Wednesday, even with work left in the lesson.
         let partial = LessonProgressSubject(slug: "j5-02", lessonId: "l2", levelCode: "J5", sortOrder: 2,
                                             contentVersion: "v1", activityIds: ["a1", "a2"])
-        try lessons.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: partial,
+        _ = try lessons.recordAnswer(LessonAnswer(activityId: "a1", optionKey: "A"), for: partial,
                                  ownerKey: "u1", at: dayOffset(2).addingTimeInterval(5 * 3_600))
 
         let studied = interactor.studiedDaysInCurrentWeek(ownerKey: "u1", now: thursday)

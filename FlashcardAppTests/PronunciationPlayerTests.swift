@@ -156,7 +156,8 @@ final class PronunciationPlayerTests: XCTestCase {
     }
 
     /// A playable local clip plays to its end without ever calling the fallback.
-    func testRemoteClipPlayerPlaysAValidClipWithoutFallback() throws {
+    @MainActor
+    func testRemoteClipPlayerPlaysAValidClipWithoutFallback() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("pronunciation-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: url) }
         try {
@@ -168,13 +169,14 @@ final class PronunciationPlayerTests: XCTestCase {
             try file.write(from: buffer)
             file.close()
         }()
-        XCTAssertTrue(AVURLAsset(url: url).isPlayable, "fixture must be a playable clip")
+        let playable = try await AVURLAsset(url: url).load(.isPlayable)
+        XCTAssertTrue(playable, "fixture must be a playable clip")
 
         let player = RemoteAudioClipPlayer(readyTimeout: 3)
         let failed = expectation(description: "no fallback for a valid clip")
         failed.isInverted = true
         player.play(url) { failed.fulfill() }
-        wait(for: [failed], timeout: 4)
+        await fulfillment(of: [failed], timeout: 4)
         player.stop()
     }
 }
