@@ -368,6 +368,31 @@ final class ReviewHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.schedules(ownerKey: "").count, 1, "And never touches another learner's")
     }
 
+    func test_ensureSchedulesPreservesExistingKeysAndIgnoresAnUnknownResult() throws {
+        try store.save(attempt("a/0", result: .correct), ownerKey: owner)
+        try store.save(attempt("a/1", result: .incorrect, at: 1_700_000_001), ownerKey: owner)
+        try store.save(attempt("a/2", result: .typedCorrect, at: 1_700_000_002), ownerKey: owner)
+        try store.save(attempt("b/0", card: "other-card", result: .remembered), ownerKey: other)
+        let realm = RealmService.shared.realm!
+        try realm.write {
+            let future = RReviewAttempt()
+            future.recordId = "future"
+            future.ownerKey = owner
+            future.cardId = "future-card"
+            future.result = "unknown-result"
+            realm.add(future)
+            // An in-place marker distinguishes reading the existing schedule from replaying all attempts.
+            realm.objects(RReviewState.self).filter("ownerKey == %@", owner).first?.reviews = 99
+        }
+        let before = store.schedules(ownerKey: owner)
+
+        try store.ensureSchedules(ownerKey: owner)
+
+        XCTAssertEqual(store.schedules(ownerKey: owner), before)
+        XCTAssertEqual(Set(before.map { $0.skill.rawValue }), ["typedRecall", "recognition"])
+        XCTAssertEqual(store.schedules(ownerKey: other).map(\.cardID), ["other-card"])
+    }
+
     func test_attemptsAnsweredSinceADateAreThoseAtOrAfterItForThatLearnerOnly() throws {
         try store.save(attempt("a/0", at: 1_700_000_000), ownerKey: owner)
         try store.save(attempt("a/1", card: "card-2", at: 1_700_050_000), ownerKey: owner)

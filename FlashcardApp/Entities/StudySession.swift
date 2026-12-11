@@ -11,6 +11,8 @@ import CryptoKit
 import Foundation
 
 struct StudyCard: Equatable {
+    private static let hexDigits = Array("0123456789abcdef".utf8)
+
     let id: String
     let front: String
     let back: String
@@ -37,10 +39,17 @@ struct StudyCard: Equatable {
 
     /// Identifies what the learner was asked and shown: front, reading and back. The note and the picture
     /// are not part of it, so renaming a deck or changing an image keeps the learner's history valid.
-    /// Persisted with each attempt: do not change how it is computed.
+    /// Persisted with each attempt: keep the input framing and lowercase SHA-256 hex stable.
     var contentVersion: String {
         let joined = [front, reading, back].joined(separator: "\u{1F}")
-        return SHA256.hash(data: Data(joined.utf8)).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: Data(joined.utf8))
+        var hex: [UInt8] = []
+        hex.reserveCapacity(SHA256.Digest.byteCount * 2)
+        for byte in digest {
+            hex.append(Self.hexDigits[Int(byte >> 4)])
+            hex.append(Self.hexDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: hex, as: UTF8.self)
     }
 
     init(id: String, front: String, back: String, reading: String = "", note: String = "", imageReference: String = "") {

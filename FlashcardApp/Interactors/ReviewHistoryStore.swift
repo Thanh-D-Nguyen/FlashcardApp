@@ -83,7 +83,13 @@ final class RealmReviewHistoryStore: ReviewHistoryStoreInterface, ReviewSchedule
     }
 
     func ensureSchedules(ownerKey: String) throws {
-        let attempted = Set(attempts(ownerKey: ownerKey, cardId: nil).map { "\($0.cardID)|\($0.skill.rawValue)" })
+        // Only the card and the result's skill matter here. Decode full attempts in order only during replay.
+        let outcomes = realm.objects(RReviewAttempt.self)
+            .filter("ownerKey == %@", ownerKey)
+            .distinct(by: [\RReviewAttempt.cardId, \RReviewAttempt.result])
+        let attempted = Set<String>(outcomes.compactMap { record in
+            ReviewResult(rawValue: record.result).map { "\(record.cardId)|\($0.skill.rawValue)" }
+        })
         guard !attempted.isEmpty else { return }
         let states = realm.objects(RReviewState.self).filter("ownerKey == %@", ownerKey)
         let scheduled = Set(states.map { "\($0.cardId)|\($0.skill)" })
