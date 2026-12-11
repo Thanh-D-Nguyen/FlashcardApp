@@ -150,6 +150,18 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    func test_locationPermissionNamesTheMapsServiceInEveryLanguage() throws {
+        let key = "NSLocationWhenInUseUsageDescription"
+        let fallback = try XCTUnwrap(appBundle.infoDictionary?[key] as? String)
+        XCTAssertTrue(fallback.contains("Apple Maps"))
+        for (language, mapsName) in [("en", "Apple Maps"), ("vi", "Apple Maps"), ("ja", "Appleマップ")] {
+            let path = try XCTUnwrap(appBundle.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: language))
+            let table = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String])
+            let purpose = try XCTUnwrap(table[key])
+            XCTAssertTrue(purpose.contains(mapsName), "\(language): the location prompt must identify the service looking up nearby places")
+        }
+    }
+
     /// The archive's Privacy Report is built from this file; every collected type needs all four fields.
     func test_privacyManifestDeclaresTrackingCollectedDataAndRequiredReasons() throws {
         let url = try XCTUnwrap(appBundle.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))

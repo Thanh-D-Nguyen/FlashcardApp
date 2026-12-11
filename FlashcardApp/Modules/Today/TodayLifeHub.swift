@@ -230,7 +230,7 @@ final class TodayLifeHubLoader: TodayLifeHubLoading {
         } else if let card = weatherCard(language: language) {
             cards.append(card)
         }
-        // Near you is always worked out on the device: where the learner is never goes to the server.
+        // Build the nearby card from the learner's Apple Maps lookup.
         cards.append(nearbyCard(now: current, language: language))
         // The rest: the server's list in its order, or labelled examples.
         if serverHasFeed {
@@ -268,7 +268,7 @@ final class TodayLifeHubLoader: TodayLifeHubLoading {
         case .notAsked:
             return placeholder(topic: .nearby, id: "nearby:ask", headline: headline, reading: reading, status: .needsLocation,
                                summary: Self.text("Learn the Japanese for the places around you."), cta: Self.text("Use my location"),
-                               meta: Self.text("Asked once, only when you tap. Nothing is stored or sent."))
+                               meta: Self.text("Uses Apple Maps to find nearby places."))
         case .locating:
             return placeholder(topic: .nearby, id: "nearby:locating", headline: headline, reading: reading, status: .locating,
                                summary: Self.text("Finding the places around you…"), cta: "")

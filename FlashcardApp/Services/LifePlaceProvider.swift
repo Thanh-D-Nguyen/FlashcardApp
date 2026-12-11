@@ -1,9 +1,8 @@
 //
 //  LifePlaceProvider.swift
 //
-//  Reads where the learner is, once, when they ask: one position fix, the place names in Japanese, and the kinds of places
-//  around them from Apple Maps. Privacy: no background location, no continuous updates, coordinates are not stored and not
-//  sent anywhere; only names and kinds of places leave this file. If the learner refuses, nothing is read.
+//  Uses a position fix from Core Location for each authorized lookup. Apple Maps resolves the location into a Japanese
+//  place name and nearby points of interest. The provider returns place names and categories to the lesson builder.
 //
 
 import CoreLocation

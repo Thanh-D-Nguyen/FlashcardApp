@@ -80,19 +80,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kiokoto uses your location once, only when you tap \"Use my location\", to teach you the Japanese for the places around you. It is never stored or sent anywhere."
+            "value" : "Kiokoto uses your location with Apple Maps to teach you the Japanese for places nearby."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kiokotoは「現在地を使う」をタップしたときに一度だけ現在地を使い、周りの場所を日本語で学べるようにします。現在地は保存も送信もされません。"
+            "value" : "Kiokotoは現在地を使ってAppleマップで近くの場所を調べ、その場所を日本語で学べるようにします。"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kiokoto chỉ dùng vị trí của bạn một lần, khi bạn bấm “Dùng vị trí của tôi”, để dạy tiếng Nhật về những nơi quanh bạn. Vị trí không bao giờ được lưu hay gửi đi."
+            "value" : "Kiokoto dùng vị trí của bạn với Apple Maps để dạy tiếng Nhật về những địa điểm gần bạn."
           }
         }
       }

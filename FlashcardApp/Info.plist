@@ -270,7 +270,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Kiokoto uses speech recognition only in voice search, to turn your Japanese speech into text for the dictionary. It runs on the device when your iPhone supports it; otherwise Apple processes the audio.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Kiokoto uses your location once, only when you tap "Use my location", to teach you the Japanese for the places around you. It is never stored or sent anywhere.</string>
+	<string>Kiokoto uses your location with Apple Maps to teach you the Japanese for places nearby.</string>
 	<key>ProductBaseUrl</key>
 	<string>$(PRODUCT_BASE_URL)</string>
 	<key>UIApplicationSceneManifest</key>

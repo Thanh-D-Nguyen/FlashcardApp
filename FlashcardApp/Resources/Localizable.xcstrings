@@ -15681,26 +15681,26 @@
         }
       }
     },
-    "Asked once, only when you tap. Nothing is stored or sent.": {
+    "Uses Apple Maps to find nearby places.": {
       "comment": "Privacy line on the nearby card",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asked once, only when you tap. Nothing is stored or sent."
+            "value": "Uses Apple Maps to find nearby places."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タップしたときだけ確認します。保存も送信もしません。"
+            "value": "Appleマップで近くの場所を調べます。"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chỉ hỏi khi bạn bấm. Không lưu, không gửi đi đâu."
+            "value": "Dùng Apple Maps để tìm các địa điểm gần bạn."
           }
         }
       }
