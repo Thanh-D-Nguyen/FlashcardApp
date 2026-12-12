@@ -138,6 +138,21 @@ final class LevelAPITests: XCTestCase {
         }
     }
 
+    func testGrammarDecodesOptionalExampleScene() {
+        stubPage("grammar", json: #"""
+        [
+          {"id":"g1","pattern":"〜ても","imageUrl":"/api/media/grammar-illustrations/grammar.webp","exampleImageUrl":"/api/media/example-illustrations/scene.webp","details":[]},
+          {"id":"g2","pattern":"〜から","details":[]},
+          {"id":"g3","pattern":"〜まで","exampleImageUrl":null,"details":[]}
+        ]
+        """#, offset: 0)
+        success(api.grammar(code: "J5")) { rows in
+            XCTAssertEqual(rows.map(\.id), ["g1", "g2", "g3"])
+            XCTAssertEqual(rows.map(\.exampleImageUrl), ["/api/media/example-illustrations/scene.webp", nil, nil])
+            XCTAssertEqual(rows.first?.imageUrl, "/api/media/grammar-illustrations/grammar.webp")
+        }
+    }
+
     func testLevelContentMapsOptionalImagesWithoutLosingText() {
         let interactor = HomeInteractor(api: api)
         stubPage("kanji", json: #"""

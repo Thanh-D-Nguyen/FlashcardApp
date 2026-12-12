@@ -111,6 +111,51 @@ final class DictionaryEntryPresenterTests: XCTestCase {
         }
     }
 
+    func testGrammarExampleSceneRendersBesideExamplesOnlyWhenPublished() throws {
+        let url = try XCTUnwrap(URL(string: "https://fixture.invalid/example-scene.webp"))
+        try cacheFixtureImage("cloud.rain.fill", at: url)
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        let navigation = UINavigationController()
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousKeyWindow?.makeKey()
+        }
+
+        let examples = [CardExample(id: "rain", japanese: "雨が降っても行きます。", reading: "", translation: "Dù trời mưa, tôi vẫn đi.")]
+        for hasScene in [false, true] {
+            let json = """
+            {"id":"grammar","pattern":"〜ても","meaningVi":"Dù… vẫn…"\(hasScene ? #","exampleImageUrl":"\#(url.absoluteString)""# : "")}
+            """
+            let dto = try JSONDecoder().decode(BJTGrammarDetailDTO.self, from: Data(json.utf8))
+            XCTAssertEqual(dto.exampleImageUrl, hasScene ? url.absoluteString : nil)
+            let grammar = DictionaryEntryMapper.grammar(dto)
+            XCTAssertEqual(grammar.exampleIllustrationURL, hasScene ? url : nil)
+            interactor.detailResult = .just(.grammar(grammar))
+            interactor.examplesResult = .just(examples)
+
+            let controller = DictionaryEntryViewController()
+            controller.presenter = makePresenter(grammar.item)
+            navigation.setViewControllers([controller], animated: false)
+            waitForEntry(controller) { $0.examples == .loaded(examples) }
+            window.layoutIfNeeded()
+            XCTAssertEqual(pictureCount(in: controller.view), hasScene ? 1 : 0)
+
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let evidence = XCTAttachment(image: image)
+            evidence.name = hasScene ? "grammar-with-example-image" : "grammar-without-example-image"
+            evidence.lifetime = .keepAlways
+            add(evidence)
+        }
+    }
+
     func testLevelGrammarOnlyMapsPublishedImageToTheRow() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LearnerURLProtocol.self]

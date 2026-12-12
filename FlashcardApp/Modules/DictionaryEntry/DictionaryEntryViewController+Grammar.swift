@@ -41,9 +41,15 @@ extension DictionaryEntryViewController {
                 : NSLocalizedString("Usage", comment: "Section title")
             views += section(title, body.flatMap { [$0] })
         }
+        let scene = grammar.exampleIllustrationURL.map {
+            illustration(url: $0, title: grammar.pattern, identifier: "entry_grammar_example_illustration")
+        }
         if let term = grammar.exampleTerm {
             views += examplesSection(state: state, terms: [term],
-                                     title: String(format: NSLocalizedString("Sentences containing “%@”", comment: "Section title; %@ is the grammar pattern"), term))
+                                     title: String(format: NSLocalizedString("Sentences containing “%@”", comment: "Section title; %@ is the grammar pattern"), term),
+                                     illustration: scene)
+        } else if let scene {
+            views += section(NSLocalizedString("Example sentences", comment: "Section title"), [scene])
         }
         return views
     }

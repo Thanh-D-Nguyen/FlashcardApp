@@ -10,7 +10,7 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
     let stack = UIStackView()
     private let toast = NoticeToastView()
     private var renderedState: DictionaryEntryState?
-    private var entryIllustration: (url: URL, view: EntryIllustrationView)?
+    private var entryIllustrations: [String: (url: URL, view: EntryIllustrationView)] = [:]
     /// Kept across renders so a stroke animation is not restarted every time something else on the screen changes.
     var strokeView: StrokeOrderView?
     var strokeKanjiID: String?
@@ -230,9 +230,9 @@ final class DictionaryEntryViewController: BaseVC, UITextViewDelegate {
     }
 
     func illustration(url: URL, title: String, identifier: String, width: CGFloat? = nil) -> EntryIllustrationView {
-        if let entryIllustration, entryIllustration.url == url { return entryIllustration.view }
+        if let cached = entryIllustrations[identifier], cached.url == url { return cached.view }
         let illustration = EntryIllustrationView(url: url, title: title, identifier: identifier, width: width)
-        entryIllustration = (url, illustration)
+        entryIllustrations[identifier] = (url, illustration)
         return illustration
     }
 

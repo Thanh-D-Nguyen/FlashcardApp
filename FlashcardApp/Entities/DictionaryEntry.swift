@@ -145,6 +145,7 @@ struct GrammarDetail: Equatable {
     let category: String?
     let sections: [Section]
     var illustrationURL: URL? = nil
+    var exampleIllustrationURL: URL? = nil
 
     var item: DictionaryItem {
         DictionaryItem(kind: .grammar, id: id, title: pattern, reading: nil, meaning: meaning, level: level)
@@ -248,7 +249,8 @@ enum DictionaryEntryMapper {
         }
         return GrammarDetail(id: dto.id, pattern: dto.pattern, meaning: dto.meaningVi, level: clean(dto.jlptLevel),
                              category: clean(dto.category), sections: sections,
-                             illustrationURL: APIContentMediaURL.resolve(dto.imageUrl))
+                             illustrationURL: APIContentMediaURL.resolve(dto.imageUrl),
+                             exampleIllustrationURL: APIContentMediaURL.resolve(dto.exampleImageUrl))
     }
 
     static func sentence(_ item: DictionaryItem) -> SentenceDetail {

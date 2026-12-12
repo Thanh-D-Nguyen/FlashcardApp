@@ -145,17 +145,18 @@ extension DictionaryEntryViewController {
 
     // MARK: Example sentences
 
-    func examplesSection(state: DictionaryEntryState, terms: [String], title: String) -> [UIView] {
+    func examplesSection(state: DictionaryEntryState, terms: [String], title: String, illustration: UIView? = nil) -> [UIView] {
+        let introduction = illustration.map { [$0] } ?? []
         switch state.examples {
         case .idle:
-            return []
+            return introduction.isEmpty ? [] : section(title, introduction)
         case .loading:
-            return section(title, [loadingRow()])
+            return section(title, introduction + [loadingRow()])
         case .failed(let message):
-            return section(title, [errorBlock(message: message, retry: { [weak self] in self?.presenter.retryExamples() }, identifier: "entry_examples_retry")])
+            return section(title, introduction + [errorBlock(message: message, retry: { [weak self] in self?.presenter.retryExamples() }, identifier: "entry_examples_retry")])
         case .loaded(let examples):
             guard !examples.isEmpty else {
-                return section(title, [quietNote(NSLocalizedString("No example sentences found for this entry.", comment: ""))])
+                return section(title, introduction + [quietNote(NSLocalizedString("No example sentences found for this entry.", comment: ""))])
             }
             let hasReadings = examples.contains { !$0.reading.isEmpty }
             let toggleTitle = state.showReadings ? NSLocalizedString("Hide readings", comment: "") : NSLocalizedString("Show readings", comment: "")
@@ -164,7 +165,7 @@ extension DictionaryEntryViewController {
             }
             return section(title, actionTitle: hasReadings ? toggleTitle : nil,
                            action: hasReadings ? { [weak self] in self?.presenter.setShowReadings(!state.showReadings) } : nil,
-                           actionIdentifier: "entry_readings_toggle", separatedRows(rows))
+                           actionIdentifier: "entry_readings_toggle", introduction + separatedRows(rows))
         }
     }
 
