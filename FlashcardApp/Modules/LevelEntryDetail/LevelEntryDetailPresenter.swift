@@ -18,6 +18,7 @@ struct LevelEntry: Equatable {
     let hasLessons: Bool
     var audioURL: URL? = nil
     var illustrationURL: URL? = nil
+    var exampleIllustrationURL: URL? = nil
 
     /// Non-nil when `id` is a valid backend UUID that can be opened in `DictionaryEntry`.
     var dictionaryItem: DictionaryItem? {
@@ -124,6 +125,7 @@ struct LevelEntryDetailState: Equatable {
     let hasBodyContent: Bool
     let canSpeak: Bool
     let illustrationURL: URL?
+    var exampleIllustrationURL: URL? = nil
     let canOpenDictionary: Bool
     let lessonsButtonTitle: String?
     let canPractiseWriting: Bool
@@ -254,6 +256,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
         }
 
         let hasBody = nonEmptyShort != nil || !details.isEmpty || nonEmptyOn != nil || nonEmptyKun != nil || nonEmptyReading != nil
+            || entry.exampleIllustrationURL != nil
         let lessonsTitle = entry.hasLessons
             ? String(format: NSLocalizedString("Lessons for %@", comment: "Level entry detail: open structured lessons for this level"), entry.levelCode)
             : nil
@@ -271,6 +274,7 @@ final class LevelEntryDetailPresenter: LevelEntryDetailPresenterInterface {
             hasBodyContent: hasBody,
             canSpeak: entry.spokenText != nil,
             illustrationURL: entry.illustrationURL,
+            exampleIllustrationURL: entry.exampleIllustrationURL,
             canOpenDictionary: entry.dictionaryItem != nil,
             lessonsButtonTitle: lessonsTitle,
             canPractiseWriting: canPractiseWriting

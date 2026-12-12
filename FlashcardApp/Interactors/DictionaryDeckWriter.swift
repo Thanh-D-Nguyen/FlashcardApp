@@ -10,7 +10,7 @@
 
 import Foundation
 
-/// The text of a card made from an entry.
+/// The content of a card made from an entry.
 struct DictionaryCard: Equatable {
     let kind: DictionaryItemKind
     let entryID: String
@@ -18,6 +18,7 @@ struct DictionaryCard: Equatable {
     let frontExtra: String
     let back: String
     let backExtra: String
+    let illustrationURL: URL?
 
     /// `nil` when the entry has no meaning to put on the back: a card must have both sides.
     init?(_ entry: EntryDetail) {
@@ -25,27 +26,29 @@ struct DictionaryCard: Equatable {
         case .vocabulary(let detail):
             let meaning = detail.meanings.map(\.text).joined(separator: "; ")
             self.init(kind: .vocabulary, entryID: detail.id, front: detail.headword, frontExtra: detail.reading ?? "", back: meaning,
-                      backExtra: detail.hanViet ?? "")
+                      backExtra: detail.hanViet ?? "", illustrationURL: detail.illustrationURL)
         case .kanji(let detail):
             let readings = [detail.onyomi.joined(separator: " "), detail.kunyomi.joined(separator: " ")].filter { !$0.isEmpty }.joined(separator: " / ")
             self.init(kind: .kanji, entryID: detail.id, front: detail.character, frontExtra: readings, back: detail.meaning ?? "",
                       backExtra: detail.mnemonic.map(\.text).joined())
         case .grammar(let detail):
             self.init(kind: .grammar, entryID: detail.id, front: detail.pattern, frontExtra: detail.level ?? "", back: detail.meaning,
-                      backExtra: detail.sections.compactMap(\.formation).first ?? "")
+                      backExtra: detail.sections.compactMap(\.formation).first ?? "", illustrationURL: detail.illustrationURL)
         case .sentence(let detail):
             self.init(kind: .sentence, entryID: detail.id, front: detail.japanese, frontExtra: detail.reading ?? "", back: detail.translation ?? "", backExtra: "")
         }
         if front.isEmpty || back.isEmpty { return nil }
     }
 
-    private init(kind: DictionaryItemKind, entryID: String, front: String, frontExtra: String, back: String, backExtra: String) {
+    private init(kind: DictionaryItemKind, entryID: String, front: String, frontExtra: String, back: String, backExtra: String,
+                 illustrationURL: URL? = nil) {
         self.kind = kind
         self.entryID = entryID
         self.front = front.trimmingCharacters(in: .whitespacesAndNewlines)
         self.frontExtra = frontExtra.trimmingCharacters(in: .whitespacesAndNewlines)
         self.back = back.trimmingCharacters(in: .whitespacesAndNewlines)
         self.backExtra = backExtra.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.illustrationURL = illustrationURL
     }
 }
 
@@ -125,6 +128,7 @@ final class DictionaryDeckWriter: DictionaryDeckWriterInterface {
             entity.frontExtraText = card.frontExtra
             entity.backText = card.back
             entity.backExtraText = card.backExtra
+            entity.imageUrl = card.illustrationURL?.absoluteString ?? ""
             return entity
         }
         do {

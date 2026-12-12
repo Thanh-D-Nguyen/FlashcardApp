@@ -160,8 +160,15 @@ extension DictionaryEntryViewController {
             }
             let hasReadings = examples.contains { !$0.reading.isEmpty }
             let toggleTitle = state.showReadings ? NSLocalizedString("Hide readings", comment: "") : NSLocalizedString("Show readings", comment: "")
-            let rows = examples.enumerated().map { index, example in
-                exampleRow(example, index: index, terms: terms, showReading: state.showReadings)
+            var order = Array(examples.indices)
+            let featured = illustration == nil ? examples.firstIndex { $0.illustrationURL != nil } : nil
+            if let featured {
+                order.remove(at: featured)
+                order.insert(featured, at: 0)
+            }
+            let rows = order.map { index in
+                exampleRow(examples[index], index: index, terms: terms, showReading: state.showReadings,
+                           featuresIllustration: index == featured)
             }
             return section(title, actionTitle: hasReadings ? toggleTitle : nil,
                            action: hasReadings ? { [weak self] in self?.presenter.setShowReadings(!state.showReadings) } : nil,
@@ -169,7 +176,7 @@ extension DictionaryEntryViewController {
         }
     }
 
-    func exampleRow(_ example: CardExample, index: Int, terms: [String], showReading: Bool) -> UIView {
+    func exampleRow(_ example: CardExample, index: Int, terms: [String], showReading: Bool, featuresIllustration: Bool) -> UIView {
         let row = EntryRowControl()
         let lead = TextHighlight.attributed(example.japanese, terms: terms, font: Design.TextRole.sentence.font, color: Design.Color.textPrimary)
         let reading = showReading && !example.reading.isEmpty
@@ -197,12 +204,13 @@ extension DictionaryEntryViewController {
             ])
         }
         guard let url = example.illustrationURL else { return row }
+        let vertical = featuresIllustration || useVerticalActions
         let picture = EntryIllustrationView(url: url, title: example.japanese,
                                             identifier: "entry_example_illustration_\(index + 1)",
-                                            width: useVerticalActions ? nil : 80)
-        let illustratedRow = UIStackView(arrangedSubviews: [row, picture])
-        illustratedRow.axis = useVerticalActions ? .vertical : .horizontal
-        illustratedRow.alignment = useVerticalActions ? .fill : .center
+                                            width: vertical ? nil : 80)
+        let illustratedRow = UIStackView(arrangedSubviews: featuresIllustration ? [picture, row] : [row, picture])
+        illustratedRow.axis = vertical ? .vertical : .horizontal
+        illustratedRow.alignment = vertical ? .fill : .center
         illustratedRow.spacing = Design.Spacing.s
         return illustratedRow
     }

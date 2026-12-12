@@ -13,12 +13,18 @@ import Foundation
 struct StudyCard: Equatable {
     private static let hexDigits = Array("0123456789abcdef".utf8)
 
+    enum DictionarySource {
+        case vocabulary(id: String)
+        case grammar(id: String)
+    }
+
     let id: String
     let front: String
     let back: String
     let reading: String
     let note: String
     let imageReference: String
+    private let dictionaryKey: String
 
     init(entity: CardEntity) {
         id = entity.id
@@ -27,6 +33,19 @@ struct StudyCard: Equatable {
         reading = entity.frontExtraText
         note = entity.backExtraText
         imageReference = entity.imageUrl
+        dictionaryKey = entity.clientCardKey ?? entity.id
+    }
+
+    var dictionarySource: DictionarySource? {
+        let parts = dictionaryKey.split(separator: ":")
+        guard parts.count == 4, parts[0] == "dict" else { return nil }
+        let id = String(parts[3])
+        guard UUID(uuidString: id) != nil else { return nil }
+        switch DictionaryItemKind(rawValue: String(parts[2])) {
+        case .vocabulary: return .vocabulary(id: id)
+        case .grammar: return .grammar(id: id)
+        default: return nil
+        }
     }
 
     /// The kana reading a typed answer is checked against. `nil` unless the front is Japanese and differs from its reading (a kana
@@ -59,6 +78,7 @@ struct StudyCard: Equatable {
         self.reading = reading
         self.note = note
         self.imageReference = imageReference
+        self.dictionaryKey = id
     }
 }
 

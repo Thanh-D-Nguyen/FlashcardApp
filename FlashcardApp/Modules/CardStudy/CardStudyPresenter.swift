@@ -94,6 +94,7 @@ struct CardStudyState: Equatable {
     var imagesVisible: Bool
     var autoSpeak: Bool
     var deckHasImages: Bool
+    var answerIllustration: StudyIllustration? = nil
     var progressText: String
     var progress: Float
     var card: StudyCardState?
@@ -189,12 +190,20 @@ final class CardStudyPresenter {
     private var sessionEnded = false
     private enum ServerSentences: Equatable {
         case loading
-        case loaded([CardExample])
+        case loaded(StudyExampleContent)
         case unavailable
+
+        var canRetry: Bool {
+            switch self {
+            case .loading: return false
+            case .loaded(let content): return content.searchUnavailable
+            case .unavailable: return true
+            }
+        }
     }
 
     /// The server's sentences for the card on screen. Prefetched when the card appears, shown once its answer is.
-    private var lookup: (cardId: String, term: String, state: ServerSentences)?
+    private var lookup: (cardId: String, term: String?, state: ServerSentences)?
     private let lookupRequest = SerialDisposable()
     private let checkpointStore: StudyCheckpointStore?
     private let reportsDueCount: Bool
@@ -499,6 +508,9 @@ final class CardStudyPresenter {
             savedCount: savedCount, total: total,
             canRate: !finished && session.mode == .flip && session.isFlipped && session.currentAttempt == nil && unsavedAttempt == nil,
             save: saveStatus, usedReadingHint: !session.currentHints.isDisjoint(with: [.reading]))
+        let examples = finished ? .hidden : examplesPanel()
+        let illustration = current.flatMap { answerIllustration(for: $0, examples: examples) }
+        let imagesVisible = isKanjiRecall || preferences.areImagesVisible
         return CardStudyState(
             screen: finished ? .finished : .card,
             deckName: deck.name,
@@ -508,14 +520,15 @@ final class CardStudyPresenter {
             isShuffled: session.isShuffled,
             // The reading is the answer when typing: it is never on the front then.
             readingVisible: isKanjiRecall ? session.isFlipped : preferences.isReadingVisible && session.mode != .type,
-            imagesVisible: isKanjiRecall || preferences.areImagesVisible,
+            imagesVisible: imagesVisible,
             autoSpeak: !isKanjiRecall && preferences.autoSpeak,
-            deckHasImages: session.cards.contains { !$0.imageReference.isEmpty },
+            deckHasImages: illustration != nil || session.cards.contains { !$0.imageReference.isEmpty },
+            answerIllustration: imagesVisible ? illustration : nil,
             progressText: progressText,
             progress: total == 0 ? 0 : Float(savedCount) / Float(total),
             card: card,
             style: CardStyle.style(forSlug: preferences.cardStyleSlug),
-            examples: finished ? .hidden : examplesPanel(),
+            examples: examples,
             examplesExpanded: preferences.areExamplesVisible,
             quiz: quiz,
             canGoBack: session.canGoBack,
@@ -565,29 +578,48 @@ final class CardStudyPresenter {
             switch lookup.state {
             case .loading: status = .loading
             case .unavailable: status = .unavailable
-            case .loaded(let found): server = found; status = .loaded
+            case .loaded(let content):
+                server = content.examples
+                status = content.searchUnavailable ? .unavailable : .loaded
             }
         }
         return ExamplesPanelState(isVisible: true, items: ExampleMerge.items(server: server, overlay: overlay), server: status,
                                   removedCount: ExampleMerge.removedCount(server: server, overlay: overlay))
     }
 
+    private func answerIllustration(for card: StudyCard, examples: ExamplesPanelState) -> StudyIllustration? {
+        guard session.mode == .flip, examples.isVisible, lookup?.cardId == card.id,
+              case .loaded(let content) = lookup?.state else { return nil }
+        let authored: StudyIllustration? = content.illustration.flatMap { $0.url.absoluteString == card.imageReference ? nil : $0 }
+        if case .grammar = card.dictionarySource, let authored { return authored }
+        for item in examples.items {
+            if let url = item.example.illustrationURL, url.absoluteString != card.imageReference {
+                return StudyIllustration(url: url, title: item.example.japanese)
+            }
+        }
+        return authored
+    }
+
     /// Starts the lookup for the current card when it changed. Only the answer of the lookup that is still current is
     /// kept: a late answer for a card the learner already left is dropped.
     private func syncExamples(deck: DeskEntity) {
-        guard !session.isFinished, let card = session.current,
-              let term = CardExampleLookup.term(front: card.front, back: card.back, deckHasJapaneseOnFront: deck.sortingLanguage != .opposite) else {
+        let card = session.current
+        let term = card.flatMap {
+            CardExampleLookup.term(front: $0.front, back: $0.back, deckHasJapaneseOnFront: deck.sortingLanguage != .opposite)
+        }
+        guard !session.isFinished, let card, term != nil || card.dictionarySource != nil else {
             lookupRequest.disposable = Disposables.create()
             lookup = nil
             return
         }
         guard lookup?.cardId != card.id || lookup?.term != term else { return }
-        startLookup(cardId: card.id, term: term, reading: card.reading)
+        startLookup(card: card, term: term)
     }
 
-    private func startLookup(cardId: String, term: String, reading: String) {
+    private func startLookup(card: StudyCard, term: String?) {
+        let cardId = card.id
         lookup = (cardId, term, .loading)
-        lookupRequest.disposable = examplesInteractor.examples(for: term, cardReading: reading)
+        lookupRequest.disposable = examplesInteractor.studyContent(for: card, term: term)
             .observe(on: MainScheduler.instance)
             .subscribe(onSuccess: { [weak self] examples in
                 self?.finishLookup(cardId: cardId, term: term, state: .loaded(examples))
@@ -596,7 +628,7 @@ final class CardStudyPresenter {
             })
     }
 
-    private func finishLookup(cardId: String, term: String, state: ServerSentences) {
+    private func finishLookup(cardId: String, term: String?, state: ServerSentences) {
         guard let current = lookup, current.cardId == cardId, current.term == term else { return }
         lookup = (cardId, term, state)
         publish(.none)
@@ -755,8 +787,8 @@ extension CardStudyPresenter: CardStudyPresenterInterface {
     }
 
     func retryExamples() {
-        guard let lookup, case .unavailable = lookup.state, let card = session.current else { return }
-        startLookup(cardId: lookup.cardId, term: lookup.term, reading: card.reading)
+        guard let lookup, lookup.state.canRetry, let card = session.current else { return }
+        startLookup(card: card, term: lookup.term)
         publish(.none)
     }
 

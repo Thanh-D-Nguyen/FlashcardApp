@@ -1,5 +1,7 @@
+import Kingfisher
 import RealmSwift
 import RxSwift
+import UIKit
 import XCTest
 @testable import FlashcardApp
 
@@ -66,6 +68,92 @@ final class CardStudyPresenterTests: XCTestCase {
     }
 
     private var state: CardStudyState { view.renders.last!.state }
+
+    func testExamplePictureAppearsOnlyWithTheAnswerAndFollowsPicturePreference() throws {
+        let deck = makeDeck(2)
+        deck.cards[0].frontText = "経験"
+        interactor.deck = deck
+        preferences.areImagesVisible = true
+        preferences.areExamplesVisible = false
+        let url = try XCTUnwrap(URL(string: "https://example.com/sentence.webp"))
+        let example = CardExample(id: "example", japanese: "経験を積む。", reading: "", translation: "", illustrationURL: url)
+        start()
+        examples.subjects[0].onNext([example])
+        examples.subjects[0].onCompleted()
+        XCTAssertNil(state.answerIllustration)
+        presenter.flip()
+        XCTAssertEqual(state.answerIllustration?.url, url)
+        XCTAssertEqual(state.answerIllustration?.title, example.japanese)
+        XCTAssertFalse(state.examplesExpanded)
+        presenter.setImagesVisible(false)
+        XCTAssertNil(state.answerIllustration)
+        presenter.setImagesVisible(true)
+        XCTAssertEqual(state.answerIllustration?.url, url)
+        presenter.next()
+        XCTAssertNil(state.answerIllustration)
+    }
+
+    func testStudyAnswerPictureRendersWithAHostedFixture() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let url = try XCTUnwrap(URL(string: "https://fixture.invalid/answer-scene.webp"))
+        let processor = DownsamplingImageProcessor(size: CGSize(width: 800, height: 800))
+        let artwork = try XCTUnwrap(UIImage(systemName: "book.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 120)))
+        ImageCache.default.store(artwork, forKey: url.absoluteString, processorIdentifier: processor.identifier, toDisk: false)
+
+        let deck = makeDeck(1)
+        deck.cards[0].frontText = "経験"
+        deck.cards[0].backText = "kinh nghiệm"
+        interactor.deck = deck
+        preferences.areImagesVisible = true
+        start()
+
+        let previous = scene.keyWindow
+        let controller = CardStudyViewController()
+        controller.presenter = presenter
+        presenter.view = controller
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        controller.loadViewIfNeeded()
+        window.layoutIfNeeded()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
+
+        func picture(in view: UIView) -> UIView? {
+            if view.accessibilityIdentifier == "study_answer_illustration" { return view }
+            return view.subviews.lazy.compactMap { picture(in: $0) }.first
+        }
+        func capture(_ name: String) {
+            window.layoutIfNeeded()
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        presenter.flip()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(picture(in: controller.view)?.isHidden ?? true)
+        capture("study-answer-before-example-fixture")
+        examples.subjects.last?.onNext([CardExample(id: "one", japanese: "経験を積む。", reading: "",
+                                                    translation: "Tích lũy kinh nghiệm.", illustrationURL: url)])
+        examples.subjects.last?.onCompleted()
+        let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            picture(in: controller.view)?.isAccessibilityElement == true
+        }, object: nil)
+        wait(for: [rendered], timeout: 3)
+        func dump(_ view: UIView, _ depth: Int) {
+            print("FRAME", String(repeating: " ", count: depth), type(of: view), view.accessibilityIdentifier ?? "-", view.frame, "hidden", view.isHidden)
+            view.subviews.forEach { dump($0, depth + 1) }
+        }
+        capture("study-answer-with-example-fixture")
+    }
 
     func testJ4RecallRevealsArtAndReadingOnlyAfterFlipAndRatesOnce() {
         let deck = makeDeck(1)
@@ -1217,6 +1305,11 @@ private final class FakeExamples: CardExamplesInteractorInterface {
         disposed.append(false)
         let index = subjects.count - 1
         return subject.asSingle().do(onDispose: { [weak self] in self?.disposed[index] = true })
+    }
+
+    func studyContent(for card: StudyCard, term: String?) -> Single<StudyExampleContent> {
+        guard let term else { return .just(StudyExampleContent(examples: [])) }
+        return examples(for: term, cardReading: card.reading).map { StudyExampleContent(examples: $0) }
     }
 }
 

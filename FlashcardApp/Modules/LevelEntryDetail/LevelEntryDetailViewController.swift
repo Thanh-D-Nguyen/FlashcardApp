@@ -10,6 +10,7 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
     private let toast = NoticeToastView()
     private var currentState: LevelEntryDetailState?
     private var illustration: EntryIllustrationView?
+    private var exampleIllustration: EntryIllustrationView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -97,6 +98,13 @@ final class LevelEntryDetailViewController: BaseViewController, LevelEntryDetail
 
         if let sectionTitle = state.detailSectionTitle, !state.detailItems.isEmpty {
             stack.addArrangedSubview(makeDetailsCard(title: sectionTitle, items: state.detailItems))
+        }
+
+        if let url = state.exampleIllustrationURL {
+            if exampleIllustration == nil {
+                exampleIllustration = EntryIllustrationView(url: url, title: state.title, identifier: "level_entry_example_illustration")
+            }
+            if let exampleIllustration { stack.addArrangedSubview(exampleIllustration) }
         }
 
         if !state.hasBodyContent {

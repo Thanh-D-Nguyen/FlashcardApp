@@ -156,7 +156,91 @@ final class DictionaryEntryPresenterTests: XCTestCase {
         }
     }
 
-    func testLevelGrammarOnlyMapsPublishedImageToTheRow() {
+    func testLinkedVocabularyExampleKeepsItsPublishedPictureAndText() throws {
+        let url = try XCTUnwrap(URL(string: "https://fixture.invalid/api/media/example-sentence-illustrations/one.webp"))
+        try cacheFixtureImage("book.fill", at: url)
+        let dto = try JSONDecoder().decode(BJTLexemeDetailDTO.self, from: Data("""
+        {"id":"word","headword":"経験","senses":[{"meaningVi":"kinh nghiệm","exampleLinks":[
+          {"exampleSentence":{"id":"one","japaneseText":"経験を積む。","imageUrl":"/api/media/example-sentence-illustrations/one.webp"}},
+          {"exampleSentence":{"id":"two","japaneseText":"いい経験だった。","imageUrl":null}},
+          {"exampleSentence":{"id":"three","japaneseText":"経験がある。","imageUrl":false}}
+        ]}]}
+        """.utf8))
+        let detail = DictionaryEntryMapper.vocabulary(dto, apiBaseURL: "https://fixture.invalid/api")
+        XCTAssertEqual(detail.linkedExamples.map(\.id), ["one", "two", "three"])
+        XCTAssertEqual(detail.linkedExamples.map(\.illustrationURL), [url, nil, nil])
+
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousKeyWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        let navigation = UINavigationController()
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previousKeyWindow?.makeKey()
+        }
+        for showsPicture in [false, true] {
+            var fixture = detail
+            if !showsPicture { fixture.linkedExamples[0].illustrationURL = nil }
+            interactor.detailResult = .just(.vocabulary(fixture))
+            let controller = DictionaryEntryViewController()
+            controller.presenter = makePresenter(fixture.item)
+            navigation.setViewControllers([controller], animated: false)
+            waitForEntry(controller) { $0.examples == .loaded(fixture.linkedExamples) }
+            window.layoutIfNeeded()
+            XCTAssertEqual(pictureCount(in: controller.view), showsPicture ? 1 : 0)
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            let evidence = XCTAttachment(image: image)
+            evidence.name = showsPicture ? "vocabulary-with-example-fixture" : "vocabulary-before-example-fixture"
+            evidence.lifetime = .keepAlways
+            add(evidence)
+        }
+    }
+
+    func testSavedGrammarStudyLoadsExampleSceneByStoredDictionaryKey() {
+        let id = "9adc769d-2d6f-48a1-a9ca-5fe729033518"
+        let pattern = String(repeating: "ても", count: 11)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [LearnerURLProtocol.self]
+        let session = Session(configuration: configuration)
+        let baseURL = "https://fixture.invalid/api"
+        let interactor = CardExamplesInteractor(search: BJTSearchAPI(session: session, baseURL: baseURL),
+                                                dictionary: BJTDictionaryAPI(session: session, baseURL: baseURL))
+        defer {
+            session.session.invalidateAndCancel()
+            LearnerURLProtocol.handler = nil
+            LearnerURLProtocol.requests = []
+        }
+        LearnerURLProtocol.handler = { request, stub in
+            XCTAssertEqual(request.url?.path, "/api/content/grammar/\(id)")
+            stub.respond(status: 200, json: """
+            {"id":"\(id)","pattern":"\(pattern)","meaningVi":"Dù… vẫn…",
+             "imageUrl":"https://fixture.invalid/grammar.webp","exampleImageUrl":"https://fixture.invalid/grammar-scene.webp"}
+            """)
+        }
+        let card = CardEntity()
+        card.id = UUID().uuidString
+        card.clientCardKey = "dict:dictionary-saved:grammar:\(id)"
+        card.frontText = pattern
+        card.backText = "Dù… vẫn…"
+
+        let done = expectation(description: "grammar study picture")
+        interactor.studyContent(for: StudyCard(entity: card), term: nil).subscribe(onSuccess: { content in
+            XCTAssertEqual(content.illustration?.url.absoluteString, "https://fixture.invalid/grammar-scene.webp")
+            XCTAssertEqual(content.illustration?.title, pattern)
+            done.fulfill()
+        }, onFailure: { error in
+            XCTFail("Grammar study content failed: \(error)")
+            done.fulfill()
+        }).disposed(by: bag)
+        wait(for: [done], timeout: 3)
+    }
+
+    func testLevelGrammarMapsPublishedPicturesToTheRow() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [LearnerURLProtocol.self]
         let session = Session(configuration: configuration)
@@ -170,7 +254,8 @@ final class DictionaryEntryPresenterTests: XCTestCase {
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.url?.path, "/api/levels/J4/grammar")
             stub.respond(status: 200, json: """
-            [{"id":"g1","pattern":"〜ても","details":[],"imageUrl":"/api/media/grammar.png"},
+            [{"id":"g1","pattern":"〜ても","details":[],"imageUrl":"/api/media/grammar.png",
+              "exampleImageUrl":"/api/media/scene.webp"},
              {"id":"g2","pattern":"〜から","details":[]}]
             """)
         }
@@ -178,6 +263,7 @@ final class DictionaryEntryPresenterTests: XCTestCase {
         interactor.content(code: "J4", kind: .grammar, offset: 0).subscribe(onSuccess: { rows in
             XCTAssertEqual(rows.map(\.id), ["g1", "g2"])
             XCTAssertEqual(rows.map { $0.illustrationURL?.absoluteString }, ["https://fixture.invalid/api/media/grammar.png", nil])
+            XCTAssertEqual(rows.map { $0.exampleIllustrationURL?.absoluteString }, ["https://fixture.invalid/api/media/scene.webp", nil])
             done.fulfill()
         }, onFailure: { error in
             XCTFail("Grammar rows failed to load: \(error)")

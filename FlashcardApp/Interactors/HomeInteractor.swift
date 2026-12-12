@@ -135,7 +135,8 @@ final class HomeInteractor: HomeInteractorInterface {
                                        .filter { !$0.isEmpty }.joined(separator: "\n"),
                                    meaning: item.meaningVi.flatMap { $0.isEmpty ? nil : $0 },
                                    explanations: explanations,
-                                   illustrationURL: APIContentMediaURL.resolve(item.imageUrl, apiBaseURL: baseURL))
+                                   illustrationURL: APIContentMediaURL.resolve(item.imageUrl, apiBaseURL: baseURL),
+                                   exampleIllustrationURL: APIContentMediaURL.resolve(item.exampleImageUrl, apiBaseURL: baseURL))
                 }
             }
         }

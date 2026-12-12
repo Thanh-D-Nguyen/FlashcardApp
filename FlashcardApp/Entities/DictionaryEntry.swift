@@ -207,7 +207,8 @@ enum DictionaryEntryMapper {
                   seen.insert(sentence.id).inserted else { return nil }
             return CardExample(id: sentence.id, japanese: text, reading: clean(sentence.reading) ?? "",
                                translation: clean(sentence.translationVi) ?? "",
-                               audioURL: APIContentMediaURL.resolve(sentence.audioUrl, apiBaseURL: apiBaseURL))
+                               audioURL: APIContentMediaURL.resolve(sentence.audioUrl, apiBaseURL: apiBaseURL),
+                               illustrationURL: APIContentMediaURL.resolve(sentence.imageUrl, apiBaseURL: apiBaseURL))
         }
         return VocabularyDetail(id: dto.id, headword: dto.headword, reading: clean(dto.reading), hanViet: clean(dto.kanjiMeaningVi),
                                 level: clean(dto.jlptLevel), meanings: meanings, pitch: PitchPattern.patterns(from: dto.pronunciation),

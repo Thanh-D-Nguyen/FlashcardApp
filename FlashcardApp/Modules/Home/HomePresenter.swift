@@ -90,6 +90,7 @@ struct HomeRow {
     var explanations: [String] = []
     var illustrationURL: URL?
     var audioURL: URL? = nil
+    var exampleIllustrationURL: URL? = nil
 
     var studyMeaning: String? {
         guard let text = meaning?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
@@ -265,7 +266,8 @@ final class HomePresenter: HomePresenterInterface {
                 explanations: fallbackExplanations,
                 hasLessons: canShowLessons,
                 audioURL: row.audioURL,
-                illustrationURL: row.illustrationURL
+                illustrationURL: row.illustrationURL,
+                exampleIllustrationURL: row.exampleIllustrationURL
             )
             wireframe.showEntry(entry, level: level)
         }

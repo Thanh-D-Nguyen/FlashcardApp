@@ -38,6 +38,7 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
     private let scrollView = UIScrollView()
     private let contentStack = UIStackView()
     private let cardView = StudyCardView()
+    private let answerIllustrationView = EntryIllustrationView(url: nil, title: "", identifier: "study_answer_illustration")
     private let examplesView = StudyExamplesView()
     private let optionsStack = UIStackView()
     /// Typing mode (K-09): the learner types the reading in kana, then the app checks it.
@@ -134,7 +135,14 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         hintLabel.accessibilityIdentifier = "study_hint"
         statusLabel.accessibilityIdentifier = "study_save_status"
         configureTyping()
-        [cardView, hintLabel, statusLabel, typingStack, examplesView, optionsStack, summaryView].forEach(contentStack.addArrangedSubview)
+        [cardView, hintLabel, statusLabel, typingStack, answerIllustrationView, examplesView, optionsStack, summaryView].forEach(contentStack.addArrangedSubview)
+        // A fixed height, not just a cap: the stack sizes itself from intrinsic heights, and an
+        // aspect-ratio-only picture contributes none, so it would overlap the card.
+        answerIllustrationView.heightAnchor.constraint(equalToConstant: 180).isActive = true
+        answerIllustrationView.isHidden = true
+        // The stack must grow and scroll when the answer picture and examples arrive, never
+        // squeeze the card (and its answer text) to fit the viewport.
+        [cardView, examplesView].forEach { $0.setContentCompressionResistancePriority(.required, for: .vertical) }
         scrollView.addSubview(contentStack)
 
         configureControls()
@@ -231,7 +239,10 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         // Flip cards use most of the free height so the word reads large; quiz cards are as tall as their content.
         // With example sentences below it the card leaves their heading in view, so it is clear there is more to scroll to.
         let free = scrollView.bounds.height
-        let peek = examplesView.isHidden ? Design.Spacing.s : 200
+        // With an answer illustration below the card, the card gives up height first (down to its
+        // 240 floor) so the picture and the examples heading stay in view without squeezing the
+        // card text out.
+        let peek = examplesView.isHidden ? Design.Spacing.s : (answerIllustrationView.isHidden ? 200 : 440)
         cardMinHeight.constant = state?.mode != .flip ? 0 : max(240, free - peek)
     }
 
@@ -408,6 +419,10 @@ final class CardStudyViewController: BaseViewController, CardStudyViewInterface 
         navigationItem.rightBarButtonItem?.menu = makeMenu(for: state)
         let finished = state.screen == .finished
         cardView.isHidden = finished
+        if lastApplied?.answerIllustration != state.answerIllustration {
+            answerIllustrationView.configure(url: state.answerIllustration?.url, title: state.answerIllustration?.title ?? "")
+            answerIllustrationView.isHidden = state.answerIllustration == nil
+        }
         examplesView.configure(state: finished ? .hidden : state.examples, expanded: state.examplesExpanded)
         optionsStack.isHidden = finished || state.quiz == nil
         renderTyping(state, previous: lastApplied)

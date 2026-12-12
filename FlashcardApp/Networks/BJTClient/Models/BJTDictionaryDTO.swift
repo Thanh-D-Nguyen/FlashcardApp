@@ -35,7 +35,20 @@ struct BJTLexemeDetailDTO: Decodable, Equatable {
             let japaneseText: String
             let reading: String?
             let translationVi: String?
-            var audioUrl: String? = nil
+            let audioUrl: String?
+            let imageUrl: String?
+
+            private enum CodingKeys: String, CodingKey { case id, japaneseText, reading, translationVi, audioUrl, imageUrl }
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                id = try container.decode(String.self, forKey: .id)
+                japaneseText = try container.decode(String.self, forKey: .japaneseText)
+                reading = try container.decodeIfPresent(String.self, forKey: .reading)
+                translationVi = try container.decodeIfPresent(String.self, forKey: .translationVi)
+                audioUrl = try container.decodeIfPresent(String.self, forKey: .audioUrl)
+                imageUrl = try? container.decodeIfPresent(String.self, forKey: .imageUrl)
+            }
         }
 
         private enum CodingKeys: String, CodingKey {

@@ -8,7 +8,7 @@ final class EntryIllustrationView: UIView {
     private let indicator = UIActivityIndicatorView(style: .medium)
     private let unavailable = UIImageView(image: UIImage(systemName: "photo.badge.exclamationmark"))
 
-    init(url: URL, title: String, identifier: String, width: CGFloat? = nil) {
+    init(url: URL?, title: String, identifier: String, width: CGFloat? = nil) {
         super.init(frame: .zero)
         backgroundColor = Design.Color.surfaceTint
         layer.cornerRadius = Design.Radius.control
@@ -50,9 +50,22 @@ final class EntryIllustrationView: UIView {
         }
 
         accessibilityIdentifier = identifier
-        accessibilityLabel = String(format: NSLocalizedString("Picture for %@", comment: ""), title)
         accessibilityTraits = .image
+        configure(url: url, title: title)
+    }
 
+    /// Points the view at a new picture (or none, while hidden). Used by surfaces that keep
+    /// one illustration view in a stack and show/hide it as content arrives.
+    func configure(url: URL?, title: String) {
+        accessibilityLabel = String(format: NSLocalizedString("Picture for %@", comment: ""), title)
+        isAccessibilityElement = false
+        unavailable.isHidden = true
+        picture.image = nil
+        guard let url else {
+            indicator.stopAnimating()
+            picture.kf.cancelDownloadTask()
+            return
+        }
         indicator.startAnimating()
         picture.kf.setImage(with: url, options: [
             .processor(DownsamplingImageProcessor(size: CGSize(width: 800, height: 800))),
